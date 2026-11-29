@@ -179,6 +179,8 @@ export function TaskFormModal({
   canCreateProject,
   canCreateDepartment,
   canSetPrice,
+  showDepartment = true,
+  excludeEmployeeIds = [],
   vatRate = DEFAULT_BUSINESS_VAT_RATE,
   onCatalogRefresh,
   error,
@@ -203,6 +205,10 @@ export function TaskFormModal({
   canCreateProject: boolean;
   canCreateDepartment: boolean;
   canSetPrice?: boolean;
+  /** When false (employee task form), department field is hidden. */
+  showDepartment?: boolean;
+  /** Employee ids to hide from the participant picker (e.g. signed-in worker). */
+  excludeEmployeeIds?: string[];
   vatRate?: number;
   onCatalogRefresh: () => Promise<void>;
   error?: string | null;
@@ -479,15 +485,18 @@ export function TaskFormModal({
               employees={employees}
               departments={departments}
               value={participants}
+              excludeIds={excludeEmployeeIds}
               disabled={Boolean(draft.id) && !canEditTeam}
               placeholder={t("work.searchEmployee")}
               onChange={setParticipants}
             />
             {participants.length ? (
               <p className="mt-1 text-xs text-slate-500">{t("work.assignPrimary", { name: employees.find((item) => item.id === participants[0])?.displayName || participants[0] })}</p>
-            ) : null}
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">{t("work.participantsOptional")}</p>
+            )}
           </Field>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className={`grid gap-3 ${showDepartment ? "md:grid-cols-2" : ""}`}>
             <Field label={t("common.project")}>
               <ActionSelect
                 value={draft.projectId}
@@ -506,17 +515,19 @@ export function TaskFormModal({
                 <p className="mt-1 text-sm text-slate-500">{t("work.noProjectsAvailable")}</p>
               ) : null}
             </Field>
-            <Field label={t("common.department")}>
-              <ActionSelect
-                value={draft.departmentId}
-                emptyLabel={t("work.pickDepartment")}
-                options={departments.filter((item) => item.isActive || item.id === draft.departmentId).map((item) => ({ id: item.id, label: item.name }))}
-                actionLabel={t("work.addDepartment")}
-                showAction={canCreateDepartment}
-                onChange={(departmentId) => patchDraft({ departmentId })}
-                onAction={() => openQuick("department")}
-              />
-            </Field>
+            {showDepartment ? (
+              <Field label={t("common.department")}>
+                <ActionSelect
+                  value={draft.departmentId}
+                  emptyLabel={t("work.pickDepartment")}
+                  options={departments.filter((item) => item.isActive || item.id === draft.departmentId).map((item) => ({ id: item.id, label: item.name }))}
+                  actionLabel={t("work.addDepartment")}
+                  showAction={canCreateDepartment}
+                  onChange={(departmentId) => patchDraft({ departmentId })}
+                  onAction={() => openQuick("department")}
+                />
+              </Field>
+            ) : null}
           </div>
           <Field label={t("work.taskType")}>
             <TaskTypePicker value={draft.taskType} onChange={(taskType: TaskKind) => patchDraft({ taskType })} />

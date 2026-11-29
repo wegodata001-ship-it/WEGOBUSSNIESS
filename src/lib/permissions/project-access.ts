@@ -2,6 +2,7 @@ import { hasAnyPermission, hasPermission } from "@/lib/permissions/engine";
 import type { Permission } from "@/types/permissions";
 import type { Project } from "@/types/department";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
+import { emptyProjectSystemDetails } from "@/types/project-system";
 import { isPendingApproval, isRejectedTaskStatus, type Task, type TaskStatus } from "@/types/task";
 
 export type ProjectAccessActor = {
@@ -26,6 +27,37 @@ export function canViewAllBusinessProjects(actor: ProjectAccessActor) {
   if (actor.isSuperAdmin || actor.isOwnerOrManager) return true;
   return hasPermission(actor.permissions, "projects.view")
     || hasPermission(actor.permissions, "projects.manage");
+}
+
+/**
+ * Task forms may list every project for selection when the actor can create/edit tasks,
+ * even without projects.view — private fields must be stripped via toPublicProjectPicker.
+ */
+export function canPickAllBusinessProjects(actor: ProjectAccessActor) {
+  if (canViewAllBusinessProjects(actor)) return true;
+  return hasPermission(actor.permissions, "tasks.create")
+    || hasPermission(actor.permissions, "tasks.edit");
+}
+
+/** Public picker shape: names for linking tasks, no system/finance/client secrets. */
+export function toPublicProjectPicker(project: Project): Project {
+  return {
+    ...project,
+    clientName: "",
+    description: "",
+    location: null,
+    projectNumber: null,
+    managerEmployeeId: null,
+    systemDetails: emptyProjectSystemDetails(),
+    basePriceBeforeVat: null,
+    baseVatRate: null,
+    baseVatAmount: null,
+    basePriceIncludingVat: null,
+    basePaidAmount: 0,
+    baseBalanceDue: null,
+    basePaymentStatus: null,
+    paymentIds: [],
+  };
 }
 
 function employeeCanUseTaskForProjectScope(

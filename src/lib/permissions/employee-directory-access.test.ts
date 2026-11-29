@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { permissionsForRole } from "@/lib/permissions/engine";
 import {
+  canPickTaskAssignees,
   canViewEmployeeDirectory,
   filterEmployeesForActor,
+  filterEmployeesForTaskAssigneePicker,
   filterSessionsForActor,
 } from "@/lib/permissions/employee-directory-access";
 import type { Employee } from "@/types/employee";
@@ -63,12 +65,18 @@ const employees = [
 
 assert.equal(canViewEmployeeDirectory(siham), false);
 assert.equal(canViewEmployeeDirectory(owner), true);
+assert.equal(canPickTaskAssignees(siham), true);
 
-// EMPLOYEE with tasks.view must NOT get full roster — only self when no shared tasks.
+// EMPLOYEE with tasks.view must NOT get full roster via chip filter — only self when no shared tasks.
 assert.deepEqual(
   filterEmployeesForActor(siham, employees, []).map((item) => item.id),
   ["emp-siham"],
 );
+
+// Task assignee picker: peer names without HR contact fields.
+const picker = filterEmployeesForTaskAssigneePicker(siham, employees);
+assert.deepEqual(picker.map((item) => item.id).sort(), ["emp-other", "emp-owner", "emp-siham"]);
+assert.equal(picker.every((item) => item.email === null && item.phone === null), true);
 
 // Collaborator on a visible task can see that person's name (chip), still not WEGO Owner unless on task.
 assert.deepEqual(

@@ -7,12 +7,20 @@ import { hideTaskFinance } from "@/lib/finance/public-task";
 import { toTimestamp } from "@/lib/dates/timestamp";
 import { actorCan, requireActor } from "@/lib/auth/server-actor";
 import {
+  canPickTaskAssignees,
   canViewEmployeeDirectory,
   filterEmployeesForActor,
+  filterEmployeesForTaskAssigneePicker,
   filterSessionsForActor,
 } from "@/lib/permissions/employee-directory-access";
 import { filterMeetingsForActor } from "@/lib/permissions/meeting-access";
-import { canListBusinessProjects, canViewAllBusinessProjects, filterProjectsForActor } from "@/lib/permissions/project-access";
+import {
+  canListBusinessProjects,
+  canPickAllBusinessProjects,
+  canViewAllBusinessProjects,
+  filterProjectsForActor,
+  toPublicProjectPicker,
+} from "@/lib/permissions/project-access";
 import {
   toActivityLog,
   toAppUser,
@@ -120,7 +128,7 @@ export async function GET(request: Request) {
   }
 
   if (kind === "employees") {
-    // Never treat tasks.view as a full-directory grant (that leaked every employee name to EMPLOYEE).
+    // Never treat tasks.view alone as a full-directory grant (HR roster).
     if (!canViewEmployeeDirectory(actor) && !actorCan(actor, "tasks.view") && !actorCan(actor, "tasks.create") && !actor.isSuperAdmin) {
       return NextResponse.json({ data: [] });
     }
@@ -129,7 +137,12 @@ export async function GET(request: Request) {
     if (canViewEmployeeDirectory(actor)) {
       return NextResponse.json({ data: employees });
     }
-    // Scope to self + participants on tasks this actor can already see (assignee chips only).
+    // Task creators may pick peer names (no email/phone). Otherwise self + visible task chips.
+    if (canPickTaskAssignees(actor)) {
+      return NextResponse.json({
+        data: filterEmployeesForTaskAssigneePicker(actor, employees),
+      });
+    }
     const taskSnap = await db.collection(tasksPath(businessId)).get();
     const tasks = taskSnap.docs.map((docSnap) => toTask(docSnap.id, docSnap.data()));
     return NextResponse.json({
@@ -236,12 +249,18 @@ export async function GET(request: Request) {
     if (canViewAllBusinessProjects(actor)) {
       return NextResponse.json({ data: projects });
     }
+    // Task create/edit: all projects for the picker, stripped of private system/finance fields.
+    if (canPickAllBusinessProjects(actor)) {
+      return NextResponse.json({
+        data: projects.map(toPublicProjectPicker),
+      });
+    }
     const taskSnap = await db.collection(tasksPath(businessId)).get();
     const tasks = taskSnap.docs
       .map((docSnap) => toTask(docSnap.id, docSnap.data()))
       .filter((task) => !isTaskSoftDeleted(task));
     return NextResponse.json({
-      data: filterProjectsForActor(actor, projects, tasks),
+      data: filterProjectsForActor(actor, projects, tasks).map(toPublicProjectPicker),
     });
   }
 

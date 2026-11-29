@@ -12,6 +12,36 @@ export function canViewEmployeeDirectory(actor: ServerActor) {
     || actorCan(actor, "employees.manage");
 }
 
+/** Task participant picker: create/edit may list peer names without full HR directory. */
+export function canPickTaskAssignees(actor: ServerActor) {
+  return canViewEmployeeDirectory(actor)
+    || actorCan(actor, "tasks.create")
+    || actorCan(actor, "tasks.edit");
+}
+
+/** Strip contact/HR fields when the actor only needs names for task assignment. */
+export function toPublicEmployeePicker(employee: Employee): Employee {
+  return {
+    ...employee,
+    email: null,
+    phone: null,
+    jobTitle: null,
+    startDate: null,
+  };
+}
+
+/**
+ * Active workers for the task participant select (names only for non-directory roles).
+ * Callers should exclude the signed-in employee in the UI when desired.
+ */
+export function filterEmployeesForTaskAssigneePicker(actor: ServerActor, employees: Employee[]) {
+  if (canViewEmployeeDirectory(actor)) return employees;
+  if (!canPickTaskAssignees(actor)) return [];
+  return employees
+    .filter((employee) => employee.active && employee.status !== "INACTIVE")
+    .map(toPublicEmployeePicker);
+}
+
 /**
  * Employees an actor may receive from the records API.
  * Non-directory roles only get themselves plus people on tasks they can already see

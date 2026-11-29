@@ -2,6 +2,7 @@ import { writeActivity } from "@/lib/admin/activity";
 import { writeTaskActivity } from "@/lib/admin/task-activity";
 import { syncProjectProgressFromTasks } from "@/lib/admin/project-progress-sync";
 import {
+  canDeleteTaskDoc,
   canDeleteTasks,
   canRestoreTasks,
   deleteBlockerToError,
@@ -25,6 +26,7 @@ import type { Task } from "@/types/task";
 
 export type { TaskDeleteBlocker, TaskDeleteBlockError };
 export {
+  canDeleteTaskDoc,
   canDeleteTasks,
   canRestoreTasks,
   deleteBlockerToError,
@@ -88,14 +90,14 @@ export async function softDeleteTask(input: {
   businessId: string;
   taskId: string;
 }): Promise<TaskDeleteResult> {
-  if (!canDeleteTasks(input.actor)) {
-    return { ok: false, error: "FORBIDDEN", status: 403 };
-  }
   const taskId = input.taskId.trim();
   if (!taskId) return { ok: false, error: "MISSING_ID", status: 400 };
 
   const task = await loadTask(input.businessId, taskId);
   if (!task) return { ok: false, error: "NOT_FOUND", status: 404 };
+  if (!canDeleteTaskDoc(input.actor, task)) {
+    return { ok: false, error: "FORBIDDEN", status: 403 };
+  }
   if (isTaskSoftDeleted(task)) return { ok: false, error: "ALREADY_DELETED", status: 409 };
 
   const blockers = await collectTaskDeleteBlockers({ businessId: input.businessId, task });

@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { EmployeeTaskSheet } from "@/components/employee/employee-task-sheet";
-import { TaskFormModal, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
+import { TaskFormModal, draftFromTask, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { PrimaryButton } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { changeBusinessTaskStatus, saveBusinessTask, saveTaskWork, taskMutationMessage } from "@/lib/admin/api";
+import { changeBusinessTaskStatus, mutateBusiness, saveBusinessTask, saveTaskWork, taskMutationMessage } from "@/lib/admin/api";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
@@ -114,7 +114,16 @@ export function EmployeeWorkspace() {
   const canCreateTask = permissions.includes("tasks.create") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canCreateMeeting = permissions.includes("meetings.create") || permissions.includes("meetings.manage") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canEditTeam = permissions.includes("tasks.edit") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
+  const canDeleteAny = permissions.includes("tasks.delete") || membership?.role === "BUSINESS_OWNER";
   const canWork = Boolean(employeeId) || canEditTeam;
+
+  function canEditOwnTask(task: Task) {
+    return canCreateTask && task.createdByUserId === user.id;
+  }
+
+  function canDeleteOwnTask(task: Task) {
+    return canDeleteAny || (canCreateTask && task.createdByUserId === user.id);
+  }
   const tasks = localTasks ?? data.tasks;
   const mine = useMemo(
     () => tasks.filter((task) => isMineTask(task, employeeId, user.id)),
@@ -180,6 +189,23 @@ export function EmployeeWorkspace() {
       setDraft((prev) => (prev ? { ...prev, id: result.id } : prev));
     }
     return { ok: true as const, id: result.id };
+  }
+
+  async function deleteOwnTask(task: Task) {
+    if (!business?.id || !canDeleteOwnTask(task)) return;
+    setBusy(true);
+    setSheetError(null);
+    try {
+      await mutateBusiness({ businessId: business.id, action: "deleteTask", id: task.id });
+      setOpenTask(null);
+      setLocalTasks((current) => (current ?? data.tasks).filter((item) => item.id !== task.id));
+      setToast(t("tasks.deleted"));
+      await refresh();
+    } catch (error) {
+      setSheetError(taskMutationMessage(error instanceof Error ? error.message : "NETWORK", t));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function complete(task: Task) {
@@ -398,12 +424,20 @@ export function EmployeeWorkspace() {
           employees={data.employees}
           projects={data.projects}
           canWork={canWork && isMineTask(openTask, employeeId, user.id)}
+          canEdit={canEditOwnTask(openTask)}
+          canDelete={canDeleteOwnTask(openTask)}
           busy={busy}
           error={sheetError}
           onClose={() => { setOpenTask(null); setSheetError(null); }}
           onFinish={() => void complete(openTask)}
           onStatus={(status) => void changeStatus(openTask, status)}
           onSaveWork={(payload) => void changeWork(openTask, payload)}
+          onEdit={() => {
+            const task = mine.find((item) => item.id === openTask.id) ?? openTask;
+            setOpenTask(null);
+            setDraft(draftFromTask(task, today));
+          }}
+          onDelete={() => void deleteOwnTask(openTask)}
         />
       ) : null}
 
@@ -434,9 +468,11 @@ export function EmployeeWorkspace() {
           categoriesError={data.categoriesError}
           taskTemplates={data.taskTemplates}
           libraryTasks={data.tasks}
-          canEditTeam={canEditTeam}
+          canEditTeam={canEditTeam || canCreateTask}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
           canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}
+          showDepartment={false}
+          excludeEmployeeIds={employeeId ? [employeeId] : []}
           vatRate={data.settings.vatRate}
           onCatalogRefresh={() => reload({ silent: true })}
           error={formError}

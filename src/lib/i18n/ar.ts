@@ -788,6 +788,7 @@ export const ar: Record<MessageKey, string> = {
   "work.clearSelection": "إلغاء التحديد",
   "work.selectAll": "تحديد الكل",
   "work.participants": "المشاركون",
+  "work.participantsOptional": "اختياري — إن لم يُختر أحد، تُنسب المهمة لمنشئها وحده",
   "work.time": "الوقت",
   "work.finance": "المالية",
   "work.sentForApproval": "أُرسلت المهمة لموافقة المدير",

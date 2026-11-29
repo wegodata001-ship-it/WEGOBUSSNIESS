@@ -72,9 +72,14 @@ export function TasksManageView() {
   const canReceivePayment = permissions.includes("finance.receivePayment") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canSetPrice = permissions.includes("finance.setPrice") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canDelete = permissions.includes("tasks.delete") || membership?.role === "BUSINESS_OWNER";
+  const canCreateTask = permissions.includes("tasks.create") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canRestore = membership?.role === "BUSINESS_OWNER";
   const canSelectFinance = canSetPrice || canReceivePayment;
   const canSelectRows = canManage || canSelectFinance || canDelete;
+
+  function canDeleteTaskRow(task: { createdByUserId: string }) {
+    return canDelete || (canCreateTask && task.createdByUserId === user.id);
+  }
   const [deleteTarget, setDeleteTarget] = useState<Task | "bulk" | null>(null);
   const [deletedTasks, setDeletedTasks] = useState<Task[]>([]);
   const [deletedLoading, setDeletedLoading] = useState(false);
@@ -667,7 +672,7 @@ export function TasksManageView() {
                               <GhostButton disabled={busy} onClick={() => void run("finish", task)}>{t("tasks.finish")}</GhostButton>
                             </>
                           ) : null}
-                          {tab !== "deleted" && canDelete ? (
+                          {tab !== "deleted" && canDeleteTaskRow(task) ? (
                             <GhostButton disabled={busy} onClick={() => setDeleteTarget(task)}>
                               <span className="inline-flex items-center gap-1 text-rose-700"><Trash2 className="h-3.5 w-3.5" />{t("common.delete")}</span>
                             </GhostButton>
@@ -766,10 +771,12 @@ export function TasksManageView() {
           categoriesError={data.categoriesError}
           taskTemplates={data.taskTemplates}
           libraryTasks={data.tasks}
-          canEditTeam={canManage}
+          canEditTeam={canManage || canCreateTask}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
           canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}
           canSetPrice={canSetPrice}
+          showDepartment={canManage}
+          excludeEmployeeIds={!canManage && membershipEmployeeId ? [membershipEmployeeId] : []}
           vatRate={data.settings.vatRate}
           onCatalogRefresh={() => reload({ silent: true })}
           error={formError}
