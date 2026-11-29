@@ -17,23 +17,31 @@ export function EmployeeTaskSheet({
   employees,
   projects,
   canWork,
+  canEdit = false,
+  canDelete = false,
   busy,
   error,
   onClose,
   onFinish,
   onStatus,
   onSaveWork,
+  onEdit,
+  onDelete,
 }: {
   task: Task;
   employees: Employee[];
   projects: Project[];
   canWork: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
   busy: boolean;
   error: string | null;
   onClose: () => void;
   onFinish: () => void;
   onStatus: (status: TaskWriteStatus) => void;
   onSaveWork: (data: { scheduledDate?: string | null; startTime?: string | null; description?: string }) => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }) {
   const { t } = useI18n();
   const project = projects.find((item) => item.id === task.projectId);
@@ -146,6 +154,14 @@ export function EmployeeTaskSheet({
             <PrimaryButton disabled={busy} onClick={onFinish}>{t("work.markDone")}</PrimaryButton>
           ) : null}
           <div className="flex flex-wrap gap-2">
+            {canEdit && onEdit ? (
+              <GhostButton disabled={busy} onClick={onEdit}>{t("common.edit")}</GhostButton>
+            ) : null}
+            {canDelete && onDelete ? (
+              <GhostButton disabled={busy} onClick={onDelete}>
+                <span className="text-rose-700">{t("common.delete")}</span>
+              </GhostButton>
+            ) : null}
             <Link href={`/tasks?taskId=${task.id}`} className="inline-flex h-10 items-center rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700">
               {t("work.openFull")}
             </Link>

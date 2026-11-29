@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  canDeleteTaskDoc,
   canDeleteTasks,
   canRestoreTasks,
   deleteBlockerToError,
@@ -69,6 +70,11 @@ assert.equal(canDeleteTasks(owner), true);
 assert.equal(canRestoreTasks(employee), false);
 assert.equal(canRestoreTasks(manager), false);
 assert.equal(canRestoreTasks(owner), true);
+
+const employeeActor = { uid: "u-emp", permissions: employee.permissions as Array<"tasks.view" | "tasks.create" | "tasks.delete" | "tasks.edit"> };
+assert.equal(canDeleteTaskDoc(employeeActor, { createdByUserId: "u-emp" }), true);
+assert.equal(canDeleteTaskDoc(employeeActor, { createdByUserId: "u-other" }), false);
+assert.equal(canDeleteTaskDoc({ uid: "u-mgr", permissions: manager.permissions as Array<"tasks.view" | "tasks.create" | "tasks.delete" | "tasks.edit"> }, { createdByUserId: "u-other" }), true);
 
 const vat = DEFAULT_BUSINESS_VAT_RATE;
 const priced = calculateEnteredPriceWithVat(1000, vat, "EXCLUDING_VAT");

@@ -23,6 +23,20 @@ export function canDeleteTasks(actor: {
   return Boolean(actor.isSuperAdmin || actor.permissions.includes("tasks.delete"));
 }
 
+/** Soft-delete one task: managers with tasks.delete, or the creator with tasks.create. */
+export function canDeleteTaskDoc(
+  actor: {
+    uid: string;
+    permissions: readonly Permission[];
+    isSuperAdmin?: boolean;
+  },
+  task: { createdByUserId?: string | null },
+) {
+  if (canDeleteTasks(actor)) return true;
+  if (task.createdByUserId === actor.uid && actor.permissions.includes("tasks.create")) return true;
+  return false;
+}
+
 export function canRestoreTasks(actor: {
   role: BusinessRole | null;
   isSuperAdmin?: boolean;

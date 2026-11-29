@@ -28,6 +28,7 @@
     "test:task-status-read": "npx tsx src/lib/admin/task-status-read.test.ts",
     "test:task-library": "npx tsx src/lib/admin/task-library.test.ts",
     "test:task-delete": "npx tsx src/lib/admin/task-delete.test.ts",
+    "test:task-edit-own": "npx tsx src/lib/admin/task-edit-own.test.ts",
     "test:task-participants": "npx tsx src/lib/admin/task-participants.test.ts",
     "test:assignee-ui": "playwright test tests/ui/assignee-select.spec.ts --project=desktop",
     "test:mobile-ui": "playwright test tests/ui/mobile-responsive.spec.ts",
@@ -51,7 +52,7 @@
     "test:password-reset": "npx tsx src/lib/auth/password-reset.test.ts",
     "test:mail-env": "npx tsx src/lib/mail/env.test.ts",
     "test:firestore-rules": "npx tsx src/lib/security/firestore-rules.regression.test.ts",
-    "test:phase1-security": "npm run test:cron-auth && npm run test:meeting-access && npm run test:project-access && npm run test:task-status-read && npm run test:records-access && npm run test:employee-directory && npm run test:task-access && npm run test:permissions && npm run test:firestore-rules",
+    "test:phase1-security": "npm run test:cron-auth && npm run test:meeting-access && npm run test:project-access && npm run test:task-status-read && npm run test:records-access && npm run test:employee-directory && npm run test:task-access && npm run test:task-edit-own && npm run test:task-delete && npm run test:permissions && npm run test:firestore-rules",
     "inventory:reset-dry-run": "npx tsx scripts/inventory-reset-dry-run.ts",
     "verify:settings-control": "npx tsx scripts/verify-settings-control.ts"
   },

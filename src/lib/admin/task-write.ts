@@ -12,13 +12,14 @@ import {
 import { writeTaskActivity } from "@/lib/admin/task-activity";
 import { canChangeWorkStatus } from "@/lib/admin/task-access";
 import { normalizeTaskTeam, taskParticipantIds } from "@/lib/admin/task-team";
-import { actorCan, type ServerActor } from "@/lib/auth/server-actor";
+import type { ServerActor } from "@/lib/auth/server-actor";
 import { isDateOnly, isTimeOnly } from "@/lib/dates/format";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { ensureTaskTemplate } from "@/lib/admin/task-template-write";
 import { isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { syncProjectProgressFromTasks } from "@/lib/admin/project-progress-sync";
 import { canonicalTaskStatus, taskCompletionPatch } from "@/lib/admin/task-completion";
+import { canCreateTask, canEditTaskDoc, canManageTasks } from "@/lib/admin/task-write-rules";
 import { departmentDocPath, employeeDocPath, projectDocPath, taskDocPath, tasksPath } from "@/lib/firebase/paths";
 import { isPendingApproval, type TaskStatus } from "@/types/task";
 
@@ -27,6 +28,8 @@ export type TaskWriteError = "FORBIDDEN" | "TASK_FIELDS" | "MISSING_ID" | "NOT_F
 export type TaskWriteResult =
   | { ok: true; id: string }
   | { ok: false; error: TaskWriteError; status: number };
+
+export { canCreateTask, canEditTaskDoc, canManageTasks } from "@/lib/admin/task-write-rules";
 
 function text(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
@@ -54,20 +57,6 @@ function dateOrNull(value: unknown) {
 function timeOrNull(value: unknown) {
   const next = nullable(value);
   return next && isTimeOnly(next) ? next : null;
-}
-
-export function canCreateTask(actor: ServerActor) {
-  return actorCan(actor, "tasks.create") || actorCan(actor, "tasks.edit") || actor.isOwnerOrManager;
-}
-
-export function canManageTasks(actor: ServerActor) {
-  return actorCan(actor, "tasks.edit") || actor.isOwnerOrManager;
-}
-
-export function canEditTaskDoc(actor: ServerActor, existing: { createdByUserId?: unknown; status?: unknown }) {
-  if (canManageTasks(actor)) return true;
-  if (text(existing.createdByUserId) !== actor.uid) return false;
-  return isPendingApproval(text(existing.status) as TaskStatus) || !existing.status;
 }
 
 export async function upsertTask(input: {
@@ -108,7 +97,8 @@ export async function upsertTask(input: {
     if (!department.exists) return { ok: false, error: "INVALID_DEPARTMENT", status: 400 };
   }
 
-  const canAssignTeam = canManageTasks(actor) || !isUpdate;
+  const isCreator = isUpdate && text(existing.createdByUserId) === actor.uid;
+  const canAssignTeam = canManageTasks(actor) || !isUpdate || isCreator;
   const existingTeam = normalizeTaskTeam(existing);
   const incomingTeam = normalizeTaskTeam({
     assigneeId: data.assigneeId,
@@ -117,8 +107,18 @@ export async function upsertTask(input: {
     assigneeEmployeeIds: data.assigneeEmployeeIds,
     participantIds: data.participantIds,
   });
-  // Do not auto-assign the acting owner/manager; a single selected employee must remain alone.
-  const team = canAssignTeam ? incomingTeam : existingTeam;
+  // Managers/owners: empty team stays empty (no auto-assign).
+  // Employees creating a task: empty team means the creator alone.
+  let team = canAssignTeam ? incomingTeam : existingTeam;
+  if (
+    !isUpdate
+    && !canManageTasks(actor)
+    && !team.assigneeId
+    && team.collaboratorIds.length === 0
+    && actor.employeeId
+  ) {
+    team = normalizeTaskTeam({ assigneeId: actor.employeeId, collaboratorIds: [] });
+  }
 
   const participantIds = team.assigneeId ? [team.assigneeId, ...team.collaboratorIds] : team.collaboratorIds;
   for (const employeeId of participantIds) {

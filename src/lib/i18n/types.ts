@@ -785,6 +785,7 @@ export type MessageKey =
   | "work.clearSelection"
   | "work.selectAll"
   | "work.participants"
+  | "work.participantsOptional"
   | "work.time"
   | "work.finance"
   | "work.sentForApproval"

@@ -788,6 +788,7 @@ export const he: Record<MessageKey, string> = {
   "work.clearSelection": "ביטול בחירה",
   "work.selectAll": "בחירת הכל",
   "work.participants": "משתתפים",
+  "work.participantsOptional": "אופציונלי — אם לא נבחרו משתתפים, המשימה משויכת ליוצר בלבד",
   "work.time": "זמן",
   "work.finance": "כספים",
   "work.sentForApproval": "המשימה נשלחה לאישור מנהל",
