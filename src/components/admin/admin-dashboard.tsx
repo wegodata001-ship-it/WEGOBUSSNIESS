@@ -127,7 +127,8 @@ export function AdminDashboard() {
               key: "today",
               label: t("dashboard.card.tasksToday"),
               hint: t("dashboard.card.tasksTodayHint"),
-              href: `/tasks?dateFrom=${encodeURIComponent(today)}`,
+              // Exact day only: dateFrom=dateTo=today (not an open-ended range).
+              href: `/tasks?dateFrom=${encodeURIComponent(today)}&dateTo=${encodeURIComponent(today)}`,
               icon: ClipboardList,
               tone: "info",
               valueKey: "tasksToday",
@@ -171,7 +172,7 @@ export function AdminDashboard() {
               key: "projects",
               label: t("dashboard.card.activeProjects"),
               hint: t("dashboard.card.activeProjectsHint"),
-              href: "/projects",
+              href: "/projects?status=ACTIVE",
               icon: FolderKanban,
               valueKey: "activeProjects",
             },

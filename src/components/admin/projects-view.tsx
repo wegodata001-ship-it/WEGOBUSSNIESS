@@ -60,9 +60,9 @@ export function ProjectsView() {
   const [category, setCategory] = useState("");
   const [client, setClient] = useState("");
   const [managerId, setManagerId] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [sort, setSort] = useState<SortId>("newest");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(searchParams.get("status")));
 
   const draftCategories = useMemo(
     () => managedProjectCategories(data.departmentCategories, { includeId: draft?.categoryId }),

@@ -51,9 +51,15 @@ export type DashboardMeetingRow = {
   startTime: string | null;
 };
 
-function isoDate(value: Date | null | undefined) {
+/** Business-local calendar day (Asia/Jerusalem) — avoids UTC day-shift on completedAt. */
+export function dateOnlyInBusinessZone(value: Date | null | undefined, timeZone = "Asia/Jerusalem") {
   if (!value) return null;
-  return value.toISOString().slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(value);
 }
 
 /** Exclude soft-deleted, cancelled, archived from operational counts. */
@@ -72,10 +78,35 @@ export function isDashboardTaskEligible(
 export function taskCompletedDateOnly(
   task: Pick<Task, "completedDate" | "completedAt" | "updatedAt" | "status" | "statusId">,
   statuses?: Array<Pick<TaskStatusDefinition, "id" | "type">>,
+  timeZone = "Asia/Jerusalem",
 ) {
   if (!isTaskWorkDone(task, statuses)) return null;
   if (task.completedDate) return task.completedDate;
-  return isoDate(task.completedAt) ?? isoDate(task.updatedAt);
+  return dateOnlyInBusinessZone(task.completedAt, timeZone)
+    ?? dateOnlyInBusinessZone(task.updatedAt, timeZone);
+}
+
+/** Shared deep-link matchers — keep dashboard counts and /tasks URL filters aligned. */
+export function taskMatchesTodoFilter(task: Pick<Task, "status">) {
+  return isNotStartedTask(task);
+}
+
+export function taskMatchesInProgressFilter(task: Pick<Task, "status">) {
+  return isInProgressTask(task);
+}
+
+export function taskMatchesCompletedMonthFilter(
+  task: Task,
+  month: string,
+  statuses?: Array<Pick<TaskStatusDefinition, "id" | "type">>,
+) {
+  if (isTaskSoftDeleted(task)) return false;
+  const completed = taskCompletedDateOnly(task, statuses);
+  return Boolean(completed && yearMonthOf(completed) === month);
+}
+
+export function taskMatchesTodayFilter(task: Task, today: string) {
+  return workDate(task) === today;
 }
 
 export function isNotStartedTask(task: Pick<Task, "status">) {

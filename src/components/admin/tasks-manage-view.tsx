@@ -19,6 +19,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { changeBusinessTaskStatus, decideBusinessTask, mutateBusiness, saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
 import { TaskPriorityPicker, TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
+import {
+  taskMatchesCompletedMonthFilter,
+  taskMatchesTodoFilter,
+} from "@/lib/admin/dashboard-summary";
 import { isTaskSoftDeleted } from "@/lib/admin/task-delete-rules";
 import { labelOf } from "@/lib/admin/labels";
 import { statusDefinitionName } from "@/lib/admin/task-status-label";
@@ -26,7 +30,7 @@ import { filterStatusChips, taskMatchesStatusFilter } from "@/lib/admin/task-sta
 import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask, taskParticipantIds } from "@/lib/admin/task-team";
 import { taskMatchesDateFilters, taskWorkDateLabel } from "@/lib/admin/task-date-filter";
-import { daysBetween, isArchivedTaskStatus, isOverdue } from "@/lib/admin/time";
+import { daysBetween, isArchivedTaskStatus, isOverdue, isTaskWorkDone } from "@/lib/admin/time";
 import { listDeletedBusinessTasks } from "@/lib/data/tasks";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { startTask, finishTask } from "@/lib/tasks/actions";
@@ -151,13 +155,10 @@ export function TasksManageView() {
       if (!taskMatchesDateFilters(task, { dateFrom, dateTo, monthYear })) return false;
       if (dueFilter === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (dueFilter === "dueToday" && task.dueDate !== today) return false;
-      if (dueFilter === "todo" && !["TODO", "OPEN", "PENDING"].includes(task.status)) return false;
+      if (dueFilter === "todo" && !taskMatchesTodoFilter(task)) return false;
       if (completedMonth) {
-        if (task.status !== "COMPLETED" && task.status !== "DONE") return false;
-        const completed = task.completedDate
-          || (task.completedAt ? task.completedAt.toISOString().slice(0, 10) : null)
-          || (task.updatedAt ? task.updatedAt.toISOString().slice(0, 10) : null);
-        if (!completed || completed.slice(0, 7) !== completedMonth) return false;
+        if (!isTaskWorkDone(task, data.taskStatuses)) return false;
+        if (!taskMatchesCompletedMonthFilter(task, completedMonth, data.taskStatuses)) return false;
       }
       if (paymentStatus && task.paymentStatus !== paymentStatus) return false;
       if (minPrice && (task.priceBeforeVat ?? -1) < Number(minPrice)) return false;
