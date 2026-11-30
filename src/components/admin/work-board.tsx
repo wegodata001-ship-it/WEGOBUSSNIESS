@@ -14,7 +14,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { displayProjectProgress } from "@/lib/admin/project-progress";
 import { isArchivedTaskStatus, isOverdue, isTaskWorkDone, taskIsActive } from "@/lib/admin/time";
-import type { Department, Project } from "@/types/department";
+import type { Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
 import { isDoneTaskStatus, isPendingApproval, TASK_WRITE_STATUSES, type Task, type TaskWriteStatus } from "@/types/task";
 
@@ -69,7 +69,6 @@ export function WorkBoard({
   tasks,
   projects,
   employees,
-  departments,
   team,
   today,
   currentUserId,
@@ -89,7 +88,8 @@ export function WorkBoard({
   tasks: Task[];
   projects: Project[];
   employees: Employee[];
-  departments: Department[];
+  /** @deprecated Departments UI removed — prop ignored if passed by older callers. */
+  departments?: unknown;
   team: TeamNowRow[];
   today: string;
   currentUserId: string;
@@ -344,7 +344,6 @@ export function WorkBoard({
                   rows={rows}
                   projects={projects}
                   employees={employees}
-                  departments={departments}
                   today={today}
                   canManage={canManage}
                   canComplete={canComplete}
@@ -384,7 +383,7 @@ export function WorkBoard({
         ) : null}
 
         {tab === "projects" ? <ProjectTable projects={projects} tasks={tasks} employees={employees} today={today} /> : null}
-        {tab === "team" ? <TeamTable team={team} departments={departments} employees={employees} /> : null}
+        {tab === "team" ? <TeamTable team={team} /> : null}
       </section>
 
       {openTask && panelDraft ? (
@@ -409,7 +408,6 @@ function TaskTable({
   rows,
   projects,
   employees,
-  departments,
   today,
   canManage,
   canComplete,
@@ -428,7 +426,6 @@ function TaskTable({
   rows: Task[];
   projects: Project[];
   employees: Employee[];
-  departments: Department[];
   today: string;
   canManage: boolean;
   canComplete: boolean;
@@ -457,9 +454,7 @@ function TaskTable({
         <tbody className="divide-y divide-slate-100">
           {rows.map((task) => {
             const project = projects.find((item) => item.id === task.projectId);
-            const employee = employees.find((item) => item.id === task.assigneeId);
-            const department = departments.find((item) => item.id === employee?.departmentId);
-            const styles = categoryStyles(department?.color);
+            const styles = categoryStyles(null);
             const late = isOverdue(task, today);
             const progress = progressFromStatus(task.status);
             return (
@@ -808,29 +803,18 @@ function ProjectTable({
 
 function TeamTable({
   team,
-  departments,
-  employees,
 }: {
   team: TeamNowRow[];
-  departments: Department[];
-  employees: Employee[];
 }) {
   if (!team.length) return <p className="px-4 py-8 text-sm text-slate-500">{tt("work.noEmployee")}</p>;
   return (
     <>
       <div className="grid gap-3 p-3 md:hidden">
-        {team.map((row) => {
-          const employee = employees.find((item) => item.id === row.id);
-          const department = departments.find((item) => item.id === employee?.departmentId);
-          const styles = categoryStyles(department?.color);
-          return (
+        {team.map((row) => (
             <div key={row.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-semibold text-[#0F172A]">{row.name}</p>
-                  <span className="mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ background: styles.badge, color: styles.badgeText }}>
-                    {row.department}
-                  </span>
                 </div>
                 <span className="shrink-0 text-sm text-slate-600">{teamMark(row.status)}</span>
               </div>
@@ -840,38 +824,27 @@ function TeamTable({
                 <span>{tt("work.hoursToday")}: <span className="tabular-nums text-slate-700">{row.timeToday}</span></span>
               </div>
             </div>
-          );
-        })}
+        ))}
       </div>
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[48rem] text-sm">
+        <table className="w-full min-w-[40rem] text-sm">
           <thead className="bg-[#F8FAFC] text-xs text-slate-500">
             <tr>
-              {[tt("work.employee"), tt("common.department"), tt("work.workStatus"), tt("work.currentTask"), tt("work.clockInCol"), tt("work.hoursToday")].map((label) => (
+              {[tt("work.employee"), tt("work.workStatus"), tt("work.currentTask"), tt("work.clockInCol"), tt("work.hoursToday")].map((label) => (
                 <th key={label} className="px-3 py-2.5 text-start font-medium first:ps-4 last:pe-4">{label}</th>
               ))}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {team.map((row) => {
-              const employee = employees.find((item) => item.id === row.id);
-              const department = departments.find((item) => item.id === employee?.departmentId);
-              const styles = categoryStyles(department?.color);
-              return (
+            {team.map((row) => (
                 <tr key={row.id}>
                   <td className="px-3 py-2.5 first:ps-4 font-medium text-[#0F172A]">{row.name}</td>
-                  <td className="px-3 py-2.5">
-                    <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ background: styles.badge, color: styles.badgeText }}>
-                      {row.department}
-                    </span>
-                  </td>
                   <td className="px-3 py-2.5 text-slate-600">{teamMark(row.status)}</td>
                   <td className="px-3 py-2.5 text-slate-600">{row.currentTask || "—"}</td>
                   <td className="px-3 py-2.5 tabular-nums text-slate-600">{row.clockInTime || "—"}</td>
                   <td className="px-3 py-2.5 last:pe-4 tabular-nums text-slate-600">{row.timeToday}</td>
                 </tr>
-              );
-            })}
+            ))}
           </tbody>
         </table>
       </div>

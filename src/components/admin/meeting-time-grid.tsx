@@ -19,7 +19,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { colorClasses, taskTypeLabel } from "@/lib/admin/palette";
 import type { Employee } from "@/types/employee";
 import type { Department, Project } from "@/types/department";
-import { departmentName, projectName } from "@/lib/admin/catalog";
+import { projectName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 
 function layoutDay(events: CalendarEvent[]) {
@@ -43,7 +43,7 @@ export function MeetingTimeGrid({
   events,
   employees,
   projects,
-  departments,
+  departments: _departments,
   today,
   timeZone,
   canDrag,
@@ -63,6 +63,7 @@ export function MeetingTimeGrid({
   onSelect: (event: CalendarEvent) => void;
   onMove: (event: CalendarEvent, date: string, startTime: string, endTime: string) => void;
 }) {
+  void _departments;
   const { t } = useI18n();
   const weekLetters = [t("cal.sun"), t("cal.mon"), t("cal.tue"), t("cal.wed"), t("cal.thu"), t("cal.fri"), t("cal.sat")];
   const gridRef = useRef<HTMLDivElement>(null);
@@ -253,7 +254,6 @@ export function MeetingTimeGrid({
                         <p className="font-semibold text-slate-900">{event.title}</p>
                         <p className="mt-1" dir="ltr">{event.startTime}{event.endTime ? `–${event.endTime}` : ""}</p>
                         <p>{t("common.project")}: {projectName(projects, event.projectId)}</p>
-                        <p>{t("common.department")}: {departmentName(departments, event.departmentId)}</p>
                         <p>{t("common.type")}: {typeLabel}</p>
                         <p>{t("meetings.participants")}: {event.people.map((id) => employeeName(employees, id)).join(", ") || "—"}</p>
                         <p>{t("common.status")}: {labelOf(event.status)}</p>

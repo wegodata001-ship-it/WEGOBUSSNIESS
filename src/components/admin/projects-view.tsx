@@ -59,7 +59,6 @@ export function ProjectsView() {
   const [client, setClient] = useState("");
   const [managerId, setManagerId] = useState("");
   const [status, setStatus] = useState("");
-  const [departmentId, setDepartmentId] = useState("");
   const [sort, setSort] = useState<SortId>("newest");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -113,7 +112,6 @@ export function ProjectsView() {
       if (client && project.clientName !== client) return false;
       if (managerId && project.managerEmployeeId !== managerId) return false;
       if (status && (project.isActive ? project.status : "ARCHIVED") !== status) return false;
-      if (departmentId && project.departmentId !== departmentId) return false;
       if (!search) return true;
       const manager = employeeName(data.employees, project.managerEmployeeId).toLowerCase();
       return [
@@ -138,7 +136,7 @@ export function ProjectsView() {
       const rightTime = toTimestamp(right.createdAt) || toTimestamp(right.startDate);
       return sort === "oldest" ? leftTime - rightTime : rightTime - leftTime;
     });
-  }, [category, client, data.departmentCategories, data.employees, departmentId, managerId, query, scoped, sort, sortLocale, statsById, status]);
+  }, [category, client, data.departmentCategories, data.employees, managerId, query, scoped, sort, sortLocale, statsById, status]);
 
   const activeFilters = [
     category ? {
@@ -151,7 +149,6 @@ export function ProjectsView() {
     client ? { key: "client", label: client, clear: () => setClient("") } : null,
     managerId ? { key: "manager", label: employeeName(data.employees, managerId), clear: () => setManagerId("") } : null,
     status ? { key: "status", label: labelOf(status), clear: () => setStatus("") } : null,
-    departmentId ? { key: "department", label: data.departments.find((item) => item.id === departmentId)?.name ?? "", clear: () => setDepartmentId("") } : null,
     query.trim() ? { key: "query", label: query.trim(), clear: () => setQuery("") } : null,
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
 
@@ -161,7 +158,6 @@ export function ProjectsView() {
     setClient("");
     setManagerId("");
     setStatus("");
-    setDepartmentId("");
   }
 
   async function save() {
@@ -178,7 +174,7 @@ export function ProjectsView() {
           clientName: draft.clientName,
           description: draft.description,
           managerEmployeeId: draft.managerEmployeeId,
-          departmentId: draft.departmentId,
+          departmentId: draft.departmentId || null,
           categoryId: draft.categoryId,
           location: draft.location,
           projectNumber: draft.projectNumber,
@@ -196,7 +192,6 @@ export function ProjectsView() {
       window.alert(
         code === "DUPLICATE_PROJECT" ? t("projects.duplicate")
           : code === "CATEGORY_REQUIRED" ? t("projects.categoryNeeded")
-            : code === "CATEGORY_NOT_IN_DEPARTMENT" ? t("projects.categoryDepartmentMismatch")
               : t("projects.saveFailed"),
       );
     } finally {
@@ -260,14 +255,6 @@ export function ProjectsView() {
           <option value="ARCHIVED">{t("common.archive")}</option>
         </select>
       </Field>
-      {data.departments.length ? (
-        <Field label={t("common.department")}>
-          <select className={inputClass} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-            <option value="">{t("common.all")}</option>
-            {data.departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </Field>
-      ) : null}
       <Field label={t("projects.sortBy")}>
         <select className={inputClass} value={sort} onChange={(event) => setSort(event.target.value as SortId)}>
           <option value="newest">{t("projects.sortNewest")}</option>
@@ -486,18 +473,6 @@ export function ProjectsView() {
             <Field label={t("projects.name")}><input className={inputClass} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></Field>
             <Field label={t("common.client")}><input className={inputClass} value={draft.clientName} onChange={(event) => setDraft({ ...draft, clientName: event.target.value })} /></Field>
             <Field label={t("common.description")}><textarea className={`${inputClass} h-24 py-2`} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></Field>
-            <Field label={t("common.department")}>
-              <select
-                className={inputClass}
-                value={draft.departmentId}
-                onChange={(event) => setDraft({ ...draft, departmentId: event.target.value })}
-              >
-                <option value="">{t("projects.pickDepartment")}</option>
-                {data.departments.filter((item) => item.isActive || item.id === draft.departmentId).map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-            </Field>
             <Field label={t("projects.categoryRequired")}>
               <CategoryPicker
                 value={draft.categoryId}

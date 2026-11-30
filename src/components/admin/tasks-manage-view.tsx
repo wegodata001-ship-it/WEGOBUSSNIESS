@@ -805,9 +805,9 @@ export function TasksManageView() {
           taskStatuses={data.taskStatuses}
           canEditTeam={canManage || canCreateTask}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
-          canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}
+          canCreateDepartment={false}
           canSetPrice={canSetPrice}
-          showDepartment={canManage}
+          showDepartment={false}
           excludeEmployeeIds={!canManage && membershipEmployeeId ? [membershipEmployeeId] : []}
           vatRate={data.settings.vatRate}
           onCatalogRefresh={() => reload({ silent: true })}

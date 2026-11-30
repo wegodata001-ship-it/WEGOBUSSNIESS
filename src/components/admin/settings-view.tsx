@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Eye, EyeOff, Users, Building2, Tags } from "lucide-react";
+import { Eye, EyeOff, Users, Tags } from "lucide-react";
 import { BusinessSettingsForm } from "@/components/admin/business-settings-form";
 import { NotificationSettingsPanel } from "@/components/admin/notification-settings";
 import { TaskStatusesSettings } from "@/components/admin/task-statuses-settings";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
-import { ColorPicker } from "@/components/admin/form-chips";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -15,20 +14,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { Spinner } from "@/components/ui/spinner";
 import { mutateBusiness } from "@/lib/admin/api";
-import { categoriesForDepartment, departmentColorHex } from "@/lib/admin/department-categories";
-import { departmentName, useBusinessCatalog } from "@/lib/admin/catalog";
+import { departmentColorHex } from "@/lib/admin/department-categories";
+import { useBusinessCatalog } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
-import type { CalendarColor } from "@/lib/admin/palette";
 import type { MessageKey } from "@/lib/i18n/types";
 import { BUSINESS_ROLES } from "@/types/roles";
-import type { Department } from "@/types/department";
 import type { Employee } from "@/types/employee";
 
-type SettingsTab = "team" | "departments" | "categories" | "statuses" | "mail" | "business";
+type SettingsTab = "team" | "categories" | "statuses" | "mail" | "business";
 
 const TABS: Array<{ id: SettingsTab; key: MessageKey }> = [
   { id: "team", key: "nav.team" },
-  { id: "departments", key: "nav.departments" },
   { id: "categories", key: "settings.categories" },
   { id: "statuses", key: "settings.statuses" },
   { id: "mail", key: "settings.mailTab" },
@@ -83,12 +79,14 @@ export function SettingsControlView() {
   const searchParams = useSearchParams();
   const owner = membership?.role === "BUSINESS_OWNER";
   const canTeam = permissions.includes("employees.manage") || owner;
-  const canDept = permissions.includes("departments.manage") || owner;
+  // Categories are project taxonomy — not tied to departments.manage.
+  const canCategories = permissions.includes("projects.manage") || owner;
   const canBiz = permissions.includes("settings.manage") || owner;
-  const canStatuses = canBiz || canDept;
+  const canStatuses = canBiz || canCategories;
   const tabs = TABS.filter((tab) =>
     (tab.id !== "business" || canBiz)
     && (tab.id !== "statuses" || canStatuses)
+    && (tab.id !== "categories" || canCategories)
     && (tab.id !== "mail" || canBiz)
   );
   const [mailBusy, setMailBusy] = useState(false);
@@ -112,14 +110,8 @@ export function SettingsControlView() {
   const [passwordDraft, setPasswordDraft] = useState<{ id: string; name: string; password: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showResetPassword, setShowResetPassword] = useState(false);
-  const [openDept, setOpenDept] = useState(false);
-  const [deptName, setDeptName] = useState("");
-  const [deptColor, setDeptColor] = useState<CalendarColor>("BLUE");
-  const [categoryDrafts, setCategoryDrafts] = useState<Record<string, string>>({});
-  const [categoryColorDrafts, setCategoryColorDrafts] = useState<Record<string, string>>({});
   const [openCategory, setOpenCategory] = useState(false);
   const [catName, setCatName] = useState("");
-  const [catDept, setCatDept] = useState("");
   const [catColor, setCatColor] = useState("#64748b");
   const [reassign, setReassign] = useState<{ id: string; name: string; count: number; moveTo: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -155,7 +147,7 @@ export function SettingsControlView() {
   const employees = useMemo(() => data.employees, [data.employees]);
 
   if (loading) return <Spinner label={t("common.loading")} />;
-  if (!canTeam && !canDept && !canBiz) {
+  if (!canTeam && !canCategories && !canBiz) {
     return <EmptyState icon={Users} title={t("empty.noAccess")} />;
   }
 
@@ -182,7 +174,7 @@ export function SettingsControlView() {
           lastName: "",
           email: employeeDraft.email,
           phone: employeeDraft.phone,
-          departmentId: employeeDraft.departmentId,
+          departmentId: employeeDraft.departmentId || null,
           role: employeeDraft.role,
           status: employeeDraft.status,
           active: employeeDraft.status === "ACTIVE",
@@ -219,58 +211,17 @@ export function SettingsControlView() {
     }
   }
 
-  async function createDepartment() {
-    if (!business?.id || !deptName.trim()) return;
-    setBusy(true);
-    try {
-      await mutateBusiness({
-        businessId: business.id,
-        action: "createDepartment",
-        data: { name: deptName, color: deptColor },
-      });
-      setOpenDept(false);
-      setDeptName("");
-      setDeptColor("BLUE");
-      await reload();
-    } catch (caught) {
-      window.alert(mutationMessage(caught instanceof Error ? caught.message : "", t));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function addCategory(department: Department) {
-    const name = (categoryDrafts[department.id] ?? "").trim();
-    if (!business?.id || !name) return;
-    setBusy(true);
-    try {
-      await mutateBusiness({
-        businessId: business.id,
-        action: "createDepartmentCategory",
-        data: { name, departmentId: department.id, color: categoryColorDrafts[department.id] || departmentColorHex(department.color), isActive: true },
-      });
-      setCategoryDrafts((current) => ({ ...current, [department.id]: "" }));
-      await reload();
-    } catch (caught) {
-      window.alert(mutationMessage(caught instanceof Error ? caught.message : "", t));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function createGlobalCategory() {
-    if (!business?.id || !catName.trim() || !catDept) return;
-    const department = data.departments.find((item) => item.id === catDept);
+    if (!business?.id || !catName.trim()) return;
     setBusy(true);
     try {
       await mutateBusiness({
         businessId: business.id,
         action: "createDepartmentCategory",
-        data: { name: catName.trim(), departmentId: catDept, color: catColor || departmentColorHex(department?.color), isActive: true },
+        data: { name: catName.trim(), departmentId: null, color: catColor || departmentColorHex("BLUE"), isActive: true },
       });
       setOpenCategory(false);
       setCatName("");
-      setCatDept("");
       setCatColor("#64748b");
       await reload();
     } catch (caught) {
@@ -367,7 +318,7 @@ export function SettingsControlView() {
                 <table className="min-w-full text-sm">
                   <thead className="text-xs text-slate-500">
                     <tr>
-                      {(["common.name", "common.email", "common.phone", "common.department", "common.role", "common.status", "common.actions"] as const).map((item) => <th key={item} className="py-2 text-start">{t(item)}</th>)}
+                      {(["common.name", "common.email", "common.phone", "common.role", "common.status", "common.actions"] as const).map((item) => <th key={item} className="py-2 text-start">{t(item)}</th>)}
                     </tr>
                   </thead>
                   <tbody>
@@ -379,7 +330,6 @@ export function SettingsControlView() {
                           <td className="py-2">{employee.displayName}</td>
                           <td className="py-2">{employee.email}</td>
                           <td className="py-2">{employee.phone || "—"}</td>
-                          <td className="py-2">{departmentName(data.departments, employee.departmentId)}</td>
                           <td className="py-2">{roleLabel(role)}</td>
                           <td className="py-2"><StatusBadge value={employee.status} label={labelOf(employee.status)} /></td>
                           <td className="py-2">
@@ -417,7 +367,7 @@ export function SettingsControlView() {
                     <article key={employee.id} className="rounded-2xl border border-slate-200 p-3">
                       <p className="font-medium">{employee.displayName}</p>
                       <p className="text-xs text-slate-500">{employee.email}</p>
-                      <p className="mt-1 text-xs text-slate-500">{departmentName(data.departments, employee.departmentId)} · {roleLabel(role)}</p>
+                      <p className="mt-1 text-xs text-slate-500">{roleLabel(role)}</p>
                       <div className="mt-3 flex flex-wrap gap-1">
                         <GhostButton onClick={() => openEdit(employee)}>{t("common.edit")}</GhostButton>
                         <GhostButton onClick={() => {
@@ -442,127 +392,7 @@ export function SettingsControlView() {
         </SectionCard>
       ) : null}
 
-      {tab === "departments" && canDept ? (
-        <SectionCard title={t("nav.departments")} action={<PrimaryButton onClick={() => setOpenDept(true)}>{t("settings.addDepartment")}</PrimaryButton>}>
-          {data.departments.length ? data.departments.map((item) => {
-            const categories = categoriesForDepartment(data.departmentCategories, item.id, { includeInactive: true });
-            return (
-              <div key={item.id} className="border-t border-slate-100 py-4 first:border-0">
-                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="h-3 w-3 rounded-full" style={{ background: departmentColorHex(item.color) }} />
-                      <p className="font-medium">{item.name}</p>
-                    </div>
-                    <p className="text-xs text-slate-500">{item.isActive ? t("common.active") : t("common.inactive")} · {t("settings.categoryCount", { count: String(categories.length) })}</p>
-                    <div className="mt-2">
-                      <ColorPicker
-                        value={item.color}
-                        onChange={(color) => {
-                          if (!business?.id) return;
-                          void mutateBusiness({
-                            businessId: business.id,
-                            action: "updateDepartment",
-                            id: item.id,
-                            data: { name: item.name, isActive: item.isActive, color },
-                          }).then(reload);
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <GhostButton onClick={() => {
-                      const next = window.prompt(t("settings.departmentNamePrompt"), item.name);
-                      if (!next || !business?.id) return;
-                      void mutateBusiness({ businessId: business.id, action: "updateDepartment", id: item.id, data: { name: next, isActive: item.isActive, color: item.color } })
-                        .then(reload)
-                        .catch((caught: Error) => window.alert(mutationMessage(caught.message, t)));
-                    }}>{t("common.edit")}</GhostButton>
-                    <GhostButton onClick={() => {
-                      if (!business?.id) return;
-                      void mutateBusiness({ businessId: business.id, action: "updateDepartment", id: item.id, data: { name: item.name, isActive: !item.isActive, color: item.color } }).then(reload);
-                    }}>{item.isActive ? t("common.deactivate") : t("common.activate")}</GhostButton>
-                    <GhostButton onClick={() => {
-                      if (!business?.id) return;
-                      void mutateBusiness({ businessId: business.id, action: "deleteDepartment", id: item.id })
-                        .then(reload)
-                        .catch((caught: Error) => window.alert(mutationMessage(caught.message, t)));
-                    }}>{t("common.delete")}</GhostButton>
-                  </div>
-                </div>
-                <div className="mt-3 rounded-2xl bg-slate-50 p-3">
-                  <p className="mb-2 text-xs font-medium text-slate-500">{t("settings.subcategories")}</p>
-                  <div className="grid gap-2">
-                    {categories.map((category) => (
-                      <div key={category.id} className="flex flex-col gap-2 rounded-xl bg-white px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="color"
-                            aria-label={t("common.color")}
-                            className="h-8 w-8 cursor-pointer rounded border border-slate-200 bg-white p-0"
-                            value={category.color?.startsWith("#") ? category.color : "#64748b"}
-                            onChange={(event) => {
-                              if (!business?.id) return;
-                              void mutateBusiness({
-                                businessId: business.id,
-                                action: "updateDepartmentCategory",
-                                id: category.id,
-                                data: { name: category.name, departmentId: item.id, isActive: category.isActive, color: event.target.value },
-                              }).then(reload);
-                            }}
-                          />
-                          <p className="text-sm">{category.name}</p>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          <StatusBadge value={category.isActive ? "ACTIVE" : "INACTIVE"} label={category.isActive ? t("common.active") : t("common.inactive")} />
-                          <GhostButton onClick={() => {
-                            const next = window.prompt(t("settings.categoryNamePrompt"), category.name);
-                            if (!next || !business?.id) return;
-                            void mutateBusiness({
-                              businessId: business.id,
-                              action: "updateDepartmentCategory",
-                              id: category.id,
-                              data: { name: next, departmentId: item.id, isActive: category.isActive, color: category.color },
-                            }).then(reload).catch((caught: Error) => window.alert(mutationMessage(caught.message, t)));
-                          }}>{t("common.edit")}</GhostButton>
-                          <GhostButton onClick={() => {
-                            if (!business?.id) return;
-                            void mutateBusiness({
-                              businessId: business.id,
-                              action: "updateDepartmentCategory",
-                              id: category.id,
-                              data: { name: category.name, departmentId: item.id, isActive: !category.isActive, color: category.color },
-                            }).then(reload);
-                          }}>{category.isActive ? t("common.deactivate") : t("common.activate")}</GhostButton>
-                          <GhostButton onClick={() => void requestDeleteCategory(category.id, category.name)}>{t("common.delete")}</GhostButton>
-                        </div>
-                      </div>
-                    ))}
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <input
-                        className={inputClass}
-                        placeholder={t("settings.categoryNamePrompt")}
-                        value={categoryDrafts[item.id] ?? ""}
-                        onChange={(event) => setCategoryDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
-                      />
-                      <input
-                        type="color"
-                        aria-label={t("common.color")}
-                        className="h-11 w-11 cursor-pointer rounded-xl border border-slate-200 bg-white p-1"
-                        value={categoryColorDrafts[item.id] || departmentColorHex(item.color)}
-                        onChange={(event) => setCategoryColorDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
-                      />
-                      <PrimaryButton disabled={busy} onClick={() => void addCategory(item)}>{t("settings.addCategory")}</PrimaryButton>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          }) : <EmptyState icon={Building2} title={t("empty.departments")} />}
-        </SectionCard>
-      ) : null}
-
-      {tab === "categories" && canDept ? (
+      {tab === "categories" && canCategories ? (
         <SectionCard title={t("settings.categories")} action={<PrimaryButton onClick={() => setOpenCategory(true)}>{t("settings.addCategory")}</PrimaryButton>}>
           {data.departmentCategories.length ? (
             <div className="grid gap-2">
@@ -592,7 +422,7 @@ export function SettingsControlView() {
                         <div>
                           <p className="font-medium">{category.name}</p>
                           <p className="text-xs text-slate-500">
-                            {departmentName(data.departments, category.departmentId)} · {t("settings.projectCount", { count: String(used) })} · {category.isActive ? t("common.active") : t("common.inactive")}
+                            {t("settings.projectCount", { count: String(used) })} · {category.isActive ? t("common.active") : t("common.inactive")}
                           </p>
                         </div>
                       </div>
@@ -787,12 +617,6 @@ export function SettingsControlView() {
               </Field>
             ) : null}
             <Field label={t("common.phone")}><input className={inputClass} value={employeeDraft.phone} onChange={(event) => setEmployeeDraft({ ...employeeDraft, phone: event.target.value })} /></Field>
-            <Field label={t("common.department")}>
-              <select className={inputClass} value={employeeDraft.departmentId} onChange={(event) => setEmployeeDraft({ ...employeeDraft, departmentId: event.target.value })}>
-                <option value="">{t("settings.none")}</option>
-                {data.departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </Field>
             <Field label={t("common.role")}>
               <select className={inputClass} value={employeeDraft.role} onChange={(event) => setEmployeeDraft({ ...employeeDraft, role: event.target.value })}>
                 {BUSINESS_ROLES.map((item) => <option key={item} value={item}>{roleLabel(item)}</option>)}
@@ -839,33 +663,10 @@ export function SettingsControlView() {
         </Modal>
       ) : null}
 
-      {openDept ? (
-        <Modal title={t("settings.newDepartment")} onClose={() => setOpenDept(false)}>
-          <div className="grid gap-3">
-            <Field label={t("common.name")}><input className={inputClass} value={deptName} onChange={(event) => setDeptName(event.target.value)} /></Field>
-            <Field label={t("settings.departmentColor")}>
-              <ColorPicker value={deptColor} onChange={setDeptColor} />
-            </Field>
-            <div className="flex justify-end gap-2">
-              <GhostButton onClick={() => setOpenDept(false)}>{t("common.cancel")}</GhostButton>
-              <PrimaryButton disabled={busy} onClick={() => void createDepartment()}>{t("common.save")}</PrimaryButton>
-            </div>
-          </div>
-        </Modal>
-      ) : null}
-
       {openCategory ? (
         <Modal title={t("settings.newCategory")} onClose={() => setOpenCategory(false)}>
           <div className="grid gap-3">
             <Field label={`${t("common.name")} *`}><input className={inputClass} value={catName} onChange={(event) => setCatName(event.target.value)} /></Field>
-            <Field label={`${t("common.department")} *`}>
-              <select className={inputClass} value={catDept} onChange={(event) => setCatDept(event.target.value)}>
-                <option value="">{t("settings.pickDepartment")}</option>
-                {data.departments.filter((item) => item.isActive).map((item) => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-            </Field>
             <Field label={t("common.color")}>
               <input
                 type="color"
@@ -877,7 +678,7 @@ export function SettingsControlView() {
             </Field>
             <div className="flex justify-end gap-2">
               <GhostButton onClick={() => setOpenCategory(false)}>{t("common.cancel")}</GhostButton>
-              <PrimaryButton disabled={busy || !catName.trim() || !catDept} onClick={() => void createGlobalCategory()}>{t("common.save")}</PrimaryButton>
+              <PrimaryButton disabled={busy || !catName.trim()} onClick={() => void createGlobalCategory()}>{t("common.save")}</PrimaryButton>
             </div>
           </div>
         </Modal>

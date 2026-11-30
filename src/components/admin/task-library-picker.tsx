@@ -5,17 +5,14 @@ import { Search } from "lucide-react";
 import { Field, GhostButton, inputClass } from "@/components/admin/ui";
 import { filterTaskLibrary, groupTaskLibrary, type TaskLibraryItem } from "@/lib/admin/task-library";
 import { TASK_TYPES, taskTypeLabel } from "@/lib/admin/palette";
-import type { Department } from "@/types/department";
 import { useI18n } from "@/components/providers/i18n-provider";
 
 export function TaskLibraryPicker({
   items,
-  departments,
   onSelect,
   onFreeText,
 }: {
   items: TaskLibraryItem[];
-  departments: Department[];
   onSelect: (item: TaskLibraryItem) => void;
   onFreeText: () => void;
 }) {
@@ -24,11 +21,9 @@ export function TaskLibraryPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
-  const [departmentId, setDepartmentId] = useState("");
-
   const filtered = useMemo(
-    () => filterTaskLibrary(items, query, typeFilter, departmentId),
-    [departmentId, items, query, typeFilter],
+    () => filterTaskLibrary(items, query, typeFilter, ""),
+    [items, query, typeFilter],
   );
   const groups = useMemo(() => groupTaskLibrary(filtered), [filtered]);
 
@@ -57,21 +52,13 @@ export function TaskLibraryPicker({
           />
           {open ? (
             <div className="absolute z-40 mt-1 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-              <div className="grid gap-2 border-b border-slate-100 p-2 md:grid-cols-2">
+              <div className="border-b border-slate-100 p-2">
                 <select className={inputClass} value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                   <option value="">{t("work.allTypes")}</option>
                   {TASK_TYPES.map((type) => (
                     <option key={type} value={type}>{taskTypeLabel(type)}</option>
                   ))}
                 </select>
-                {departments.length ? (
-                  <select className={inputClass} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-                    <option value="">{t("work.allDepartments")}</option>
-                    {departments.filter((item) => item.isActive).map((item) => (
-                      <option key={item.id} value={item.id}>{item.name}</option>
-                    ))}
-                  </select>
-                ) : null}
               </div>
               <div className="max-h-64 overflow-y-auto p-1">
                 {groups.length ? groups.map((group) => (

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link2, Paperclip, Send, X } from "lucide-react";
 import { EmployeeAvatar } from "@/components/admin/employee-multi-select";
 import { GhostButton, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
-import { departmentName, employeeName, projectName } from "@/lib/admin/catalog";
+import { employeeName, projectName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 import { dateTimeLabel, relativeTimeLabel } from "@/lib/admin/relative-time";
 import { taskFileErrorKey } from "@/lib/admin/task-file-rules";
@@ -46,7 +46,7 @@ type TabId = "details" | "files" | "chat" | "activity";
 export function TaskDetailDrawer({
   task,
   employees,
-  departments,
+  departments: _departments,
   projects,
   canManage,
   canViewFinance = false,
@@ -76,6 +76,7 @@ export function TaskDetailDrawer({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  void _departments;
   const { t } = useI18n();
   const people = taskParticipantIds(task);
   const [tab, setTab] = useState<TabId>(openChat ? "chat" : "details");
@@ -277,7 +278,7 @@ export function TaskDetailDrawer({
               <StatusBadge value={task.status} label={labelOf(task.status)} />
             </div>
             <p className="mt-2 text-sm text-slate-500">
-              {projectName(projects, task.projectId)} · {departmentName(departments, task.departmentId)} · {labelOf(task.priority)}
+              {projectName(projects, task.projectId)} · {labelOf(task.priority)}
             </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-50" aria-label={t("common.close")}>

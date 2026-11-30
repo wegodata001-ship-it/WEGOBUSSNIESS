@@ -14,7 +14,7 @@ import {
   minutesInRange,
   sessionMinutes,
 } from "@/lib/admin/attendance";
-import { departmentName, employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
+import { employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
 import { Spinner } from "@/components/ui/spinner";
 import type { WorkSession } from "@/types/work-hours";
@@ -36,7 +36,6 @@ export function AttendanceView() {
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
   const [employeeId, setEmployeeId] = useState(viewAll ? "" : myEmployeeId ?? "");
-  const [departmentId, setDepartmentId] = useState("");
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState<WorkSession | null>(null);
@@ -53,11 +52,10 @@ export function AttendanceView() {
       if (employeeId && session.employeeId !== employeeId) return false;
       if (status && session.status !== status) return false;
       const employee = data.employees.find((item) => item.id === session.employeeId);
-      if (departmentId && employee?.departmentId !== departmentId) return false;
       if (search && !employee?.displayName.toLowerCase().includes(search.trim().toLowerCase())) return false;
       return true;
     });
-  }, [data.employees, data.sessions, departmentId, employeeId, from, myEmployeeId, search, status, to, viewAll]);
+  }, [data.employees, data.sessions, employeeId, from, myEmployeeId, search, status, to, viewAll]);
 
   if (loading) return <Spinner label={t("common.loading")} />;
   if (!business?.id) return null;
@@ -100,7 +98,7 @@ export function AttendanceView() {
   }
 
   function exportCsv() {
-    const header = [t("attendance.employee"), t("attendance.department"), t("attendance.date"), t("attendance.in"), t("attendance.out"), t("attendance.total"), t("attendance.status"), t("attendance.note")];
+    const header = [t("attendance.employee"), t("attendance.date"), t("attendance.in"), t("attendance.out"), t("attendance.total"), t("attendance.status"), t("attendance.note")];
     const lines = [header];
     const groups = new Map<string, WorkSession[]>();
     for (const row of records) {
@@ -115,7 +113,6 @@ export function AttendanceView() {
         total += minutes;
         lines.push([
           employeeName(data.employees, session.employeeId),
-          departmentName(data.departments, data.employees.find((item) => item.id === session.employeeId)?.departmentId),
           session.date,
           session.startTime,
           session.endTime ?? "—",
@@ -124,7 +121,7 @@ export function AttendanceView() {
           session.note ?? "",
         ]);
       }
-      lines.push([employeeName(data.employees, id), "", "", "", t("attendance.total"), formatDurationForExport(total, wordsLocale), "", ""]);
+      lines.push([employeeName(data.employees, id), "", "", t("attendance.total"), formatDurationForExport(total, wordsLocale), "", ""]);
     }
     const blob = new Blob([`\uFEFF${lines.map((row) => row.map(csvEscape).join(",")).join("\n")}`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -198,19 +195,13 @@ export function AttendanceView() {
         <GhostButton onClick={() => applyQuick("month")}>{t("attendance.month")}</GhostButton>
       </div>
 
-      <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 md:grid-cols-5">
+      <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 md:grid-cols-4">
         <DatePicker value={from} onChange={setFrom} />
         <DatePicker value={to} onChange={setTo} />
         {viewAll ? (
           <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
             <option value="">{t("attendance.employee")}</option>
             {data.employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-          </select>
-        ) : null}
-        {viewAll ? (
-          <select className={inputClass} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-            <option value="">{t("attendance.department")}</option>
-            {data.departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         ) : null}
         <select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value)}>
