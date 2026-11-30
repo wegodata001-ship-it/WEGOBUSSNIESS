@@ -79,12 +79,14 @@ export function SettingsControlView() {
   const searchParams = useSearchParams();
   const owner = membership?.role === "BUSINESS_OWNER";
   const canTeam = permissions.includes("employees.manage") || owner;
-  const canDept = permissions.includes("departments.manage") || owner;
+  // Categories are project taxonomy — not tied to departments.manage.
+  const canCategories = permissions.includes("projects.manage") || owner;
   const canBiz = permissions.includes("settings.manage") || owner;
-  const canStatuses = canBiz || canDept;
+  const canStatuses = canBiz || canCategories;
   const tabs = TABS.filter((tab) =>
     (tab.id !== "business" || canBiz)
     && (tab.id !== "statuses" || canStatuses)
+    && (tab.id !== "categories" || canCategories)
     && (tab.id !== "mail" || canBiz)
   );
   const [mailBusy, setMailBusy] = useState(false);
@@ -145,7 +147,7 @@ export function SettingsControlView() {
   const employees = useMemo(() => data.employees, [data.employees]);
 
   if (loading) return <Spinner label={t("common.loading")} />;
-  if (!canTeam && !canDept && !canBiz) {
+  if (!canTeam && !canCategories && !canBiz) {
     return <EmptyState icon={Users} title={t("empty.noAccess")} />;
   }
 
@@ -390,7 +392,7 @@ export function SettingsControlView() {
         </SectionCard>
       ) : null}
 
-      {tab === "categories" && canDept ? (
+      {tab === "categories" && canCategories ? (
         <SectionCard title={t("settings.categories")} action={<PrimaryButton onClick={() => setOpenCategory(true)}>{t("settings.addCategory")}</PrimaryButton>}>
           {data.departmentCategories.length ? (
             <div className="grid gap-2">

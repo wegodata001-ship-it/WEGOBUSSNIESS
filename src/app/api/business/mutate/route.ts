@@ -514,7 +514,8 @@ export async function POST(request: Request) {
     }
 
     if (action === "createDepartmentCategory" || action === "updateDepartmentCategory") {
-      const denied = need("departments.manage");
+      // Categories are independent of departments; gate by project management.
+      const denied = need("projects.manage");
       if (denied) return denied;
       const name = text(data.name);
       // Departments UI removed — categories may exist without a department.
@@ -551,7 +552,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "deleteDepartmentCategory") {
-      const denied = need("departments.manage");
+      const denied = need("projects.manage");
       if (denied) return denied;
       if (!id) return NextResponse.json({ error: "MISSING_ID" }, { status: 400 });
       const used = await db.collection(projectsPath(businessId)).where("categoryId", "==", id).get();

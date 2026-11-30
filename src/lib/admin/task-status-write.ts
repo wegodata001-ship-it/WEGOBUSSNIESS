@@ -21,7 +21,9 @@ export {
 } from "@/lib/admin/task-status-defaults";
 
 export function canManageTaskStatuses(actor: ServerActor) {
-  return actor.isOwnerOrManager || actorCan(actor, "settings.manage") || actorCan(actor, "departments.manage");
+  return actor.isOwnerOrManager
+    || actorCan(actor, "settings.manage")
+    || actorCan(actor, "projects.manage");
 }
 
 function text(value: unknown) {
