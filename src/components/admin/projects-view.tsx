@@ -18,7 +18,7 @@ import {
   UNCATEGORIZED_FILTER,
 } from "@/lib/admin/department-categories";
 import { employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
-import { computeProjectProgress, normalizeProjectProgress } from "@/lib/admin/project-progress";
+import { displayProjectProgress, normalizeProjectProgress } from "@/lib/admin/project-progress";
 import { labelOf } from "@/lib/admin/labels";
 import { isOverdue, taskIsActive } from "@/lib/admin/time";
 import { toTimestamp } from "@/lib/dates/timestamp";
@@ -82,7 +82,7 @@ export function ProjectsView() {
         done,
         open,
         late,
-        progress: computeProjectProgress(tasks),
+        progress: displayProjectProgress(project),
       });
     }
     return map;

@@ -1,14 +1,10 @@
-import { computeProjectProgress } from "@/lib/admin/project-progress";
-import { isTaskSoftDeleted } from "@/lib/admin/task-delete-rules";
-import { getAdminDb } from "@/lib/firebase/admin";
-import { projectDocPath, tasksPath } from "@/lib/firebase/paths";
-
-export async function syncProjectProgressFromTasks(businessId: string, projectId: string | null | undefined) {
-  const id = typeof projectId === "string" ? projectId.trim() : "";
-  if (!id) return;
-  const db = getAdminDb();
-  const snap = await db.collection(tasksPath(businessId)).where("projectId", "==", id).get();
-  const active = snap.docs.filter((docSnap) => !isTaskSoftDeleted(docSnap.data()));
-  const progress = computeProjectProgress(active.map((docSnap) => ({ status: String(docSnap.data().status ?? "") })));
-  await db.doc(projectDocPath(businessId, id)).set({ progress, updatedAt: new Date() }, { merge: true });
+/**
+ * Manual project.progress (set in project edit) is the source of truth for cards.
+ * Do not overwrite it from task completion ratios — that wiped values like 100% → 0%.
+ * Kept as a no-op so existing call sites remain safe.
+ */
+export async function syncProjectProgressFromTasks(
+  ..._args: [businessId: string, projectId: string | null | undefined]
+) {
+  void _args;
 }
