@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { categoryStyles } from "@/lib/admin/category-color";
 import { resolveProjectCategory } from "@/lib/admin/department-categories";
 import { employeeName, sessionHours, useBusinessCatalog } from "@/lib/admin/catalog";
-import { computeProjectProgress, isCompletedTaskStatus } from "@/lib/admin/project-progress";
+import { displayProjectProgress, isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { labelOf } from "@/lib/admin/labels";
 import { actualHoursForTask, isOverdue, taskIsActive } from "@/lib/admin/time";
 import { isDateOnly, todayInTimeZone } from "@/lib/dates/format";
@@ -87,7 +87,7 @@ export function ProjectWorkspace() {
   if (loading) return <Spinner label={t("common.loading")} />;
   if (!project) return <EmptyState icon={ClipboardList} title={t("projects.notFound")} />;
 
-  const progress = computeProjectProgress(tasks);
+  const progress = displayProjectProgress(project);
   const resolved = resolveProjectCategory(project, data.departmentCategories);
   const styles = categoryStyles(resolved.color);
   const finance = computeProjectFinance(project, tasks);

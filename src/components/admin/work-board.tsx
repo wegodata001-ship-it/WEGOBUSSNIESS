@@ -12,7 +12,7 @@ import { TASK_TYPES, taskTypeLabel } from "@/lib/admin/palette";
 import { getI18nLocale, translate, type MessageKey } from "@/lib/i18n";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
-import { computeProjectProgress } from "@/lib/admin/project-progress";
+import { displayProjectProgress } from "@/lib/admin/project-progress";
 import { isArchivedTaskStatus, isOverdue, taskIsActive } from "@/lib/admin/time";
 import type { Department, Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
@@ -722,7 +722,7 @@ function ProjectTable({
       list,
       done: list.filter((task) => isDoneTaskStatus(task.status)).length,
       late: list.filter((task) => isOverdue(task, today)).length,
-      progress: computeProjectProgress(list),
+      progress: displayProjectProgress(project),
     };
   }
 
