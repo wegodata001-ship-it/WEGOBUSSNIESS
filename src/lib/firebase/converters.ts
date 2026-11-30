@@ -32,7 +32,7 @@ import type { TaskStatusDefinition, TaskStatusType } from "@/types/task-status";
 import { TASK_STATUS_TYPES } from "@/types/task-status";
 import type { TaskTemplate } from "@/types/task-template";
 import { taskLibraryKey } from "@/lib/admin/task-library";
-import { TASK_BILLING_MODES, TASK_PRIORITIES, TASK_STATUSES } from "@/types/task";
+import { isDoneTaskStatus, TASK_BILLING_MODES, TASK_PRIORITIES, TASK_STATUSES } from "@/types/task";
 import type { AppUser } from "@/types/user";
 import type { WorkSession, WorkSessionKind, WorkSessionStatus } from "@/types/work-hours";
 import { WORK_SESSION_KINDS, WORK_SESSION_STATUSES } from "@/types/work-hours";
@@ -247,14 +247,20 @@ export function toProject(id: string, data: DocumentData): Project {
 
 export function toTask(id: string, data: DocumentData): Task {
   const team = normalizeTaskTeam(data);
+  const statusId = asNullableString(data.statusId);
+  // Keep logical work status aligned with statusId when הושלם was saved on statusId only.
+  let status = asOneOf<TaskStatus>(data.status, TASK_STATUSES, "TODO");
+  if ((statusId === "COMPLETED" || statusId === "DONE") && !isDoneTaskStatus(status)) {
+    status = "COMPLETED";
+  }
   return {
     id,
     businessId: asString(data.businessId),
     seedKey: asNullableString(data.seedKey),
     title: asString(data.title),
     description: asString(data.description),
-    status: asOneOf<TaskStatus>(data.status, TASK_STATUSES, "TODO"),
-    statusId: asNullableString(data.statusId),
+    status,
+    statusId,
     priority: asOneOf<TaskPriority>(data.priority === "MEDIUM" ? "NORMAL" : data.priority, TASK_PRIORITIES, "NORMAL"),
     color: asCalendarColor(data.color),
     taskType: asTaskKind(data.taskType ?? data.type),

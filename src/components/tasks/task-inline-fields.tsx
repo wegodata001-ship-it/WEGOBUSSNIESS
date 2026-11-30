@@ -5,8 +5,8 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { labelOf } from "@/lib/admin/labels";
 import { taskStatusLabel } from "@/lib/admin/task-status-label";
 import { workStatusOptions } from "@/lib/admin/task-status-resolve";
-import { isOverdue } from "@/lib/admin/time";
-import { isDoneTaskStatus, isPendingApproval, TASK_PRIORITIES, type Task, type TaskPriority, type TaskStatus } from "@/types/task";
+import { isOverdue, isTaskWorkDone } from "@/lib/admin/time";
+import { isPendingApproval, TASK_PRIORITIES, type Task, type TaskPriority, type TaskStatus } from "@/types/task";
 import { logicalStatusFromType, type TaskStatusDefinition } from "@/types/task-status";
 
 export function TaskStatusPicker({
@@ -29,14 +29,15 @@ export function TaskStatusPicker({
   onDecide?: (action: "approve" | "reject") => void;
 }) {
   const { t, locale } = useI18n();
-  const overdue = isOverdue(task, today);
+  const done = isTaskWorkDone(task, statuses);
+  const overdue = !done && isOverdue(task, today, statuses);
   const pending = isPendingApproval(task.status);
-  const displayLabel = isDoneTaskStatus(task.status)
+  const displayLabel = done
     ? `✓ ${taskStatusLabel(task, statuses, locale)}`
     : overdue
       ? labelOf("OVERDUE")
       : taskStatusLabel(task, statuses, locale);
-  const displayValue = overdue ? "OVERDUE" : task.status;
+  const displayValue = done ? "COMPLETED" : overdue ? "OVERDUE" : task.status;
 
   // Non-managers cannot change work status while pending approval.
   if (pending && !canManage) {
