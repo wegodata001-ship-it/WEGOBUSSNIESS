@@ -18,7 +18,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { changeBusinessTaskStatus, decideBusinessTask, mutateBusiness, saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
 import { TaskPriorityPicker, TaskStatusPicker } from "@/components/tasks/task-inline-fields";
-import { departmentName, employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
+import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { isTaskSoftDeleted } from "@/lib/admin/task-delete-rules";
 import { labelOf } from "@/lib/admin/labels";
 import { statusDefinitionName } from "@/lib/admin/task-status-label";
@@ -45,7 +45,6 @@ export function TasksManageView() {
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [status, setStatus] = useState("");
   const [priority, setPriority] = useState("");
-  const [departmentId, setDepartmentId] = useState(searchParams.get("departmentId") ?? "");
   const [employeeId, setEmployeeId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -146,7 +145,6 @@ export function TasksManageView() {
       if (statusChip && !taskMatchesStatusFilter(task, statusChip, data.taskStatuses)) return false;
       if (status && task.status !== status) return false;
       if (priority && task.priority !== priority) return false;
-      if (departmentId && task.departmentId !== departmentId) return false;
       if (employeeId && !isEmployeeOnTask(task, employeeId)) return false;
       if (projectId && task.projectId !== projectId) return false;
       if (!taskMatchesDateFilters(task, { dateFrom, dateTo, monthYear })) return false;
@@ -157,7 +155,7 @@ export function TasksManageView() {
       if (maxPrice && (task.priceBeforeVat ?? Number.POSITIVE_INFINITY) > Number(maxPrice)) return false;
       return true;
     });
-  }, [canManage, data.taskStatuses, dateFrom, dateTo, deletedTasks, departmentId, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, priority, projectId, query, status, statusChip, tab, tasks, today, user.id]);
+  }, [canManage, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, priority, projectId, query, status, statusChip, tab, tasks, today, user.id]);
 
   const selectedTasks = rows.filter((task) => selected.includes(task.id));
   const selectedUnpriced = selectedTasks.filter((task) => task.priceIncludingVat === null);
@@ -468,10 +466,6 @@ export function TasksManageView() {
           <option value="">{t("common.priority")}</option>
           {TASK_PRIORITIES.filter((item) => item !== "MEDIUM").map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
         </select>
-        <select className={inputClass} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-          <option value="">{t("common.department")}</option>
-          {data.departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
         {canManage ? (
           <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} aria-label={t("common.employee")}>
             <option value="">{t("common.employee")}</option>
@@ -620,7 +614,7 @@ export function TasksManageView() {
             ))}
           </div>
           <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block">
-            <table className="min-w-[1200px] w-full text-sm">
+            <table className="min-w-[1080px] w-full text-sm">
               <thead className="sticky top-0 bg-slate-50 text-start text-xs text-slate-500">
                 <tr>
                   {canSelectRows ? (
@@ -633,7 +627,7 @@ export function TasksManageView() {
                       />
                     </th>
                   ) : null}
-                  {[t("work.task"), t("common.project"), t("work.participants"), t("common.department"), t("work.dateColumn"), t("work.time"), t("common.priority"), t("common.status"), ...(canViewFinance ? [t("work.paymentStatus")] : []), t("common.actions")].map((item) => (
+                  {[t("work.task"), t("common.project"), t("work.participants"), t("work.dateColumn"), t("work.time"), t("common.priority"), t("common.status"), ...(canViewFinance ? [t("work.paymentStatus")] : []), t("common.actions")].map((item) => (
                     <th key={item} className="px-3 py-3 font-medium">{item}</th>
                   ))}
                 </tr>
@@ -664,7 +658,6 @@ export function TasksManageView() {
                           <CollaboratorAvatars employees={data.employees} ids={task.collaboratorIds} />
                         </div>
                       </td>
-                      <td className="px-3 py-3">{departmentName(data.departments, task.departmentId)}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{taskWorkDateLabel(task)}</td>
                       <td className="px-3 py-3">{task.startTime ? `${task.startTime}${task.endTime ? `–${task.endTime}` : ""}` : task.dueDate ?? "—"}{left !== null ? ` · ${t("work.daysShort", { count: String(left) })}` : ""}</td>
                       <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>

@@ -12,6 +12,7 @@ import {
 import { writeTaskActivity } from "@/lib/admin/task-activity";
 import { canChangeWorkStatus } from "@/lib/admin/task-access";
 import { normalizeTaskTeam, taskParticipantIds } from "@/lib/admin/task-team";
+import { isWorkStatusBlockedByApproval } from "@/lib/admin/task-status-access";
 import type { ServerActor } from "@/lib/auth/server-actor";
 import { isDateOnly, isTimeOnly } from "@/lib/dates/format";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -556,7 +557,10 @@ export async function changeTaskWorkStatus(input: {
   })) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
-  if (isPendingApproval(text(existing.status) as TaskStatus) || text(existing.status) === "REJECTED") {
+  const existingStatus = text(existing.status) as TaskStatus;
+  // Managers/owners may set work status even while pending approval.
+  // Employees cannot bypass PENDING_APPROVAL / REJECTED via this path.
+  if (isWorkStatusBlockedByApproval(existingStatus, canManageTasks(input.actor))) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
   const next = canonicalTaskStatus(input.status);
@@ -573,6 +577,7 @@ export async function changeTaskWorkStatus(input: {
     actorUserId: input.actor.uid,
     now,
   });
+  // Work status only — do not auto-approve finance/hours or mutate legacy approval audit fields.
   await ref.set({
     ...completion,
     statusId: input.statusId === undefined ? (typeof existing.statusId === "string" ? existing.statusId : next) : (input.statusId || next),
@@ -638,7 +643,8 @@ export async function updateTaskWork(input: {
   })) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
-  if (isPendingApproval(text(existing.status) as TaskStatus) || text(existing.status) === "REJECTED") {
+  const existingWorkStatus = text(existing.status) as TaskStatus;
+  if (isWorkStatusBlockedByApproval(existingWorkStatus, canManageTasks(input.actor))) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
 

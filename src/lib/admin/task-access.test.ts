@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { canChangeWorkStatus, canSeeTaskDoc } from "@/lib/admin/task-access";
-import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
+import { employeeCanChangeWorkStatus, isWorkStatusBlockedByApproval } from "@/lib/admin/task-status-access";
 import { permissionsForRole } from "@/lib/permissions/engine";
 
 const employeeA = {
@@ -85,7 +85,12 @@ assert.equal(employeeCanChangeWorkStatus(collaboratorOnly, "u-b", "e-b"), false)
 assert.equal(employeeCanChangeWorkStatus(collaboratorOnly, "u-a", "e-a"), true);
 
 // UI ↔ server alignment: same pure helper the client uses must match API actor check.
-function uiCanChangeStatus(task: typeof collaboratorOnly, userId: string, employeeId: string, isManager: boolean) {
+function uiCanChangeStatus(
+  task: { createdByUserId?: string | null; assigneeId?: string | null; assigneeEmployeeId?: string | null },
+  userId: string,
+  employeeId: string,
+  isManager: boolean,
+) {
   if (isManager) return true;
   return employeeCanChangeWorkStatus(task, userId, employeeId);
 }
@@ -97,5 +102,18 @@ assert.equal(uiCanChangeStatus(theirs, "u-a", "e-a", false), canChangeWorkStatus
 
 // Guessing another employee's id must not grant access.
 assert.equal(canSeeTaskDoc({ ...employeeA, employeeId: "e-b" }, mine), false);
+
+// Pending approval blocks employees, not managers/owners (work status vs approval).
+assert.equal(isWorkStatusBlockedByApproval("PENDING_APPROVAL", false), true);
+assert.equal(isWorkStatusBlockedByApproval("REJECTED", false), true);
+assert.equal(isWorkStatusBlockedByApproval("PENDING_APPROVAL", true), false);
+assert.equal(isWorkStatusBlockedByApproval("REJECTED", true), false);
+assert.equal(isWorkStatusBlockedByApproval("TODO", false), false);
+assert.equal(isWorkStatusBlockedByApproval("COMPLETED", true), false);
+
+// Manager UI may change pending work status; employee may not.
+assert.equal(uiCanChangeStatus(pendingMine, "u-a", "e-a", true), true);
+assert.equal(isWorkStatusBlockedByApproval(pendingMine.status, true), false);
+assert.equal(isWorkStatusBlockedByApproval(pendingMine.status, false), true);
 
 console.log("TASK_ACCESS_PASS");
