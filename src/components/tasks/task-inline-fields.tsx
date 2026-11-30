@@ -38,30 +38,24 @@ export function TaskStatusPicker({
       : taskStatusLabel(task, statuses, locale);
   const displayValue = overdue ? "OVERDUE" : task.status;
 
-  if (pending) {
-    if (!canManage || !onDecide) {
-      return <InlineChoiceBadge value={task.status} label={labelOf(task.status)} options={[]} disabled onSelect={() => undefined} />;
-    }
-    return (
-      <InlineChoiceBadge
-        value={task.status}
-        label={labelOf(task.status)}
-        title={t("work.changeStatus")}
-        options={[
-          { id: "APPROVE", label: t("work.approve") },
-          { id: "REJECT", label: t("work.reject") },
-        ]}
-        busy={busy}
-        onSelect={(id) => onDecide(id === "REJECT" ? "reject" : "approve")}
-      />
-    );
+  // Non-managers cannot change work status while pending approval.
+  if (pending && !canManage) {
+    return <InlineChoiceBadge value={task.status} label={labelOf(task.status)} options={[]} disabled onSelect={() => undefined} />;
   }
 
   if (!canChange) {
     return <InlineChoiceBadge value={displayValue} label={displayLabel} options={[]} disabled onSelect={() => undefined} />;
   }
 
+  // Managers may set work status (e.g. COMPLETED) even while pending approval.
+  // Approve/reject remain available as explicit decision actions when provided.
   const options = workStatusOptions(statuses, canManage);
+  const decisionOptions = pending && canManage && onDecide
+    ? [
+      { id: "APPROVE", label: t("work.approve") },
+      { id: "REJECT", label: t("work.reject") },
+    ]
+    : [];
   return (
     <InlineChoiceBadge
       value={task.statusId || task.status}
@@ -69,9 +63,16 @@ export function TaskStatusPicker({
       label={displayLabel}
       title={t("work.changeStatus")}
       hint={overdue ? `${t("work.statusNow", { status: taskStatusLabel(task, statuses, locale) })} · ${t("work.overdueFlag")}` : undefined}
-      options={options.map((item) => ({ id: item.id, label: locale === "ar" && item.nameAr ? item.nameAr : item.name }))}
+      options={[
+        ...decisionOptions,
+        ...options.map((item) => ({ id: item.id, label: locale === "ar" && item.nameAr ? item.nameAr : item.name })),
+      ]}
       busy={busy}
       onSelect={(id) => {
+        if (id === "APPROVE" || id === "REJECT") {
+          onDecide?.(id === "REJECT" ? "reject" : "approve");
+          return;
+        }
         const def = options.find((item) => item.id === id);
         if (!def) return;
         onStatus(logicalStatusFromType(def.type, def.id), def.id);
