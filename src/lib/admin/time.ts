@@ -1,5 +1,6 @@
 import { toTimestamp } from "@/lib/dates/timestamp";
-import { isActiveTaskStatus, isArchivedTaskStatus, isDoneTaskStatus, isHiddenFromWorkMetrics, type Task } from "@/types/task";
+import { isActiveTaskStatus, isArchivedTaskStatus, isDoneTaskStatus, isHiddenFromWorkMetrics, type Task, type TaskStatus } from "@/types/task";
+import type { TaskStatusDefinition } from "@/types/task-status";
 
 export { isArchivedTaskStatus, isDoneTaskStatus, isActiveTaskStatus };
 import type { WorkSession } from "@/types/work-hours";
@@ -20,10 +21,32 @@ export function elapsedLabel(startedAt: unknown) {
   return hours ? `${hours}:${String(rest).padStart(2, "0")}` : `${rest} דק׳`;
 }
 
-export function isOverdue(task: Task, today: string) {
+/**
+ * Work completion for overdue/display: prefer logical status, then statusId,
+ * then catalog type (custom "הושלם" ids with type COMPLETED).
+ */
+export function isTaskWorkDone(
+  task: Pick<Task, "status" | "statusId">,
+  statuses?: Array<Pick<TaskStatusDefinition, "id" | "type">>,
+) {
+  if (isDoneTaskStatus(task.status as TaskStatus)) return true;
+  if (task.statusId === "COMPLETED" || task.statusId === "DONE") return true;
+  if (task.statusId && statuses?.length) {
+    const def = statuses.find((item) => item.id === task.statusId);
+    if (def?.type === "COMPLETED") return true;
+  }
+  return false;
+}
+
+/** Past due and still open — never for completed work (even if due date was missed). */
+export function isOverdue(
+  task: Task,
+  today: string,
+  statuses?: Array<Pick<TaskStatusDefinition, "id" | "type">>,
+) {
   return Boolean(task.dueDate)
     && task.dueDate! < today
-    && !isDoneTaskStatus(task.status)
+    && !isTaskWorkDone(task, statuses)
     && !isArchivedTaskStatus(task.status)
     && !isHiddenFromWorkMetrics(task.status);
 }

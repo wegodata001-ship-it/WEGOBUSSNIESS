@@ -15,7 +15,7 @@ import { statusDefinitionName } from "@/lib/admin/task-status-label";
 import { workStatusOptions } from "@/lib/admin/task-status-resolve";
 import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
-import { isDoneTaskStatus, isOverdue, taskIsActive } from "@/lib/admin/time";
+import { isDoneTaskStatus, isOverdue, isTaskWorkDone, taskIsActive } from "@/lib/admin/time";
 import { logicalStatusFromType } from "@/types/task-status";
 import {
   dayLoad,
@@ -163,12 +163,12 @@ export function EmployeeWorkspace() {
     const q = query.trim().toLowerCase();
     return mine.filter((task) => {
       if (listChip === "today" && workDate(task) !== today) return false;
-      if (listChip === "overdue" && !isOverdue(task, today)) return false;
-      if (listChip === "done" && !isDoneTaskStatus(task.status)) return false;
+      if (listChip === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
+      if (listChip === "done" && !isTaskWorkDone(task, data.taskStatuses)) return false;
       if (!q) return true;
       return [task.title, projectName(data.projects, task.projectId), employeeName(data.employees, task.assigneeId)].join(" ").toLowerCase().includes(q);
     });
-  }, [data.employees, data.projects, listChip, mine, query, today]);
+  }, [data.employees, data.projects, data.taskStatuses, listChip, mine, query, today]);
 
   function patchLocal(id: string, patch: Partial<Task>) {
     setLocalTasks((current) => (current ?? data.tasks).map((task) => (task.id === id ? { ...task, ...patch } : task)));
@@ -646,12 +646,12 @@ function TaskCard({
       className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-start hover:bg-slate-50"
     >
       {time ? <p className="text-xs font-semibold tabular-nums text-slate-500">{time}</p> : null}
-      <p className="text-sm font-medium text-[#0F172A]">{isDoneTaskStatus(task.status) ? "✓ " : ""}{task.title}</p>
+      <p className="text-sm font-medium text-[#0F172A]">{isTaskWorkDone(task) ? "✓ " : ""}{task.title}</p>
       <p className="text-xs text-slate-500">{project}</p>
       <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
-        isOverdue(task, today) ? "bg-red-50 text-red-700" : isDoneTaskStatus(task.status) ? "bg-emerald-50 text-emerald-700" : task.status === "IN_PROGRESS" ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-600"
+        isTaskWorkDone(task) ? "bg-emerald-50 text-emerald-700" : isOverdue(task, today) ? "bg-red-50 text-red-700" : task.status === "IN_PROGRESS" ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-600"
       }`}>
-        {isOverdue(task, today) ? labelOf("OVERDUE") : labelOf(isDoneTaskStatus(task.status) ? "DONE" : task.status)}
+        {isTaskWorkDone(task) ? labelOf("COMPLETED") : isOverdue(task, today) ? labelOf("OVERDUE") : labelOf(task.status)}
       </span>
     </button>
   );
@@ -695,7 +695,7 @@ function PersonalList({
 
   function statusSelect(task: Task) {
     if (!canChangeStatus(task)) {
-      return isOverdue(task, today) ? t("status.OVERDUE") : labelOf(isDoneTaskStatus(task.status) ? "DONE" : task.status);
+      return isTaskWorkDone(task) ? labelOf("COMPLETED") : isOverdue(task, today) ? t("status.OVERDUE") : labelOf(task.status);
     }
     const value = options.find((item) => {
       const logical = logicalStatusFromType(item.type, item.id);

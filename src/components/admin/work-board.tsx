@@ -13,7 +13,7 @@ import { getI18nLocale, translate, type MessageKey } from "@/lib/i18n";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { displayProjectProgress } from "@/lib/admin/project-progress";
-import { isArchivedTaskStatus, isOverdue, taskIsActive } from "@/lib/admin/time";
+import { isArchivedTaskStatus, isOverdue, isTaskWorkDone, taskIsActive } from "@/lib/admin/time";
 import type { Department, Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
 import { isDoneTaskStatus, isPendingApproval, TASK_WRITE_STATUSES, type Task, type TaskWriteStatus } from "@/types/task";
@@ -50,11 +50,13 @@ function isDoneToday(task: Task, today: string) {
 }
 
 function statusLabel(task: Task, today: string) {
+  if (isTaskWorkDone(task)) return labelOf("COMPLETED");
   if (isOverdue(task, today)) return tt("status.OVERDUE");
   return labelOf(task.status);
 }
 
 function statusClass(task: Task, today: string) {
+  if (isTaskWorkDone(task)) return "bg-emerald-50 text-emerald-700";
   if (isOverdue(task, today)) return "bg-red-50 text-red-700";
   if (isDoneTaskStatus(task.status)) return "bg-emerald-50 text-emerald-700";
   if (task.status === "IN_PROGRESS") return "bg-sky-50 text-sky-700";

@@ -136,7 +136,7 @@ export function TasksManageView() {
       if (tab === "shared" && !shared) return false;
       if (tab === "approval" && !isPendingApproval(task.status)) return false;
       if (tab === "progress" && task.status !== "IN_PROGRESS") return false;
-      if (tab === "overdue" && !isOverdue(task, today)) return false;
+      if (tab === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (tab === "done" && task.status !== "COMPLETED" && task.status !== "DONE") return false;
       if (tab === "all" && isPendingApproval(task.status) && !canManage) return false;
       if (tab !== "approval" && tab !== "all" && isPendingApproval(task.status) && task.createdByUserId !== user.id) return false;
@@ -148,7 +148,7 @@ export function TasksManageView() {
       if (employeeId && !isEmployeeOnTask(task, employeeId)) return false;
       if (projectId && task.projectId !== projectId) return false;
       if (!taskMatchesDateFilters(task, { dateFrom, dateTo, monthYear })) return false;
-      if (dueFilter === "overdue" && !isOverdue(task, today)) return false;
+      if (dueFilter === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (dueFilter === "dueToday" && task.dueDate !== today) return false;
       if (paymentStatus && task.paymentStatus !== paymentStatus) return false;
       if (minPrice && (task.priceBeforeVat ?? -1) < Number(minPrice)) return false;
