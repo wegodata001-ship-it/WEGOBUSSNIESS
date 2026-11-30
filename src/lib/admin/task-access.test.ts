@@ -60,6 +60,16 @@ assert.equal(canChangeWorkStatus(employeeA, mine), true);
 assert.equal(canChangeWorkStatus(employeeA, theirs), false);
 assert.equal(canChangeWorkStatus(manager, theirs), true);
 
+// Creator may change status even when not assigned as participant.
+const createdByMe = {
+  status: "TODO" as const,
+  createdByUserId: "u-a",
+  assigneeId: null as string | null,
+  collaboratorIds: [] as string[],
+};
+assert.equal(canChangeWorkStatus(employeeA, createdByMe), true);
+assert.equal(canChangeWorkStatus(employeeB, createdByMe), false);
+
 // Guessing another employee's id must not grant access.
 assert.equal(canSeeTaskDoc({ ...employeeA, employeeId: "e-b" }, mine), false);
 

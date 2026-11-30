@@ -531,6 +531,7 @@ export function MeetingsView() {
           categoriesError={data.categoriesError}
           taskTemplates={data.taskTemplates}
           libraryTasks={data.tasks}
+          taskStatuses={data.taskStatuses}
           canEditTeam={canEditTask}
           canCreateProject={canCreateProject}
           canCreateDepartment={canCreateDepartment}

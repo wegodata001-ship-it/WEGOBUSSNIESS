@@ -34,5 +34,7 @@ export function canChangeWorkStatus(
   task: Pick<Task, "createdByUserId"> & Parameters<typeof isEmployeeOnTask>[0],
 ) {
   if (manager(actor)) return true;
+  // Creator may change work status on self-documented tasks (server checks uid).
+  if (task.createdByUserId && task.createdByUserId === actor.uid) return true;
   return isEmployeeOnTask(task, actor.employeeId);
 }

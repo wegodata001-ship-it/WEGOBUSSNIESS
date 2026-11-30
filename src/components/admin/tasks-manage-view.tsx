@@ -277,7 +277,9 @@ export function TasksManageView() {
 
   function canChangeStatus(task: Task) {
     if (isPendingApproval(task.status)) return canManage;
-    return canManage || isEmployeeOnTask(task, membershipEmployeeId);
+    return canManage
+      || task.createdByUserId === user.id
+      || isEmployeeOnTask(task, membershipEmployeeId);
   }
 
   async function changeStatus(task: Task, status: TaskStatus, statusId?: string) {
@@ -794,7 +796,7 @@ export function TasksManageView() {
           onSave={(next) => save(next)}
           onSaved={() => {
             setDraft(null);
-            setToast(canManage ? t("tasks.saved") : t("work.sentForApproval"));
+            setToast(t("tasks.saved"));
             void reload({ silent: true });
           }}
           busy={busy}
@@ -807,6 +809,7 @@ export function TasksManageView() {
           categoriesError={data.categoriesError}
           taskTemplates={data.taskTemplates}
           libraryTasks={data.tasks}
+          taskStatuses={data.taskStatuses}
           canEditTeam={canManage || canCreateTask}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
           canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}

@@ -19,7 +19,7 @@ import { ensureTaskTemplate } from "@/lib/admin/task-template-write";
 import { isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { syncProjectProgressFromTasks } from "@/lib/admin/project-progress-sync";
 import { canonicalTaskStatus, taskCompletionPatch } from "@/lib/admin/task-completion";
-import { canCreateTask, canEditTaskDoc, canManageTasks } from "@/lib/admin/task-write-rules";
+import { canCreateTask, canEditTaskDoc, canManageTasks, resolveTaskCreateStatus } from "@/lib/admin/task-write-rules";
 import { departmentDocPath, employeeDocPath, projectDocPath, taskDocPath, tasksPath } from "@/lib/firebase/paths";
 import { isPendingApproval, type TaskStatus } from "@/types/task";
 
@@ -144,8 +144,13 @@ export async function upsertTask(input: {
   const existingStatus = text(existing.status);
   let status: TaskStatus;
   if (!isUpdate) {
-    status = canManageTasks(actor) ? "TODO" : "PENDING_APPROVAL";
+    // Self-created tasks (employees) save as work status directly — no manager approval gate.
+    status = resolveTaskCreateStatus({
+      canManage: canManageTasks(actor),
+      requestedStatus,
+    });
   } else if (!canManageTasks(actor) && isPendingApproval(existingStatus as TaskStatus)) {
+    // Preserve legacy pending rows; do not silently clear them on unrelated edits.
     status = "PENDING_APPROVAL";
   } else if (requestedStatus && canManageTasks(actor)) {
     status = (requestedStatus === "DONE" ? "COMPLETED" : requestedStatus) as TaskStatus;
@@ -323,16 +328,6 @@ export async function upsertTask(input: {
       message: "יצר/ה את המשימה",
     });
   } else if (!isUpdate) {
-    await notifyManagers({
-      businessId,
-      skipUserIds: [actor.uid],
-      title: "משימה ממתינה לאישור",
-      body: title,
-      href,
-      type: "task.submitted",
-      entityType: "task",
-      entityId: ref.id,
-    });
     await writeTaskActivity({
       businessId,
       taskId: ref.id,
@@ -341,14 +336,27 @@ export async function upsertTask(input: {
       type: "created",
       message: "יצר/ה את המשימה",
     });
-    await writeTaskActivity({
-      businessId,
-      taskId: ref.id,
-      actorUserId: actor.uid,
-      actorEmployeeId: actor.employeeId,
-      type: "submitted",
-      message: "המשימה נשלחה לאישור",
-    });
+    // Only legacy/explicit pending submissions notify managers for approval.
+    if (isPendingApproval(status)) {
+      await notifyManagers({
+        businessId,
+        skipUserIds: [actor.uid],
+        title: "משימה ממתינה לאישור",
+        body: title,
+        href,
+        type: "task.submitted",
+        entityType: "task",
+        entityId: ref.id,
+      });
+      await writeTaskActivity({
+        businessId,
+        taskId: ref.id,
+        actorUserId: actor.uid,
+        actorEmployeeId: actor.employeeId,
+        type: "submitted",
+        message: "המשימה נשלחה לאישור",
+      });
+    }
   } else {
     if (addedIds.length && !isPendingApproval(status)) {
       await notifyEmployees({

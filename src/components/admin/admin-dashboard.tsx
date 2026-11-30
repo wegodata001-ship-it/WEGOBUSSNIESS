@@ -318,6 +318,7 @@ export function AdminDashboard() {
           categoriesError={data.categoriesError}
           taskTemplates={data.taskTemplates}
           libraryTasks={data.tasks}
+          taskStatuses={data.taskStatuses}
           canEditTeam={canEditTeam}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
           canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}
