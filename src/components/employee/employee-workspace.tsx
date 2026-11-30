@@ -11,8 +11,12 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { changeBusinessTaskStatus, mutateBusiness, saveBusinessTask, saveTaskWork, taskMutationMessage } from "@/lib/admin/api";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
+import { statusDefinitionName } from "@/lib/admin/task-status-label";
+import { workStatusOptions } from "@/lib/admin/task-status-resolve";
+import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { isDoneTaskStatus, isOverdue, taskIsActive } from "@/lib/admin/time";
+import { logicalStatusFromType } from "@/types/task-status";
 import {
   dayLoad,
   monthDays,
@@ -415,6 +419,13 @@ export function EmployeeWorkspace() {
           onChip={setListChip}
           onOpen={setOpenTask}
           onFinish={(task) => void complete(task)}
+          onStatus={(task, status) => void changeStatus(task, status)}
+          statuses={data.taskStatuses}
+          canChangeStatus={(task) => (
+            canWork
+            && !isPendingApproval(task.status)
+            && employeeCanChangeWorkStatus(task, user.id, employeeId)
+          )}
         />
       )}
 
@@ -468,6 +479,7 @@ export function EmployeeWorkspace() {
           categoriesError={data.categoriesError}
           taskTemplates={data.taskTemplates}
           libraryTasks={data.tasks}
+          taskStatuses={data.taskStatuses}
           canEditTeam={canEditTeam || canCreateTask}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
           canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}
@@ -655,6 +667,9 @@ function PersonalList({
   onChip,
   onOpen,
   onFinish,
+  onStatus,
+  statuses,
+  canChangeStatus,
 }: {
   rows: Task[];
   projects: Project[];
@@ -665,14 +680,48 @@ function PersonalList({
   onChip: (chip: ListChip) => void;
   onOpen: (task: Task) => void;
   onFinish: (task: Task) => void;
+  onStatus: (task: Task, status: TaskWriteStatus) => void;
+  statuses: import("@/types/task-status").TaskStatusDefinition[];
+  canChangeStatus: (task: Task) => boolean;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const options = workStatusOptions(statuses, false);
   const chips: Array<{ id: ListChip; label: string }> = [
     { id: "all", label: t("common.all") },
     { id: "today", label: t("common.today") },
     { id: "overdue", label: t("status.OVERDUE") },
     { id: "done", label: t("work.filterDone") },
   ];
+
+  function statusSelect(task: Task) {
+    if (!canChangeStatus(task)) {
+      return isOverdue(task, today) ? t("status.OVERDUE") : labelOf(isDoneTaskStatus(task.status) ? "DONE" : task.status);
+    }
+    const value = options.find((item) => {
+      const logical = logicalStatusFromType(item.type, item.id);
+      return logical === task.status || (isDoneTaskStatus(task.status) && item.type === "COMPLETED");
+    })?.id ?? (isDoneTaskStatus(task.status) ? "COMPLETED" : task.status);
+    return (
+      <select
+        className="h-8 max-w-[9.5rem] rounded-lg border border-slate-200 bg-white px-2 text-xs"
+        value={value}
+        aria-label={t("common.status")}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => {
+          event.stopPropagation();
+          const def = options.find((item) => item.id === event.target.value);
+          if (!def) return;
+          const logical = logicalStatusFromType(def.type, def.id);
+          onStatus(task, logical === "COMPLETED" ? "DONE" : logical === "IN_PROGRESS" || logical === "WAITING" ? logical : "TODO");
+        }}
+      >
+        {options.map((item) => (
+          <option key={item.id} value={item.id}>{statusDefinitionName(item, locale)}</option>
+        ))}
+      </select>
+    );
+  }
+
   return (
     <section className="rounded-2xl border border-[#E2E8F0] bg-white">
       <div className="space-y-3 border-b border-slate-100 px-4 py-3">
@@ -704,7 +753,7 @@ function PersonalList({
               <tr key={task.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onOpen(task)}>
                 <td className="px-3 py-2.5 first:ps-4 font-medium text-[#0F172A]">{task.title}</td>
                 <td className="px-3 py-2.5 text-slate-600">{projectName(projects, task.projectId)}</td>
-                <td className="px-3 py-2.5">{isOverdue(task, today) ? t("status.OVERDUE") : labelOf(isDoneTaskStatus(task.status) ? "DONE" : task.status)}</td>
+                <td className="px-3 py-2.5" onClick={(event) => event.stopPropagation()}>{statusSelect(task)}</td>
                 <td className="px-3 py-2.5 tabular-nums">{workDate(task) ? shortDay(workDate(task)!) : "—"}</td>
                 <td className="px-3 py-2.5 tabular-nums">{task.dueDate ? shortDay(task.dueDate) : "—"}</td>
               </tr>
@@ -718,11 +767,14 @@ function PersonalList({
             <button type="button" onClick={() => onOpen(task)} className="w-full text-start">
               <p className="font-medium text-[#0F172A]">{task.title}</p>
               <p className="text-xs text-slate-500">{projectName(projects, task.projectId)}</p>
-              <p className="mt-1 text-xs text-slate-500">{workDate(task) ? shortDay(workDate(task)!) : "—"} · {isOverdue(task, today) ? t("status.OVERDUE") : labelOf(isDoneTaskStatus(task.status) ? "DONE" : task.status)}</p>
+              <p className="mt-1 text-xs text-slate-500">{workDate(task) ? shortDay(workDate(task)!) : "—"}</p>
             </button>
-            {!isDoneTaskStatus(task.status) ? (
-              <button type="button" onClick={() => onFinish(task)} className="mt-2 h-8 rounded-lg bg-emerald-50 px-2.5 text-xs font-medium text-emerald-700">{t("work.doneShort")}</button>
-            ) : null}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {statusSelect(task)}
+              {!isDoneTaskStatus(task.status) ? (
+                <button type="button" onClick={() => onFinish(task)} className="h-8 rounded-lg bg-emerald-50 px-2.5 text-xs font-medium text-emerald-700">{t("work.doneShort")}</button>
+              ) : null}
+            </div>
           </article>
         ))}
       </div>

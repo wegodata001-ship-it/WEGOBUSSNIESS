@@ -20,6 +20,9 @@ import {
 } from "@/lib/finance/vat";
 import { PROJECT_STATUSES, type Department, type DepartmentCategory, type Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
+import { workStatusOptions } from "@/lib/admin/task-status-resolve";
+import { statusDefinitionName } from "@/lib/admin/task-status-label";
+import { logicalStatusFromType, type TaskStatusDefinition } from "@/types/task-status";
 import type { Task, TaskWriteStatus } from "@/types/task";
 import type { TaskTemplate } from "@/types/task-template";
 import { labelOf } from "@/lib/admin/labels";
@@ -57,7 +60,8 @@ export type TaskDraft = {
   priority: string;
   color: string;
   taskType: string;
-  status: TaskWriteStatus;
+  /** Work status on create/edit — COMPLETED allowed for self-documented tasks. */
+  status: TaskWriteStatus | "COMPLETED";
   templateId: string;
   saveToLibrary: boolean;
   freeText: boolean;
@@ -113,7 +117,11 @@ export function draftFromTask(task: Task, today: string): TaskDraft {
     priority: task.priority === "MEDIUM" ? "NORMAL" : task.priority,
     color: task.color || "BLUE",
     taskType: task.taskType || "GENERAL",
-    status: task.status === "IN_PROGRESS" || task.status === "WAITING" || task.status === "DONE" || task.status === "ARCHIVED" ? task.status : "TODO",
+    status: task.status === "COMPLETED" || task.status === "DONE"
+      ? "COMPLETED"
+      : task.status === "IN_PROGRESS" || task.status === "WAITING" || task.status === "ARCHIVED"
+        ? task.status
+        : "TODO",
     templateId: task.templateId ?? "",
     saveToLibrary: false,
     freeText: false,
@@ -180,7 +188,9 @@ export function TaskFormModal({
   canCreateDepartment,
   canSetPrice,
   showDepartment = true,
+  showStatus = true,
   excludeEmployeeIds = [],
+  taskStatuses = [],
   vatRate = DEFAULT_BUSINESS_VAT_RATE,
   onCatalogRefresh,
   error,
@@ -207,13 +217,20 @@ export function TaskFormModal({
   canSetPrice?: boolean;
   /** When false (employee task form), department field is hidden. */
   showDepartment?: boolean;
+  /** Work status picker (uses system taskStatuses; hides approval). */
+  showStatus?: boolean;
   /** Employee ids to hide from the participant picker (e.g. signed-in worker). */
   excludeEmployeeIds?: string[];
+  taskStatuses?: TaskStatusDefinition[];
   vatRate?: number;
   onCatalogRefresh: () => Promise<void>;
   error?: string | null;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const statusOptions = useMemo(
+    () => workStatusOptions(taskStatuses, false),
+    [taskStatuses],
+  );
   const [quick, setQuick] = useState<"project" | "department" | null>(null);
   const [quickName, setQuickName] = useState("");
   const [quickClient, setQuickClient] = useState("");
@@ -538,6 +555,35 @@ export function TaskFormModal({
           <Field label={t("common.priority")}>
             <PriorityPicker value={draft.priority} onChange={(priority) => patchDraft({ priority })} />
           </Field>
+          {showStatus ? (
+            <Field label={t("common.status")}>
+              <select
+                className={inputClass}
+                data-testid="task-status-select"
+                value={
+                  statusOptions.find((item) => {
+                    const logical = logicalStatusFromType(item.type, item.id);
+                    return logical === draft.status
+                      || (draft.status === "DONE" && logical === "COMPLETED")
+                      || (draft.status === "COMPLETED" && item.type === "COMPLETED");
+                  })?.id
+                  ?? (draft.status === "DONE" ? "COMPLETED" : draft.status)
+                }
+                onChange={(event) => {
+                  const def = statusOptions.find((item) => item.id === event.target.value);
+                  if (!def) return;
+                  const logical = logicalStatusFromType(def.type, def.id);
+                  patchDraft({
+                    status: logical === "COMPLETED" ? "COMPLETED" : logical === "IN_PROGRESS" || logical === "WAITING" ? logical : "TODO",
+                  });
+                }}
+              >
+                {statusOptions.map((item) => (
+                  <option key={item.id} value={item.id}>{statusDefinitionName(item, locale)}</option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
           {canSetPrice ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <p className="mb-2 text-sm font-medium text-slate-800">{t("finance.taskBilling")}</p>

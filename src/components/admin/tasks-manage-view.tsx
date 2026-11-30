@@ -23,6 +23,7 @@ import { isTaskSoftDeleted } from "@/lib/admin/task-delete-rules";
 import { labelOf } from "@/lib/admin/labels";
 import { statusDefinitionName } from "@/lib/admin/task-status-label";
 import { filterStatusChips, taskMatchesStatusFilter } from "@/lib/admin/task-status-resolve";
+import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask, taskParticipantIds } from "@/lib/admin/task-team";
 import { taskMatchesDateFilters, taskWorkDateLabel } from "@/lib/admin/task-date-filter";
 import { daysBetween, isArchivedTaskStatus, isOverdue } from "@/lib/admin/time";
@@ -277,7 +278,8 @@ export function TasksManageView() {
 
   function canChangeStatus(task: Task) {
     if (isPendingApproval(task.status)) return canManage;
-    return canManage || isEmployeeOnTask(task, membershipEmployeeId);
+    if (canManage) return true;
+    return employeeCanChangeWorkStatus(task, user.id, membershipEmployeeId);
   }
 
   async function changeStatus(task: Task, status: TaskStatus, statusId?: string) {
@@ -794,7 +796,7 @@ export function TasksManageView() {
           onSave={(next) => save(next)}
           onSaved={() => {
             setDraft(null);
-            setToast(canManage ? t("tasks.saved") : t("work.sentForApproval"));
+            setToast(t("tasks.saved"));
             void reload({ silent: true });
           }}
           busy={busy}
@@ -807,6 +809,7 @@ export function TasksManageView() {
           categoriesError={data.categoriesError}
           taskTemplates={data.taskTemplates}
           libraryTasks={data.tasks}
+          taskStatuses={data.taskStatuses}
           canEditTeam={canManage || canCreateTask}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
           canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}
