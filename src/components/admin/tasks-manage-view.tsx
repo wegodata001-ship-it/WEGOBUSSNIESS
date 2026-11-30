@@ -19,6 +19,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { changeBusinessTaskStatus, decideBusinessTask, mutateBusiness, saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
 import { TaskPriorityPicker, TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
+import {
+  taskMatchesCompletedMonthFilter,
+  taskMatchesTodoFilter,
+} from "@/lib/admin/dashboard-summary";
 import { isTaskSoftDeleted } from "@/lib/admin/task-delete-rules";
 import { labelOf } from "@/lib/admin/labels";
 import { statusDefinitionName } from "@/lib/admin/task-status-label";
@@ -26,7 +30,7 @@ import { filterStatusChips, taskMatchesStatusFilter } from "@/lib/admin/task-sta
 import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask, taskParticipantIds } from "@/lib/admin/task-team";
 import { taskMatchesDateFilters, taskWorkDateLabel } from "@/lib/admin/task-date-filter";
-import { daysBetween, isArchivedTaskStatus, isOverdue } from "@/lib/admin/time";
+import { daysBetween, isArchivedTaskStatus, isOverdue, isTaskWorkDone } from "@/lib/admin/time";
 import { listDeletedBusinessTasks } from "@/lib/data/tasks";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { startTask, finishTask } from "@/lib/tasks/actions";
@@ -43,14 +47,15 @@ export function TasksManageView() {
   const today = todayInTimeZone(business?.timezone);
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [priority, setPriority] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [projectId, setProjectId] = useState("");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [monthYear, setMonthYear] = useState("");
+  const [dateFrom, setDateFrom] = useState(searchParams.get("dateFrom") ?? "");
+  const [dateTo, setDateTo] = useState(searchParams.get("dateTo") ?? "");
+  const [monthYear, setMonthYear] = useState(searchParams.get("monthYear") ?? "");
   const [dueFilter] = useState(searchParams.get("filter") ?? "");
+  const [completedMonth] = useState(searchParams.get("completedMonth") ?? "");
   const [tab, setTab] = useState<TabId>(searchParams.get("tab") as TabId || (searchParams.get("filter") === "overdue" ? "overdue" : canManage ? "all" : "mine"));
   const [draft, setDraft] = useState<TaskDraft | null>(searchParams.get("new") === "1" ? emptyTaskDraft(today) : null);
   const [details, setDetails] = useState<Task | null>(null);
@@ -150,12 +155,17 @@ export function TasksManageView() {
       if (!taskMatchesDateFilters(task, { dateFrom, dateTo, monthYear })) return false;
       if (dueFilter === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (dueFilter === "dueToday" && task.dueDate !== today) return false;
+      if (dueFilter === "todo" && !taskMatchesTodoFilter(task)) return false;
+      if (completedMonth) {
+        if (!isTaskWorkDone(task, data.taskStatuses)) return false;
+        if (!taskMatchesCompletedMonthFilter(task, completedMonth, data.taskStatuses)) return false;
+      }
       if (paymentStatus && task.paymentStatus !== paymentStatus) return false;
       if (minPrice && (task.priceBeforeVat ?? -1) < Number(minPrice)) return false;
       if (maxPrice && (task.priceBeforeVat ?? Number.POSITIVE_INFINITY) > Number(maxPrice)) return false;
       return true;
     });
-  }, [canManage, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, priority, projectId, query, status, statusChip, tab, tasks, today, user.id]);
+  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, priority, projectId, query, status, statusChip, tab, tasks, today, user.id]);
 
   const selectedTasks = rows.filter((task) => selected.includes(task.id));
   const selectedUnpriced = selectedTasks.filter((task) => task.priceIncludingVat === null);

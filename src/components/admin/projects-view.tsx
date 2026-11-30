@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { FolderKanban, SlidersHorizontal, X } from "lucide-react";
 import { CategoryPicker } from "@/components/admin/category-picker";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
@@ -50,6 +51,7 @@ export function ProjectsView() {
   const uncategorizedLabel = t("projects.uncategorized");
   const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
   const today = todayInTimeZone(business?.timezone);
+  const searchParams = useSearchParams();
   const canManage = permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER";
   const [draft, setDraft] = useState<ProjectDraft | null>(null);
   const [showArchive, setShowArchive] = useState(false);
@@ -58,9 +60,9 @@ export function ProjectsView() {
   const [category, setCategory] = useState("");
   const [client, setClient] = useState("");
   const [managerId, setManagerId] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [sort, setSort] = useState<SortId>("newest");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(Boolean(searchParams.get("status")));
 
   const draftCategories = useMemo(
     () => managedProjectCategories(data.departmentCategories, { includeId: draft?.categoryId }),
@@ -231,6 +233,14 @@ export function ProjectsView() {
       progress: normalizeProjectProgress(project?.progress),
     });
   }
+
+  useEffect(() => {
+    if (searchParams.get("new") === "1" && canManage) {
+      openDraft();
+    }
+    // Deep-link open once on mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (loading) return <Spinner label={t("common.loading")} />;
 
