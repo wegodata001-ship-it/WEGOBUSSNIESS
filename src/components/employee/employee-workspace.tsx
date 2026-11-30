@@ -13,6 +13,7 @@ import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catal
 import { labelOf } from "@/lib/admin/labels";
 import { statusDefinitionName } from "@/lib/admin/task-status-label";
 import { workStatusOptions } from "@/lib/admin/task-status-resolve";
+import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { isDoneTaskStatus, isOverdue, taskIsActive } from "@/lib/admin/time";
 import { logicalStatusFromType } from "@/types/task-status";
@@ -420,7 +421,11 @@ export function EmployeeWorkspace() {
           onFinish={(task) => void complete(task)}
           onStatus={(task, status) => void changeStatus(task, status)}
           statuses={data.taskStatuses}
-          canChangeStatus={(task) => canWork && isMineTask(task, employeeId, user.id) && !isPendingApproval(task.status)}
+          canChangeStatus={(task) => (
+            canWork
+            && !isPendingApproval(task.status)
+            && employeeCanChangeWorkStatus(task, user.id, employeeId)
+          )}
         />
       )}
 

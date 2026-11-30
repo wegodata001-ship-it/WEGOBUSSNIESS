@@ -552,8 +552,7 @@ export async function changeTaskWorkStatus(input: {
   if (!canChangeWorkStatus(input.actor, {
     createdByUserId: text(existing.createdByUserId),
     assigneeId: typeof existing.assigneeId === "string" ? existing.assigneeId : null,
-    collaboratorIds: Array.isArray(existing.collaboratorIds) ? existing.collaboratorIds : [],
-    participantIds: Array.isArray(existing.participantIds) ? existing.participantIds : [],
+    assigneeEmployeeId: typeof existing.assigneeEmployeeId === "string" ? existing.assigneeEmployeeId : null,
   })) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
@@ -635,8 +634,7 @@ export async function updateTaskWork(input: {
   if (!canChangeWorkStatus(input.actor, {
     createdByUserId: text(existing.createdByUserId),
     assigneeId: typeof existing.assigneeId === "string" ? existing.assigneeId : null,
-    collaboratorIds: Array.isArray(existing.collaboratorIds) ? existing.collaboratorIds : [],
-    participantIds: Array.isArray(existing.participantIds) ? existing.participantIds : [],
+    assigneeEmployeeId: typeof existing.assigneeEmployeeId === "string" ? existing.assigneeEmployeeId : null,
   })) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }

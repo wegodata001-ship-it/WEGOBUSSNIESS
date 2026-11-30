@@ -23,6 +23,7 @@ import { isTaskSoftDeleted } from "@/lib/admin/task-delete-rules";
 import { labelOf } from "@/lib/admin/labels";
 import { statusDefinitionName } from "@/lib/admin/task-status-label";
 import { filterStatusChips, taskMatchesStatusFilter } from "@/lib/admin/task-status-resolve";
+import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask, taskParticipantIds } from "@/lib/admin/task-team";
 import { taskMatchesDateFilters, taskWorkDateLabel } from "@/lib/admin/task-date-filter";
 import { daysBetween, isArchivedTaskStatus, isOverdue } from "@/lib/admin/time";
@@ -277,9 +278,8 @@ export function TasksManageView() {
 
   function canChangeStatus(task: Task) {
     if (isPendingApproval(task.status)) return canManage;
-    return canManage
-      || task.createdByUserId === user.id
-      || isEmployeeOnTask(task, membershipEmployeeId);
+    if (canManage) return true;
+    return employeeCanChangeWorkStatus(task, user.id, membershipEmployeeId);
   }
 
   async function changeStatus(task: Task, status: TaskStatus, statusId?: string) {
