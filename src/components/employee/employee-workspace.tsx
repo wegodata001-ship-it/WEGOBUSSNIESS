@@ -482,7 +482,7 @@ export function EmployeeWorkspace() {
           taskStatuses={data.taskStatuses}
           canEditTeam={canEditTeam || canCreateTask}
           canCreateProject={permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER"}
-          canCreateDepartment={permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER"}
+          canCreateDepartment={false}
           showDepartment={false}
           excludeEmployeeIds={employeeId ? [employeeId] : []}
           vatRate={data.settings.vatRate}

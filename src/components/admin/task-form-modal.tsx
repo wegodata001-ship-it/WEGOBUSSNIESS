@@ -185,9 +185,9 @@ export function TaskFormModal({
   libraryTasks = [],
   canEditTeam,
   canCreateProject,
-  canCreateDepartment,
+  canCreateDepartment: _canCreateDepartment = false,
   canSetPrice,
-  showDepartment = true,
+  showDepartment: _showDepartment = false,
   showStatus = true,
   excludeEmployeeIds = [],
   taskStatuses = [],
@@ -231,14 +231,16 @@ export function TaskFormModal({
     () => workStatusOptions(taskStatuses, false),
     [taskStatuses],
   );
-  const [quick, setQuick] = useState<"project" | "department" | null>(null);
+  const [quick, setQuick] = useState<"project" | null>(null);
   const [quickName, setQuickName] = useState("");
   const [quickClient, setQuickClient] = useState("");
   const [quickDescription, setQuickDescription] = useState("");
   const [quickColor, setQuickColor] = useState<CalendarColor>("BLUE");
   const [quickStatus, setQuickStatus] = useState("ACTIVE");
-  const [quickDepartmentId, setQuickDepartmentId] = useState("");
   const [quickCategory, setQuickCategory] = useState("");
+  void _canCreateDepartment;
+  void _showDepartment;
+  void departments;
   const [quickError, setQuickError] = useState("");
   const [savingQuick, setSavingQuick] = useState(false);
   const [replacing, setReplacing] = useState(!draft.id);
@@ -358,7 +360,7 @@ export function TaskFormModal({
       title: item.title,
       description: item.description,
       taskType: item.taskType,
-      departmentId: item.departmentId ?? draftRef.current.departmentId,
+      // Keep existing draft departmentId (null/empty on create; preserve on edit). Do not reintroduce library department.
       templateId: item.templateId ?? "",
       saveToLibrary: false,
       freeText: false,
@@ -386,52 +388,41 @@ export function TaskFormModal({
     patchDraft(fieldsFromParticipantIds(ids));
   }
 
-  function openQuick(kind: "project" | "department") {
+  function openQuick() {
     setQuickError("");
     setQuickName("");
     setQuickClient("");
     setQuickDescription("");
     setQuickColor("BLUE");
     setQuickStatus("ACTIVE");
-    setQuickDepartmentId("");
     setQuickCategory("");
-    setQuick(kind);
+    setQuick("project");
   }
 
   async function saveQuick() {
-    if (!quickName.trim()) return;
+    if (!quickName.trim() || !quickCategory) return;
     setSavingQuick(true);
     setQuickError("");
     try {
-      if (quick === "project") {
-        const created = await mutateBusiness({
-          businessId,
-          action: "createProject",
-          data: {
-            name: quickName.trim(),
-            clientName: quickClient.trim(),
-            description: quickDescription.trim(),
-            departmentId: quickDepartmentId,
-            categoryId: quickCategory,
-            color: quickColor,
-            status: quickStatus,
-          },
-        });
-        await onCatalogRefresh();
-        patchDraft({ projectId: created.id ?? "" });
-      } else {
-        const created = await mutateBusiness({
-          businessId,
-          action: "createDepartment",
-          data: { name: quickName.trim(), description: quickDescription.trim(), color: quickColor },
-        });
-        await onCatalogRefresh();
-        patchDraft({ departmentId: created.id ?? "" });
-      }
+      const created = await mutateBusiness({
+        businessId,
+        action: "createProject",
+        data: {
+          name: quickName.trim(),
+          clientName: quickClient.trim(),
+          description: quickDescription.trim(),
+          departmentId: null,
+          categoryId: quickCategory,
+          color: quickColor,
+          status: quickStatus,
+        },
+      });
+      await onCatalogRefresh();
+      patchDraft({ projectId: created.id ?? "" });
       setQuick(null);
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
-      setQuickError(code === "DUPLICATE_PROJECT" || code === "DUPLICATE_DEPARTMENT" ? t("work.duplicateName") : t("work.saveFailed"));
+      setQuickError(code === "DUPLICATE_PROJECT" ? t("work.duplicateName") : t("work.saveFailed"));
     } finally {
       setSavingQuick(false);
     }
@@ -464,7 +455,6 @@ export function TaskFormModal({
           ) : (
             <TaskLibraryPicker
               items={libraryItems}
-              departments={departments}
               onSelect={applyLibraryItem}
               onFreeText={startFreeText}
             />
@@ -500,7 +490,6 @@ export function TaskFormModal({
           <Field label={t("work.participants")}>
             <EmployeeMultiSelect
               employees={employees}
-              departments={departments}
               value={participants}
               excludeIds={excludeEmployeeIds}
               disabled={Boolean(draft.id) && !canEditTeam}
@@ -513,39 +502,24 @@ export function TaskFormModal({
               <p className="mt-1 text-xs text-slate-500">{t("work.participantsOptional")}</p>
             )}
           </Field>
-          <div className={`grid gap-3 ${showDepartment ? "md:grid-cols-2" : ""}`}>
-            <Field label={t("common.project")}>
-              <ActionSelect
-                value={draft.projectId}
-                emptyLabel={t("work.pickProject")}
-                options={projects.filter((item) => item.isActive || item.id === draft.projectId).map((item) => ({ id: item.id, label: item.name }))}
-                actionLabel={t("work.addProject")}
-                showAction={canCreateProject}
-                onChange={(projectId) => patchDraft({ projectId })}
-                onAction={() => openQuick("project")}
-              />
-              {projectsError ? (
-                <p className="mt-1 text-sm text-red-600">
-                  {projectsError === "FORBIDDEN" ? t("work.noProjectAccess") : t("work.projectsLoadFailed")}
-                </p>
-              ) : !projects.some((item) => item.isActive || item.id === draft.projectId) ? (
-                <p className="mt-1 text-sm text-slate-500">{t("work.noProjectsAvailable")}</p>
-              ) : null}
-            </Field>
-            {showDepartment ? (
-              <Field label={t("common.department")}>
-                <ActionSelect
-                  value={draft.departmentId}
-                  emptyLabel={t("work.pickDepartment")}
-                  options={departments.filter((item) => item.isActive || item.id === draft.departmentId).map((item) => ({ id: item.id, label: item.name }))}
-                  actionLabel={t("work.addDepartment")}
-                  showAction={canCreateDepartment}
-                  onChange={(departmentId) => patchDraft({ departmentId })}
-                  onAction={() => openQuick("department")}
-                />
-              </Field>
+          <Field label={t("common.project")}>
+            <ActionSelect
+              value={draft.projectId}
+              emptyLabel={t("work.pickProject")}
+              options={projects.filter((item) => item.isActive || item.id === draft.projectId).map((item) => ({ id: item.id, label: item.name }))}
+              actionLabel={t("work.addProject")}
+              showAction={canCreateProject}
+              onChange={(projectId) => patchDraft({ projectId })}
+              onAction={() => openQuick()}
+            />
+            {projectsError ? (
+              <p className="mt-1 text-sm text-red-600">
+                {projectsError === "FORBIDDEN" ? t("work.noProjectAccess") : t("work.projectsLoadFailed")}
+              </p>
+            ) : !projects.some((item) => item.isActive || item.id === draft.projectId) ? (
+              <p className="mt-1 text-sm text-slate-500">{t("work.noProjectsAvailable")}</p>
             ) : null}
-          </div>
+          </Field>
           <Field label={t("work.taskType")}>
             <TaskTypePicker value={draft.taskType} onChange={(taskType: TaskKind) => patchDraft({ taskType })} />
           </Field>
@@ -685,47 +659,28 @@ export function TaskFormModal({
       </Modal>
 
       {quick ? (
-        <MiniModal title={quick === "project" ? t("work.addProject") : t("settings.newDepartment")} onClose={() => setQuick(null)}>
+        <MiniModal title={t("work.addProject")} onClose={() => setQuick(null)}>
           <div className="space-y-3">
-            <Field label={quick === "project" ? t("work.projectName") : t("work.departmentNameRequired")}>
+            <Field label={t("work.projectName")}>
               <input className={inputClass} value={quickName} onChange={(event) => setQuickName(event.target.value)} />
             </Field>
-            {quick === "project" ? (
-              <>
-                <Field label={t("common.client")}>
-                  <input className={inputClass} value={quickClient} onChange={(event) => setQuickClient(event.target.value)} />
-                </Field>
-                <Field label={t("common.department")}>
-                  <select
-                    className={inputClass}
-                    value={quickDepartmentId}
-                    onChange={(event) => {
-                      setQuickDepartmentId(event.target.value);
-                      setQuickCategory("");
-                    }}
-                  >
-                    <option value="">{t("settings.pickDepartment")}</option>
-                    {departments.filter((item) => item.isActive).map((item) => (
-                      <option key={item.id} value={item.id}>{item.name}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label={`${t("common.category")} *`}>
-                  <CategoryPicker
-                    value={quickCategory}
-                    categories={quickCategories}
-                    required
-                    error={categoriesError ? (categoriesError === "FORBIDDEN" ? t("work.noProjectAccess") : t("work.categoriesLoadFailed")) : null}
-                    onChange={setQuickCategory}
-                  />
-                </Field>
-                <Field label={t("common.status")}>
-                  <select className={inputClass} value={quickStatus} onChange={(event) => setQuickStatus(event.target.value)}>
-                    {PROJECT_STATUSES.map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
-                  </select>
-                </Field>
-              </>
-            ) : null}
+            <Field label={t("common.client")}>
+              <input className={inputClass} value={quickClient} onChange={(event) => setQuickClient(event.target.value)} />
+            </Field>
+            <Field label={`${t("common.category")} *`}>
+              <CategoryPicker
+                value={quickCategory}
+                categories={quickCategories}
+                required
+                error={categoriesError ? (categoriesError === "FORBIDDEN" ? t("work.noProjectAccess") : t("work.categoriesLoadFailed")) : null}
+                onChange={setQuickCategory}
+              />
+            </Field>
+            <Field label={t("common.status")}>
+              <select className={inputClass} value={quickStatus} onChange={(event) => setQuickStatus(event.target.value)}>
+                {PROJECT_STATUSES.map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
+              </select>
+            </Field>
             <Field label={t("common.description")}>
               <textarea className={`${inputClass} h-20 py-2`} value={quickDescription} onChange={(event) => setQuickDescription(event.target.value)} />
             </Field>
@@ -735,8 +690,8 @@ export function TaskFormModal({
             {quickError ? <p className="text-sm text-red-600">{quickError}</p> : null}
             <div className="flex justify-end gap-2">
               <GhostButton onClick={() => setQuick(null)}>{t("common.cancel")}</GhostButton>
-              <PrimaryButton disabled={savingQuick || !quickName.trim() || (quick === "project" && !quickCategory)} onClick={() => void saveQuick()}>
-                {quick === "project" ? t("work.saveProject") : t("work.saveDepartment")}
+              <PrimaryButton disabled={savingQuick || !quickName.trim() || !quickCategory} onClick={() => void saveQuick()}>
+                {t("work.saveProject")}
               </PrimaryButton>
             </div>
           </div>

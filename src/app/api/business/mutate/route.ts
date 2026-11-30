@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { writeActivity } from "@/lib/admin/activity";
-import { departmentColorHex } from "@/lib/admin/department-categories";
 import {
   createBusinessDocRecord,
   duplicateBusinessDocRecord,
@@ -518,15 +517,21 @@ export async function POST(request: Request) {
       const denied = need("departments.manage");
       if (denied) return denied;
       const name = text(data.name);
-      const departmentId = text(data.departmentId);
+      // Departments UI removed — categories may exist without a department.
+      const departmentId = nullable(data.departmentId);
       if (!name) return NextResponse.json({ error: "NAME_REQUIRED" }, { status: 400 });
-      if (!departmentId) return NextResponse.json({ error: "DEPARTMENT_REQUIRED" }, { status: 400 });
-      const departmentSnap = await db.doc(departmentDocPath(businessId, departmentId)).get();
-      if (!departmentSnap.exists) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
-      const existing = await db.collection(departmentCategoriesPath(businessId)).where("departmentId", "==", departmentId).get();
-      const duplicate = existing.docs.find((docSnap) =>
-        String(docSnap.data().name ?? "").trim().toLowerCase() === name.toLowerCase() && docSnap.id !== id,
-      );
+      if (departmentId) {
+        const departmentSnap = await db.doc(departmentDocPath(businessId, departmentId)).get();
+        if (!departmentSnap.exists) return NextResponse.json({ error: "NOT_FOUND" }, { status: 404 });
+      }
+      const existing = await db.collection(departmentCategoriesPath(businessId)).get();
+      const duplicate = existing.docs.find((docSnap) => {
+        if (docSnap.id === id) return false;
+        const row = docSnap.data();
+        const sameName = String(row.name ?? "").trim().toLowerCase() === name.toLowerCase();
+        const rowDept = typeof row.departmentId === "string" && row.departmentId.trim() ? row.departmentId.trim() : null;
+        return sameName && rowDept === departmentId;
+      });
       if (duplicate) return NextResponse.json({ error: "DUPLICATE_CATEGORY" }, { status: 409 });
       const ref = action === "createDepartmentCategory"
         ? db.collection(departmentCategoriesPath(businessId)).doc()
@@ -537,7 +542,7 @@ export async function POST(request: Request) {
         departmentId,
         name,
         isActive: data.isActive === false ? false : true,
-        color: text(data.color) || departmentColorHex(String(departmentSnap.data()?.color ?? "BLUE")),
+        color: text(data.color) || "BLUE",
         updatedAt: now,
         ...(action === "createDepartmentCategory" ? { createdAt: now } : {}),
       }, { merge: true });

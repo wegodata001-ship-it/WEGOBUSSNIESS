@@ -29,7 +29,6 @@ export function HoursView() {
   const [from, setFrom] = useState(shiftDateOnly(today, -30));
   const [to, setTo] = useState(today);
   const [employeeId, setEmployeeId] = useState(viewAll ? "" : myEmployeeId ?? "");
-  const [departmentId, setDepartmentId] = useState("");
   const [projectId, setProjectId] = useState("");
 
   const weekStart = shiftDateOnly(today, -6);
@@ -52,10 +51,9 @@ export function HoursView() {
     if (employeeId && session.employeeId !== employeeId) return false;
     if (!viewAll && session.employeeId !== myEmployeeId) return false;
     const task = data.tasks.find((item) => item.id === session.taskId);
-    if (departmentId && task?.departmentId !== departmentId) return false;
     if (projectId && task?.projectId !== projectId) return false;
     return true;
-  }), [data.tasks, departmentId, employeeId, from, myEmployeeId, projectId, scopedSessions, to, viewAll]);
+  }), [data.tasks, employeeId, from, myEmployeeId, projectId, scopedSessions, to, viewAll]);
 
   if (loading) return <Spinner label={t("hours.loading")} />;
 
@@ -115,19 +113,13 @@ export function HoursView() {
         <KpiCard label={t("attendance.week")} value={formatMinutes(sessionMinutesTotal(scopedSessions.filter((item) => item.date >= weekStart && item.date <= today)))} icon={Clock3} />
         <KpiCard label={t("attendance.month")} value={formatMinutes(sessionMinutesTotal(scopedSessions.filter((item) => item.date.startsWith(month))))} icon={Clock3} />
       </div>
-      <div className={`grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 ${viewAll ? "md:grid-cols-5" : "md:grid-cols-3"}`}>
+      <div className={`grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 ${viewAll ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
         <DatePicker value={from} onChange={setFrom} />
         <DatePicker value={to} onChange={setTo} />
         {viewAll ? (
           <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
             <option value="">{t("meetings.allEmployees")}</option>
             {scopedEmployees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-          </select>
-        ) : null}
-        {viewAll ? (
-          <select className={inputClass} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-            <option value="">{t("hours.allDepartments")}</option>
-            {data.departments.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         ) : null}
         <select className={inputClass} value={projectId} onChange={(event) => setProjectId(event.target.value)}>

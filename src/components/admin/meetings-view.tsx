@@ -75,7 +75,6 @@ export function MeetingsView() {
   const canCreateTask = permissions.includes("tasks.create") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canEditTask = permissions.includes("tasks.edit") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canCreateProject = permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER";
-  const canCreateDepartment = permissions.includes("departments.manage") || membership?.role === "BUSINESS_OWNER";
   const canDrag = membership?.role === "BUSINESS_OWNER" || canManage || canEditTask;
 
   const [isMobile, setIsMobile] = useState(false);
@@ -534,7 +533,8 @@ export function MeetingsView() {
           taskStatuses={data.taskStatuses}
           canEditTeam={canEditTask}
           canCreateProject={canCreateProject}
-          canCreateDepartment={canCreateDepartment}
+          canCreateDepartment={false}
+          showDepartment={false}
           vatRate={data.settings.vatRate}
           onCatalogRefresh={() => reload({ silent: true })}
           error={taskFormError}

@@ -2,10 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Plus, Search, X } from "lucide-react";
-import { departmentName } from "@/lib/admin/catalog";
 import { employeeInitials } from "@/lib/admin/task-team";
 import { uniqueParticipantIds } from "@/lib/admin/task-participants";
-import type { Department } from "@/types/department";
 import type { Employee } from "@/types/employee";
 
 export function EmployeeAvatar({ name, size = "sm" }: { name: string; size?: "sm" | "md" }) {
@@ -29,7 +27,6 @@ function sameIds(a: string[], b: string[]) {
  */
 export function EmployeeMultiSelect({
   employees,
-  departments,
   value,
   onChange,
   excludeIds = [],
@@ -37,7 +34,6 @@ export function EmployeeMultiSelect({
   placeholder = "חפש ותייג עובדים...",
 }: {
   employees: Employee[];
-  departments: Department[];
   value: string[];
   onChange: (next: string[]) => void;
   excludeIds?: string[];
@@ -79,10 +75,10 @@ export function EmployeeMultiSelect({
       if (employee.status === "INACTIVE") return false;
       if (excluded.has(employee.id)) return false;
       if (!query.trim()) return true;
-      const haystack = `${employee.displayName} ${employee.email ?? ""} ${departmentName(departments, employee.departmentId)}`.toLowerCase();
+      const haystack = `${employee.displayName} ${employee.email ?? ""}`.toLowerCase();
       return haystack.includes(query.trim().toLowerCase());
     });
-  }, [departments, employees, excludeIds, query]);
+  }, [employees, excludeIds, query]);
 
   const byId = useMemo(() => new Map(employees.map((employee) => [employee.id, employee])), [employees]);
   const selected = useMemo(() => {
@@ -194,7 +190,6 @@ export function EmployeeMultiSelect({
                   <EmployeeAvatar name={employee.displayName} size="md" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{employee.displayName}</span>
-                    <span className="block truncate text-xs text-slate-500">{departmentName(departments, employee.departmentId)}</span>
                   </span>
                 </button>
               );

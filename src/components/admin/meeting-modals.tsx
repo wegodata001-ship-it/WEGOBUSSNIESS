@@ -96,7 +96,7 @@ export function draftFromMeeting(meeting: Meeting): MeetingDraft {
 export function MeetingFormModal({
   draft,
   employees,
-  departments,
+  departments: _departments,
   projects,
   busy,
   onChange,
@@ -114,6 +114,7 @@ export function MeetingFormModal({
   onSave: () => void;
   error?: string | null;
 }) {
+  void _departments;
   const { t } = useI18n();
   const locationOptions = MEETING_LOCATIONS.includes(draft.location as (typeof MEETING_LOCATIONS)[number])
     ? MEETING_LOCATIONS
@@ -143,7 +144,6 @@ export function MeetingFormModal({
           <Field label={t("meetings.participants")}>
             <EmployeeMultiSelect
               employees={employees}
-              departments={departments}
               value={draft.participantIds}
               placeholder={t("meetings.searchEmployee")}
               onChange={(participantIds) => onChange({ ...draft, participantIds })}

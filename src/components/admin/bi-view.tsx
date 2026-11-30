@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Spinner } from "@/components/ui/spinner";
-import { departmentName, sessionHours, useBusinessCatalog } from "@/lib/admin/catalog";
+import { sessionHours, useBusinessCatalog } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 import { isOverdue, taskIsActive } from "@/lib/admin/time";
 import { todayInTimeZone } from "@/lib/dates/format";
@@ -54,13 +54,6 @@ export function BiView() {
     label: employee.displayName,
     value: sessionHours(monthSessions.filter((item) => item.employeeId === employee.id)),
   })).filter((item) => item.value);
-  const hoursByDept = data.departments.map((department) => ({
-    label: department.name,
-    value: sessionHours(monthSessions.filter((item) => {
-      const task = data.tasks.find((row) => row.id === item.taskId);
-      return task?.departmentId === department.id;
-    })),
-  })).filter((item) => item.value);
   const hoursByProject = data.projects.map((project) => ({
     label: project.name,
     value: sessionHours(monthSessions.filter((item) => data.tasks.find((task) => task.id === item.taskId)?.projectId === project.id)),
@@ -94,7 +87,6 @@ export function BiView() {
 
       <div className="grid gap-4 xl:grid-cols-3">
         <SectionCard title={t("bi.hoursByEmployee")}><Bars items={hoursByEmployee} /></SectionCard>
-        <SectionCard title={t("bi.hoursByDept")}><Bars items={hoursByDept} /></SectionCard>
         <SectionCard title={t("bi.hoursByProject")}><Bars items={hoursByProject} /></SectionCard>
         <SectionCard title={t("bi.tasksByStatus")}><Bars items={byStatus} /></SectionCard>
         <SectionCard title={t("bi.tasksByPriority")}><Bars items={byPriority} /></SectionCard>
@@ -110,7 +102,6 @@ export function BiView() {
               <thead className="text-xs text-slate-500">
                 <tr>
                   <th className="py-2 text-start font-medium">{t("common.employee")}</th>
-                  <th className="py-2 text-start font-medium">{t("common.department")}</th>
                   <th className="py-2 text-start font-medium">{t("common.hours")}</th>
                   <th className="py-2 text-start font-medium">{t("bi.doneCol")}</th>
                   <th className="py-2 text-start font-medium">{t("bi.openCol")}</th>
@@ -122,7 +113,6 @@ export function BiView() {
                   return (
                     <tr key={employee.id} className="border-t border-slate-100">
                       <td className="py-2">{employee.displayName}</td>
-                      <td className="py-2">{departmentName(data.departments, employee.departmentId)}</td>
                       <td className="py-2">{sessionHours(monthSessions.filter((item) => item.employeeId === employee.id))}</td>
                       <td className="py-2">{assigned.filter((task) => task.status === "DONE" || task.status === "COMPLETED").length}</td>
                       <td className="py-2">{assigned.filter(taskIsActive).length}</td>
