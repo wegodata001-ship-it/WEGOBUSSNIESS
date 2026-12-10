@@ -217,6 +217,7 @@ export const he: Record<MessageKey, string> = {
   "team.workingFor": "עובד כבר {time}",
   "create.task": "משימה חדשה",
   "create.meeting": "פגישה חדשה",
+  "create.lead": "ליד חדש",
   "create.request": "בקשה חדשה",
   "meetings.saved": "הפגישה נשמרה בהצלחה",
   "meetings.forbidden": "אין לך הרשאה לבצע פעולה זו",

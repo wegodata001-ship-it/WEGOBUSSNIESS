@@ -77,6 +77,17 @@ export function LeadsView() {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState("");
   const openLeadId = searchParams.get("leadId");
+  const wantsNew = searchParams.get("new") === "1";
+
+  // "/leads?new=1" (from the phone's quick-add button) opens the new-lead form.
+  useEffect(() => {
+    if (!wantsNew) return;
+    setCreating(true);
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("new");
+    const qs = params.toString();
+    router.replace(qs ? `/leads?${qs}` : "/leads", { scroll: false });
+  }, [router, searchParams, wantsNew]);
 
   const load = useCallback(async (silent = false) => {
     if (!businessId) return;

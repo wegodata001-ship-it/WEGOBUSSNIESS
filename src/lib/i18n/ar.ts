@@ -217,6 +217,7 @@ export const ar: Record<MessageKey, string> = {
   "team.workingFor": "يعمل منذ {time}",
   "create.task": "مهمة جديدة",
   "create.meeting": "اجتماع جديد",
+  "create.lead": "عميل محتمل جديد",
   "create.request": "طلب جديد",
   "meetings.saved": "تم حفظ الاجتماع بنجاح",
   "meetings.forbidden": "ليست لديك صلاحية لتنفيذ هذا الإجراء",

@@ -22,7 +22,7 @@ function blockMessageKey(reason: SessionBlockReason) {
 const EMAIL_MEMORY_KEY = "wego_login_email";
 
 const fieldClass =
-  "h-[54px] w-full rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] ps-12 pe-4 text-sm text-[var(--text)] outline-none transition duration-200 placeholder:text-slate-400 hover:border-[var(--brand-gold)]/50 focus:border-[var(--brand-gold)] focus:bg-[var(--surface)] focus:ring-4 focus:ring-[var(--brand-gold)]/15";
+  "h-12 w-full rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] ps-12 pe-4 text-sm text-[var(--text)] outline-none transition duration-200 placeholder:text-slate-400 hover:border-[var(--brand-gold)]/50 focus:border-[var(--brand-gold)] focus:bg-[var(--surface)] focus:ring-4 focus:ring-[var(--brand-gold)]/15";
 
 export function LoginForm() {
   const { t } = useI18n();
@@ -102,7 +102,7 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5">
+    <form onSubmit={onSubmit} className="space-y-4">
       {error ? (
         <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-5 text-red-700">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -116,7 +116,7 @@ export function LoginForm() {
       ) : null}
 
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-[var(--text)]">
+        <span className="mb-1.5 block text-sm font-medium text-[var(--text)]">
           {t("auth.email")}
         </span>
         <div className="relative">
@@ -136,7 +136,7 @@ export function LoginForm() {
       </label>
 
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-[var(--text)]">
+        <span className="mb-1.5 block text-sm font-medium text-[var(--text)]">
           {t("auth.password")}
         </span>
         <div className="relative">
@@ -185,7 +185,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={loading}
-        className="group relative inline-flex h-[54px] w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#18205e,#0d1240)] text-sm font-semibold text-white shadow-[0_12px_30px_rgba(13,18,64,0.28)] ring-1 ring-[var(--brand-gold)]/40 transition duration-200 hover:shadow-[0_14px_36px_rgba(13,18,64,0.38)] disabled:cursor-not-allowed disabled:opacity-60 dark:[background:var(--brand-gold-gradient)] dark:text-[var(--brand-navy)] dark:ring-0"
+        className="group relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#18205e,#0d1240)] text-sm font-semibold text-white shadow-[0_12px_30px_rgba(13,18,64,0.28)] ring-1 ring-[var(--brand-gold)]/40 transition duration-200 hover:shadow-[0_14px_36px_rgba(13,18,64,0.38)] disabled:cursor-not-allowed disabled:opacity-60 dark:[background:var(--brand-gold-gradient)] dark:text-[var(--brand-navy)] dark:ring-0"
       >
         {loading ? (
           <>
@@ -200,7 +200,7 @@ export function LoginForm() {
         )}
       </button>
 
-      <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-[var(--text-muted)]">
+      <p className="flex items-center justify-center gap-1.5 text-xs text-[var(--text-muted)]">
         <ShieldCheck className="h-3.5 w-3.5 text-[var(--brand-gold)]" />
         {t("auth.secureAccess")}
       </p>

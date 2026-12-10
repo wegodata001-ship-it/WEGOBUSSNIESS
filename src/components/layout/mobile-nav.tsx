@@ -50,6 +50,11 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
                 {t("create.meeting")}
               </Link>
             ) : null}
+            {can("leads.view") || owner ? (
+              <Link href="/leads?new=1" onClick={() => setOpen(false)} className="block min-h-11 rounded-xl px-3 py-3 text-sm font-medium text-[#0F172A] hover:bg-slate-50">
+                {t("create.lead")}
+              </Link>
+            ) : null}
             {can("logistics.create") ? (
               <Link href="/requests" onClick={() => setOpen(false)} className="block min-h-11 rounded-xl px-3 py-3 text-sm font-medium text-[#0F172A] hover:bg-slate-50">
                 {t("create.request")}

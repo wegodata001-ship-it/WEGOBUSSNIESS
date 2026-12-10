@@ -215,6 +215,7 @@ export type MessageKey =
   | "team.workingFor"
   | "create.task"
   | "create.meeting"
+  | "create.lead"
   | "create.request"
   | "meetings.saved"
   | "meetings.forbidden"

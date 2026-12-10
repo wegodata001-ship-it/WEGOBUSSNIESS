@@ -65,12 +65,12 @@ function LoginContent() {
   ];
 
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-[var(--app-bg)] text-[var(--text)] md:flex">
+    <div className="min-h-dvh overflow-x-hidden bg-[var(--app-bg)] text-[var(--text)] md:flex md:h-dvh md:overflow-hidden">
       {/* Brand side */}
-      <aside className="relative hidden overflow-hidden text-white md:flex md:w-[46%] md:flex-col md:justify-between md:px-10 md:py-10 lg:w-[54%] lg:px-14 xl:px-20">
+      <aside className="relative hidden overflow-hidden text-white md:flex md:w-[46%] md:flex-col md:justify-between md:gap-6 md:px-10 md:py-8 lg:w-[54%] lg:px-14 xl:px-20 [@media(max-height:700px)]:md:py-5">
         <HeroBackdrop />
 
-        <div className="relative flex items-center gap-3 lg:invisible">
+        <div className="relative flex items-center gap-3 lg:invisible [@media(max-height:820px)]:lg:visible">
           <BrandLogo size={40} />
           <div>
             <p className="text-lg font-bold tracking-tight">WEGO <span className="brand-gold-text">Business</span></p>
@@ -79,15 +79,15 @@ function LoginContent() {
         </div>
 
         <div className="relative max-w-xl">
-          <div className="hidden lg:block">
+          <div className="hidden lg:block [@media(max-height:820px)]:!hidden">
             <HeroLogo />
           </div>
-          <h1 className="mt-2 whitespace-pre-line text-4xl font-bold leading-[1.15] tracking-tight xl:text-5xl">
+          <h1 className="whitespace-pre-line text-4xl font-bold leading-[1.15] tracking-tight xl:text-5xl [@media(max-height:700px)]:text-3xl">
             {t("auth.heroTitle")}
           </h1>
-          <div className="mt-5 h-1 w-20 rounded-full brand-gold-bg" />
-          <p className="mt-5 max-w-md text-sm leading-7 text-slate-300 xl:text-base">{t("auth.heroText")}</p>
-          <ul className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-5 h-1 w-20 rounded-full brand-gold-bg [@media(max-height:700px)]:mt-3" />
+          <p className="mt-5 max-w-md text-sm leading-7 text-slate-300 xl:text-base [@media(max-height:700px)]:mt-3">{t("auth.heroText")}</p>
+          <ul className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 [@media(max-height:820px)]:mt-6 [@media(max-height:700px)]:hidden">
             {features.map((feature) => (
               <li
                 key={feature.label}
@@ -106,10 +106,10 @@ function LoginContent() {
       </aside>
 
       {/* Form side */}
-      <section className="relative flex min-h-dvh flex-1 flex-col">
+      <section className="relative flex min-h-dvh flex-1 flex-col md:h-dvh md:min-h-0 md:overflow-y-auto">
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(201,160,51,0.10),transparent_70%)]" />
 
-        <div className="relative flex items-center justify-between gap-2 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8">
+        <div className="relative flex shrink-0 items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
           <div className="flex items-center gap-2 md:invisible">
             <BrandLogo size={36} />
             <p className="text-sm font-bold">WEGO <span className="text-[var(--brand-gold-deep)] dark:text-[var(--brand-gold-light)]">Business</span></p>
@@ -120,17 +120,17 @@ function LoginContent() {
           </div>
         </div>
 
-        <div className="relative flex flex-1 items-center justify-center px-5 py-8 sm:px-8">
+        <div className="relative flex flex-1 items-center justify-center px-4 py-6 sm:px-8 [@media(max-height:820px)]:py-4">
           <div className="login-card-in w-full max-w-[440px]">
-            <div className="rounded-[28px] border border-[var(--line)] bg-[var(--surface)] px-6 py-9 shadow-[0_24px_70px_rgba(13,18,64,0.12)] sm:px-10 sm:py-11 dark:shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
-              <div className="mb-8 text-center">
-                <BrandLogo size={84} ring className="mx-auto" />
-                <h2 className="mt-6 text-[28px] font-bold tracking-tight text-[var(--text)]">{t("auth.loginTitle")}</h2>
-                <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">{t("auth.welcomeSubtitle")}</p>
+            <div className="rounded-[24px] border border-[var(--line)] bg-[var(--surface)] px-5 py-7 shadow-[0_24px_70px_rgba(13,18,64,0.12)] sm:rounded-[28px] sm:px-10 sm:py-9 dark:shadow-[0_24px_70px_rgba(0,0,0,0.45)] [@media(max-height:820px)]:sm:py-7 [@media(max-height:700px)]:sm:py-5">
+              <div className="mb-6 text-center [@media(max-height:700px)]:mb-4">
+                <BrandLogo size={72} ring className="mx-auto [@media(max-height:700px)]:hidden" />
+                <h2 className="mt-4 text-2xl font-bold tracking-tight text-[var(--text)] sm:text-[28px] [@media(max-height:700px)]:mt-0">{t("auth.loginTitle")}</h2>
+                <p className="mt-1.5 text-sm leading-6 text-[var(--text-muted)]">{t("auth.welcomeSubtitle")}</p>
               </div>
               <LoginForm />
             </div>
-            <p className="mt-6 text-center text-xs text-[var(--text-muted)]">{t("auth.cornerTagline")}</p>
+            <p className="mt-4 text-center text-xs text-[var(--text-muted)] [@media(max-height:820px)]:hidden">{t("auth.cornerTagline")}</p>
           </div>
         </div>
       </section>

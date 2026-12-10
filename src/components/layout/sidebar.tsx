@@ -32,7 +32,7 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
     <Link
       href={item.href}
       onClick={onNavigate}
-      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${
+      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition ${
         active
           ? "bg-[linear-gradient(90deg,rgba(201,160,51,0.22),rgba(201,160,51,0.06))] text-white shadow-[inset_0_0_0_1px_rgba(230,199,102,0.25)]"
           : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
@@ -85,7 +85,7 @@ export function Sidebar({
         </div>
       </div>
 
-      <nav className="relative flex-1 space-y-4 overflow-y-auto px-3 py-4">
+      <nav className="sidebar-scroll relative flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4">
         {groups.map((group) => (
           <div key={group.id}>
             <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-[#a3a9cc]/70 uppercase">
