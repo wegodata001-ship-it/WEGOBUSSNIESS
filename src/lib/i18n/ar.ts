@@ -1194,4 +1194,6 @@ export const ar: Record<MessageKey, string> = {
   "crm.source.WHATSAPP": "واتساب",
   "crm.source.REFERRAL": "توصية",
   "crm.source.OTHER": "أخرى",
+  "shell.scrollUp": "التمرير للأعلى",
+  "shell.scrollDown": "يوجد المزيد في القائمة – التمرير للأسفل",
 };

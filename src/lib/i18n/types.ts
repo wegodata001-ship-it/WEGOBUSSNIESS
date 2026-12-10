@@ -1348,4 +1348,6 @@ export type MessageKey =
   | "crm.source.PHONE"
   | "crm.source.WHATSAPP"
   | "crm.source.REFERRAL"
-  | "crm.source.OTHER";
+  | "crm.source.OTHER"
+  | "shell.scrollUp"
+  | "shell.scrollDown";

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { ChevronDown, ChevronUp, LogOut } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppSession } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
@@ -58,6 +59,66 @@ function RoleLabel() {
   return <span>{t(roleKey)}</span>;
 }
 
+/** Shows whether the menu has more items above / below the visible part. */
+function useScrollHints() {
+  const ref = useRef<HTMLElement | null>(null);
+  const [hints, setHints] = useState({ up: false, down: false });
+
+  const update = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const up = el.scrollTop > 4;
+    const down = el.scrollTop + el.clientHeight < el.scrollHeight - 4;
+    setHints((current) => (current.up === up && current.down === down ? current : { up, down }));
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    observer?.observe(el);
+    if (el.firstElementChild) observer?.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+    };
+  }, [update]);
+
+  const scrollBy = (direction: 1 | -1) => {
+    ref.current?.scrollBy({ top: direction * Math.max(160, (ref.current?.clientHeight ?? 0) * 0.6), behavior: "smooth" });
+  };
+
+  return { ref, hints, scrollBy };
+}
+
+function ScrollHint({ direction, visible, label, onClick }: { direction: "up" | "down"; visible: boolean; label: string; onClick: () => void }) {
+  const Icon = direction === "down" ? ChevronDown : ChevronUp;
+  const edge = direction === "down"
+    ? "bottom-0 bg-[linear-gradient(to_top,var(--sidebar)_35%,transparent)] pb-1.5 pt-6"
+    : "top-0 bg-[linear-gradient(to_bottom,var(--sidebar)_35%,transparent)] pt-1.5 pb-6";
+  return (
+    <div
+      className={`pointer-events-none absolute inset-x-0 z-10 flex justify-center transition-opacity duration-200 ${edge} ${visible ? "opacity-100" : "opacity-0"}`}
+      aria-hidden={!visible}
+    >
+      <button
+        type="button"
+        onClick={onClick}
+        tabIndex={visible ? 0 : -1}
+        aria-label={label}
+        title={label}
+        className={`flex h-7 w-7 items-center justify-center rounded-full border border-[#e6c766]/40 bg-white/10 text-[#e6c766] shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur transition hover:bg-[#c9a033]/25 ${visible ? "pointer-events-auto" : ""} ${direction === "down" ? "animate-bounce [animation-duration:1.8s]" : ""}`}
+      >
+        <Icon className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}
+
 export function Sidebar({
   onNavigate,
   onLogout,
@@ -73,6 +134,7 @@ export function Sidebar({
     items: group.items.filter((item) => canSee(item, permissions, superAdmin)),
   })).filter((group) => group.items.length > 0);
   const platform = PLATFORM_NAV.filter((item) => canSee(item, permissions, superAdmin));
+  const scroll = useScrollHints();
 
   return (
     <aside className="relative flex h-full w-[17.5rem] flex-col overflow-hidden bg-[var(--sidebar)] text-white">
@@ -85,7 +147,10 @@ export function Sidebar({
         </div>
       </div>
 
-      <nav className="sidebar-scroll relative flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4">
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      <ScrollHint direction="up" visible={scroll.hints.up} label={t("shell.scrollUp")} onClick={() => scroll.scrollBy(-1)} />
+      <nav ref={scroll.ref} className="sidebar-scroll relative flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+        <div className="space-y-4">
         {groups.map((group) => (
           <div key={group.id}>
             <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-[#a3a9cc]/70 uppercase">
@@ -110,7 +175,10 @@ export function Sidebar({
             </div>
           </div>
         ) : null}
+        </div>
       </nav>
+      <ScrollHint direction="down" visible={scroll.hints.down} label={t("shell.scrollDown")} onClick={() => scroll.scrollBy(1)} />
+      </div>
 
       <div className="relative border-t border-white/10 p-4">
         <div className="flex items-center gap-3">

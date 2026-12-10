@@ -1194,4 +1194,6 @@ export const he: Record<MessageKey, string> = {
   "crm.source.WHATSAPP": "וואטסאפ",
   "crm.source.REFERRAL": "המלצה",
   "crm.source.OTHER": "אחר",
+  "shell.scrollUp": "גלילה למעלה",
+  "shell.scrollDown": "יש עוד בתפריט – גלילה למטה",
 };
