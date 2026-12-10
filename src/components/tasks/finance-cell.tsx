@@ -26,7 +26,7 @@ export function FinanceCell({
       return <span className="text-xs text-slate-400">{t("work.noPrice")}</span>;
     }
     return (
-      <button type="button" onClick={onSetPrice} className="text-start text-sm font-medium text-[#2563EB] hover:underline">
+      <button type="button" onClick={onSetPrice} className="text-start text-sm font-medium text-[var(--brand-primary)] hover:underline">
         + {t("work.setAmount")}
       </button>
     );

@@ -242,7 +242,7 @@ export function AttendanceView() {
                   <td className="px-3 py-2">
                     <button
                       type="button"
-                      className="text-xs font-medium text-[#2563EB]"
+                      className="text-xs font-medium text-[var(--brand-primary)]"
                       onClick={() => {
                         setEdit(session);
                         setClockIn(session.startTime);

@@ -38,7 +38,7 @@ export default function NotificationsPage() {
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">{t("shell.notifications")}</h1>
         {unread ? (
-          <button type="button" className="text-sm text-[#2563EB]" onClick={() => void markAll()}>
+          <button type="button" className="text-sm text-[var(--brand-primary)]" onClick={() => void markAll()}>
             {t("notify.markAll")}
           </button>
         ) : null}

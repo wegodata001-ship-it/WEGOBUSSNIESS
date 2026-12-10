@@ -24,7 +24,7 @@ function ToggleRow({
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="h-4 w-4 accent-[#2563EB]"
+        className="h-4 w-4 accent-[var(--brand-primary)]"
       />
     </label>
   );
@@ -112,7 +112,7 @@ export function AccessibilityWidget() {
               </button>
               <button
                 type="button"
-                className={`h-11 rounded-xl border text-sm font-semibold ${prefs.fontScale === 1 ? "border-[#2563EB] text-[#2563EB]" : "border-slate-200"}`}
+                className={`h-11 rounded-xl border text-sm font-semibold ${prefs.fontScale === 1 ? "border-[var(--brand-primary)] text-[var(--brand-primary)]" : "border-slate-200"}`}
                 onClick={() => patch({ fontScale: 1 })}
               >
                 A

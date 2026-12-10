@@ -334,7 +334,7 @@ export function EmployeeWorkspace() {
         {mode === "board" ? (
           <div className="flex gap-1 rounded-xl bg-white p-1 ring-1 ring-slate-200">
             {(["today", "week", "month"] as Range[]).map((item) => (
-              <button key={item} type="button" onClick={() => setRange(item)} className={`h-8 rounded-lg px-3 text-sm font-medium ${range === item ? "bg-[#2563EB] text-white" : "text-slate-600"}`}>
+              <button key={item} type="button" onClick={() => setRange(item)} className={`h-8 rounded-lg px-3 text-sm font-medium ${range === item ? "bg-[var(--brand-primary)] text-white" : "text-slate-600"}`}>
                 {item === "today" ? t("common.today") : item === "week" ? t("common.week") : t("common.month")}
               </button>
             ))}
@@ -529,8 +529,8 @@ function DayCell({
         if (id) onDrop(id, date);
       }}
       className={`rounded-xl border px-1 py-2 text-center ${tall ? "min-h-16 md:min-h-20" : "min-h-12"} ${
-        selected === date ? "border-[#2563EB] bg-sky-50" : "border-transparent bg-slate-50"
-      } ${date === today ? "ring-1 ring-[#2563EB]/30" : ""} ${muted ? "opacity-40" : ""}`}
+        selected === date ? "border-[var(--brand-primary)] bg-sky-50" : "border-transparent bg-slate-50"
+      } ${date === today ? "ring-1 ring-[var(--brand-primary)]/30" : ""} ${muted ? "opacity-40" : ""}`}
     >
       {letter ? <p className="text-[11px] text-slate-400">{letter}</p> : null}
       <p className="text-sm font-semibold tabular-nums text-[#0F172A]">{date.slice(8)}</p>
@@ -729,7 +729,7 @@ function PersonalList({
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           placeholder={t("work.searchTaskProject")}
-          className="h-10 w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm outline-none focus:border-[#2563EB]"
+          className="h-10 w-full rounded-xl border border-slate-200 bg-[#F8FAFC] px-3 text-sm outline-none focus:border-[var(--brand-primary)]"
         />
         <div className="flex flex-wrap gap-1.5">
           {chips.map((item) => (

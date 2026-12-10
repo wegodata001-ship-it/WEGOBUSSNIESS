@@ -28,8 +28,9 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="page-title text-2xl font-semibold tracking-tight text-slate-900 md:text-3xl">{title}</h1>
+      <div className="relative ps-4">
+        <span aria-hidden className="absolute inset-y-1 start-0 w-1 rounded-full brand-gold-bg" />
+        <h1 className="page-title text-2xl font-bold tracking-tight text-slate-900 md:text-3xl">{title}</h1>
         {subtitle ? <p className="mt-1 text-sm text-slate-600">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -53,7 +54,7 @@ export function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-10 items-center justify-center rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-50"
+      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-[var(--brand-on-primary)] shadow-[0_6px_16px_rgb(var(--brand-primary-rgb)/0.25)] ring-1 ring-[var(--brand-gold)]/30 transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-50"
     >
       {children}
     </button>
@@ -74,7 +75,7 @@ export function GhostButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+      className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
     >
       {children}
     </button>
@@ -109,7 +110,7 @@ export function Field({
 }
 
 export const inputClass =
-  "h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-[var(--brand-primary)]";
+  "h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[var(--brand-gold)] focus:ring-2 focus:ring-[var(--brand-gold)]/25";
 
 export function Modal({
   title,

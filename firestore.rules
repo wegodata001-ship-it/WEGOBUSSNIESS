@@ -260,6 +260,15 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // CRM leads (incl. Meta Lead Ads) — server routes only (Admin SDK).
+      match /leads/{leadId} {
+        allow read, write: if false;
+
+        match /activity/{activityId} {
+          allow read, write: if false;
+        }
+      }
+
       // Reauth rate-limit gates for credential vault — Admin SDK only.
       match /credentialGates/{uid} {
         allow read, write: if false;

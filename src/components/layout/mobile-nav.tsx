@@ -31,7 +31,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
 
   const tabClass = (active: boolean) =>
     `flex min-h-11 flex-col items-center justify-center gap-0.5 px-1 text-[11px] touch-manipulation ${
-      active ? "text-[#2563EB]" : "text-[#475569]"
+      active ? "text-[var(--brand-primary)]" : "text-[#475569]"
     }`;
 
   return (
@@ -48,6 +48,11 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
             {can("meetings.create") || can("meetings.manage") || owner ? (
               <Link href="/meetings?new=1" onClick={() => setOpen(false)} className="block min-h-11 rounded-xl px-3 py-3 text-sm font-medium text-[#0F172A] hover:bg-slate-50">
                 {t("create.meeting")}
+              </Link>
+            ) : null}
+            {can("leads.view") || owner ? (
+              <Link href="/leads?new=1" onClick={() => setOpen(false)} className="block min-h-11 rounded-xl px-3 py-3 text-sm font-medium text-[#0F172A] hover:bg-slate-50">
+                {t("create.lead")}
               </Link>
             ) : null}
             {can("logistics.create") ? (
@@ -77,7 +82,7 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
-            className="-mt-5 flex h-14 w-14 items-center justify-center justify-self-center rounded-full bg-[#2563EB] text-white shadow-lg touch-manipulation"
+            className="-mt-5 flex h-14 w-14 items-center justify-center justify-self-center rounded-full bg-[var(--brand-primary)] text-white shadow-lg touch-manipulation"
             aria-label={t("quick.title")}
             data-testid="mobile-quick-create"
           >

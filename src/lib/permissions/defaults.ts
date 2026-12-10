@@ -16,6 +16,8 @@ export const EMPLOYEE_PERMISSIONS: Permission[] = [
   "meetings.view",
   "meetings.create",
   "notifications.view",
+  // CRM: employees see and work the leads assigned to them.
+  "leads.view",
 ];
 
 const MANAGER_PERMISSIONS: Permission[] = [
@@ -48,6 +50,9 @@ const MANAGER_PERMISSIONS: Permission[] = [
   "finance.setPrice",
   "finance.receivePayment",
   "finance.voidPayment",
+  "leads.view",
+  "leads.viewAll",
+  "leads.manage",
 ];
 
 export const ROLE_PERMISSIONS: Record<BusinessRole, Permission[]> = {

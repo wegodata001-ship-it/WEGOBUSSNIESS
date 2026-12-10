@@ -116,7 +116,7 @@ export function InlineChoiceBadge({
                     }}
                     className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-start text-sm md:py-1.5 ${selected ? "bg-slate-100 font-medium text-[#0F172A]" : "text-slate-700 hover:bg-slate-50"}`}
                   >
-                    <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${selected ? "border-[#2563EB] text-[#2563EB]" : "border-slate-300"}`}>
+                    <span className={`flex h-4 w-4 items-center justify-center rounded-full border ${selected ? "border-[var(--brand-primary)] text-[var(--brand-primary)]" : "border-slate-300"}`}>
                       {selected ? "●" : ""}
                     </span>
                     {option.label}

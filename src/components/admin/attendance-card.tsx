@@ -110,7 +110,7 @@ export function AttendanceCard({
             type="button"
             disabled={busy}
             onClick={() => void clockIn()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#2563EB] px-3 text-sm font-medium text-white disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-medium text-white disabled:opacity-60"
           >
             <LogIn className="h-3.5 w-3.5" />
             {t("attendance.clockIn")}
@@ -174,7 +174,7 @@ export function AttendanceCard({
             type="button"
             disabled={busy}
             onClick={() => void clockIn()}
-            className="mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#2563EB] text-sm font-semibold text-white transition hover:bg-[#1D4ED8] disabled:opacity-60"
+            className="mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] text-sm font-semibold text-white transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
           >
             <LogIn className="h-4 w-4" />
             <Clock3 className="h-4 w-4" />

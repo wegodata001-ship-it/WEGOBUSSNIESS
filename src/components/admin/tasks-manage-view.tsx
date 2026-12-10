@@ -444,7 +444,7 @@ export function TasksManageView() {
         <button
           type="button"
           onClick={() => setStatusChip("")}
-          className={`inline-flex shrink-0 rounded-full px-3 py-1.5 text-sm ${!statusChip ? "bg-[#2563EB] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}
+          className={`inline-flex shrink-0 rounded-full px-3 py-1.5 text-sm ${!statusChip ? "bg-[var(--brand-primary)] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}
         >
           {t("common.all")}
         </button>
@@ -453,7 +453,7 @@ export function TasksManageView() {
             key={item.id}
             type="button"
             onClick={() => setStatusChip(item.id)}
-            className={`inline-flex shrink-0 rounded-full px-3 py-1.5 text-sm ${statusChip === item.id ? "bg-[#2563EB] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}
+            className={`inline-flex shrink-0 rounded-full px-3 py-1.5 text-sm ${statusChip === item.id ? "bg-[var(--brand-primary)] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}
           >
             {statusDefinitionName(item, locale)}
           </button>

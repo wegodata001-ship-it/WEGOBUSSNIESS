@@ -24,7 +24,7 @@ export function MobileHarnessClient() {
                 key={item}
                 type="button"
                 onClick={() => setTab(item)}
-                className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm ${tab === item ? "bg-[#2563EB] text-white" : "bg-white text-slate-600"}`}
+                className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm ${tab === item ? "bg-[var(--brand-primary)] text-white" : "bg-white text-slate-600"}`}
               >
                 {item}
               </button>

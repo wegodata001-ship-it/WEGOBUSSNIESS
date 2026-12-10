@@ -127,10 +127,10 @@ export function TaskWorkCard({
       ) : null}
       <div className="mt-3 flex gap-2">
         {showFinance && !priced && canSetPrice ? (
-          <button type="button" onClick={onSetPrice} className={`${buttonClass} border-[#2563EB] text-[#2563EB]`}>+ {t("work.setAmount")}</button>
+          <button type="button" onClick={onSetPrice} className={`${buttonClass} border-[var(--brand-primary)] text-[var(--brand-primary)]`}>+ {t("work.setAmount")}</button>
         ) : null}
         {canPay && priced && (task.balanceDue ?? 0) > 0 ? (
-          <button type="button" onClick={onPay} className={`${buttonClass} bg-[#2563EB] text-white`}>{t("work.receivePayment")}</button>
+          <button type="button" onClick={onPay} className={`${buttonClass} bg-[var(--brand-primary)] text-white`}>{t("work.receivePayment")}</button>
         ) : null}
         <button type="button" onClick={onOpen} className={buttonClass}>{t("common.details")}</button>
       </div>

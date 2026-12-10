@@ -9,6 +9,7 @@ import {
   FileArchive,
   FolderKanban,
   LayoutDashboard,
+  PhoneCall,
   Settings,
   Truck,
   Users,
@@ -36,6 +37,13 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "nav.main",
     items: [
       { href: "/dashboard", labelKey: "nav.dashboard", icon: LayoutDashboard },
+    ],
+  },
+  {
+    id: "crm",
+    labelKey: "nav.crm",
+    items: [
+      { href: "/leads", labelKey: "nav.leads", icon: PhoneCall, permission: "leads.view" },
     ],
   },
   {
@@ -92,6 +100,7 @@ export const APP_ROUTES = [
   "/today",
   "/work-board",
   "/tasks",
+  "/leads",
   "/bi",
   "/projects",
   "/documents",
