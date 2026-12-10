@@ -35,12 +35,12 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
       onClick={onNavigate}
       className={`group relative flex items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition ${
         active
-          ? "bg-[linear-gradient(90deg,rgba(201,160,51,0.22),rgba(201,160,51,0.06))] text-white shadow-[inset_0_0_0_1px_rgba(230,199,102,0.25)]"
+          ? "bg-[linear-gradient(90deg,rgba(229,169,60,0.22),rgba(229,169,60,0.06))] text-white shadow-[inset_0_0_0_1px_rgba(240,197,110,0.25)]"
           : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
       }`}
     >
       {active ? <span aria-hidden className="absolute inset-y-2 start-0 w-[3px] rounded-full brand-gold-bg" /> : null}
-      <Icon className={`h-4 w-4 shrink-0 transition ${active ? "text-[#e6c766]" : "text-slate-400 group-hover:text-[#e6c766]"}`} />
+      <Icon className={`h-4 w-4 shrink-0 transition ${active ? "text-[#f0c56e]" : "text-slate-400 group-hover:text-[#f0c56e]"}`} />
       <span>{label}</span>
     </Link>
   );
@@ -111,7 +111,7 @@ function ScrollHint({ direction, visible, label, onClick }: { direction: "up" | 
         tabIndex={visible ? 0 : -1}
         aria-label={label}
         title={label}
-        className={`flex h-7 w-7 items-center justify-center rounded-full border border-[#e6c766]/40 bg-white/10 text-[#e6c766] shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur transition hover:bg-[#c9a033]/25 ${visible ? "pointer-events-auto" : ""} ${direction === "down" ? "animate-bounce [animation-duration:1.8s]" : ""}`}
+        className={`flex h-7 w-7 items-center justify-center rounded-full border border-[#f0c56e]/40 bg-white/10 text-[#f0c56e] shadow-[0_4px_14px_rgba(0,0,0,0.35)] backdrop-blur transition hover:bg-[#e5a93c]/25 ${visible ? "pointer-events-auto" : ""} ${direction === "down" ? "animate-bounce [animation-duration:1.8s]" : ""}`}
       >
         <Icon className="h-4 w-4" />
       </button>
@@ -138,7 +138,7 @@ export function Sidebar({
 
   return (
     <aside className="relative flex h-full w-[17.5rem] flex-col overflow-hidden bg-[var(--sidebar)] text-white">
-      <div aria-hidden className="pointer-events-none absolute -top-24 end-[-90px] h-56 w-56 rounded-full bg-[#c9a033]/10 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -top-24 end-[-90px] h-56 w-56 rounded-full bg-[#e5a93c]/10 blur-3xl" />
       <div className="relative flex items-center gap-3 border-b border-white/10 px-5 py-5">
         <BrandLogo size={46} ring />
         <div className="min-w-0">
@@ -153,7 +153,7 @@ export function Sidebar({
         <div className="space-y-4">
         {groups.map((group) => (
           <div key={group.id}>
-            <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-[#a3a9cc]/70 uppercase">
+            <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-[#b8bfcc]/70 uppercase">
               {t(group.labelKey)}
             </p>
             <div className="space-y-0.5">
@@ -201,7 +201,7 @@ export function Sidebar({
         <button
           type="button"
           onClick={onLogout}
-          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-slate-200 transition hover:border-[#e6c766]/40 hover:bg-white/10"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-slate-200 transition hover:border-[#f0c56e]/40 hover:bg-white/10"
         >
           <LogOut className="h-4 w-4" />
           {t("nav.logout")}
