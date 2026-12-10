@@ -1196,4 +1196,6 @@ export const ar: Record<MessageKey, string> = {
   "crm.source.OTHER": "أخرى",
   "shell.scrollUp": "التمرير للأعلى",
   "shell.scrollDown": "يوجد المزيد في القائمة – التمرير للأسفل",
+  "crm.source.facebook": "فيسبوك",
+  "crm.source.instagram": "إنستغرام",
 };

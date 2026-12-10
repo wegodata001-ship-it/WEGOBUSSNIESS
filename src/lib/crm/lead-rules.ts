@@ -200,6 +200,7 @@ export function toLead(id: string, data: Record<string, unknown>): Lead {
     campaignName: str(data.campaignName),
     adName: str(data.adName),
     formName: str(data.formName),
+    metaPlatform: str(data.metaPlatform),
     extraFields: fields(data.extraFields),
     callCount: num(data.callCount),
     unreachedCount: num(data.unreachedCount),

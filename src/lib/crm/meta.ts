@@ -11,7 +11,10 @@ import type { LeadField } from "@/types/lead";
  * Environment (server only):
  *   META_VERIFY_TOKEN        any random string; the same value is typed in the Meta app webhook settings
  *   META_APP_SECRET          Meta app → Settings → Basic → App secret (used to verify webhook signatures)
- *   META_PAGE_ACCESS_TOKEN   long-lived Page token with leads_retrieval + pages_manage_metadata
+ *   META_PAGE_ACCESS_TOKEN   token of the business "System User" (recommended, never expires) or a
+ *                            long-lived Page token; needs leads_retrieval, pages_show_list,
+ *                            pages_read_engagement, pages_manage_metadata, pages_manage_ads
+ *   META_PAGE_ID             id of the Facebook Page that runs the lead ads
  *   META_LEADS_BUSINESS_ID   Firestore business id the leads go to (the office business)
  *   META_GRAPH_VERSION       optional, e.g. v23.0
  */
@@ -23,6 +26,7 @@ export function metaConfig() {
     appSecret: read("META_APP_SECRET"),
     pageAccessToken: read("META_PAGE_ACCESS_TOKEN"),
     businessId: read("META_LEADS_BUSINESS_ID"),
+    pageId: read("META_PAGE_ID"),
     graphVersion: read("META_GRAPH_VERSION") || "v23.0",
   };
 }
@@ -34,6 +38,7 @@ export function metaConfigStatus() {
     appSecret: Boolean(config.appSecret),
     pageAccessToken: Boolean(config.pageAccessToken),
     businessId: config.businessId || null,
+    pageId: Boolean(config.pageId),
     ready: Boolean(config.verifyToken && config.appSecret && config.pageAccessToken && config.businessId),
   };
 }
@@ -144,7 +149,49 @@ type GraphLead = {
   ad_name?: string;
   campaign_name?: string;
   form_id?: string;
+  platform?: string;
 };
+
+async function graphPost<T>(path: string, params: Record<string, string>, token: string): Promise<T> {
+  const { graphVersion } = metaConfig();
+  const body = new URLSearchParams({ ...params, access_token: token });
+  const response = await fetch(`https://graph.facebook.com/${graphVersion}/${path}`, { method: "POST", body, cache: "no-store" });
+  const payload = (await response.json().catch(() => ({}))) as T & { error?: { message?: string } };
+  if (!response.ok || payload.error) throw new Error(`META_GRAPH_ERROR: ${payload.error?.message || `HTTP ${response.status}`}`);
+  return payload;
+}
+
+let cachedPageToken: { source: string; token: string; at: number } | null = null;
+
+/**
+ * The configured token may be a System User token (recommended) or a Page token.
+ * Page-level calls need a Page token, so when META_PAGE_ID is set we ask Meta for
+ * the Page's own token with the configured one. Falls back to the configured token.
+ */
+export async function resolvePageToken(configured: string) {
+  const { pageId } = metaConfig();
+  if (!pageId) return configured;
+  if (cachedPageToken && cachedPageToken.source === configured && Date.now() - cachedPageToken.at < 30 * 60 * 1000) {
+    return cachedPageToken.token;
+  }
+  try {
+    const page = await graphGet<{ access_token?: string }>(pageId, { fields: "access_token" }, configured);
+    const token = page.access_token || configured;
+    cachedPageToken = { source: configured, token, at: Date.now() };
+    return token;
+  } catch {
+    return configured;
+  }
+}
+
+/** Connects the Page to our app so Meta sends `leadgen` webhooks for it. Safe to call again. */
+export async function subscribePageToLeads(configured: string) {
+  const { pageId } = metaConfig();
+  if (!pageId) throw new Error("META_PAGE_ID_MISSING");
+  const token = await resolvePageToken(configured);
+  await graphPost<{ success?: boolean }>(`${pageId}/subscribed_apps`, { subscribed_fields: "leadgen" }, token);
+  return true;
+}
 
 const formNameCache = new Map<string, string>();
 
@@ -176,19 +223,29 @@ function fromGraphLead(lead: GraphLead, change: Partial<LeadgenChange>, form: st
     campaignName: lead.campaign_name ?? "",
     adName: lead.ad_name ?? "",
     formName: form,
+    metaPlatform: normalizePlatform(lead.platform),
     extraFields: mapped.extraFields,
     fetchError: null,
   };
 }
 
-const LEAD_FIELDS = "id,created_time,field_data,ad_id,ad_name,campaign_name,form_id";
+const LEAD_FIELDS = "id,created_time,field_data,ad_id,ad_name,campaign_name,form_id,platform";
+
+/** Meta returns "fb" / "ig" (sometimes longer names); normalise for display. */
+export function normalizePlatform(value: string | undefined) {
+  const v = (value ?? "").toLowerCase();
+  if (v === "ig" || v.includes("instagram")) return "instagram";
+  if (v === "fb" || v.includes("facebook") || v === "messenger") return "facebook";
+  return "";
+}
 
 /**
  * Loads a lead's answers from the Graph API. Never throws: on failure it
  * returns a placeholder (with fetchError) so the lead is still saved.
  */
-export async function fetchMetaLead(change: LeadgenChange, token: string): Promise<IncomingMetaLead> {
+export async function fetchMetaLead(change: LeadgenChange, configuredToken: string): Promise<IncomingMetaLead> {
   try {
+    const token = await resolvePageToken(configuredToken);
     const lead = await graphGet<GraphLead>(change.leadgenId, { fields: LEAD_FIELDS }, token);
     return fromGraphLead(lead, change, await formName(lead.form_id ?? change.formId, token));
   } catch (error) {
@@ -204,6 +261,7 @@ export async function fetchMetaLead(change: LeadgenChange, token: string): Promi
       campaignName: "",
       adName: "",
       formName: "",
+      metaPlatform: "",
       extraFields: [],
       fetchError: error instanceof Error ? error.message.slice(0, 300) : "META_FETCH_FAILED",
     };
@@ -214,9 +272,11 @@ export async function fetchMetaLead(change: LeadgenChange, token: string): Promi
  * Back-fill: reads the page's lead forms and their recent leads (e.g. leads that
  * came in before the webhook was connected). `sinceDays` limits how far back.
  */
-export async function fetchRecentPageLeads(token: string, sinceDays = 30, maxLeads = 500) {
+export async function fetchRecentPageLeads(configuredToken: string, sinceDays = 30, maxLeads = 500) {
   const since = Math.floor((Date.now() - sinceDays * 24 * 60 * 60 * 1000) / 1000);
-  const page = await graphGet<{ id: string }>("me", { fields: "id" }, token);
+  const token = await resolvePageToken(configuredToken);
+  const configuredPageId = metaConfig().pageId;
+  const page = configuredPageId ? { id: configuredPageId } : await graphGet<{ id: string }>("me", { fields: "id" }, token);
   const forms = await graphGet<{ data?: Array<{ id: string; name?: string }> }>(
     `${page.id}/leadgen_forms`,
     { fields: "id,name", limit: "100" },

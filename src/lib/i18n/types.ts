@@ -1350,4 +1350,6 @@ export type MessageKey =
   | "crm.source.REFERRAL"
   | "crm.source.OTHER"
   | "shell.scrollUp"
-  | "shell.scrollDown";
+  | "shell.scrollDown"
+  | "crm.source.facebook"
+  | "crm.source.instagram";

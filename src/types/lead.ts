@@ -41,6 +41,8 @@ export type Lead = {
   campaignName: string;
   adName: string;
   formName: string;
+  /** "facebook" / "instagram" for Meta leads, "" otherwise. */
+  metaPlatform: string;
   extraFields: LeadField[];
   /** Call tracking */
   callCount: number;
