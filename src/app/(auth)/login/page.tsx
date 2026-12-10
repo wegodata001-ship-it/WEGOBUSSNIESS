@@ -14,13 +14,13 @@ import { Spinner } from "@/components/ui/spinner";
 function HeroBackdrop() {
   return (
     <>
-      <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_80%_0%,#1d2770_0%,#0d1240_45%,#060a26_100%)]" />
+      <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_80%_0%,#33466b_0%,#1e2b45_45%,#111a2c_100%)]" />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(rgba(230,199,102,0.6)_1px,transparent_1px),linear-gradient(90deg,rgba(230,199,102,0.6)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]"
+        className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(rgba(240,197,110,0.6)_1px,transparent_1px),linear-gradient(90deg,rgba(240,197,110,0.6)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]"
       />
-      <div aria-hidden className="pointer-events-none absolute -top-32 end-[-120px] h-96 w-96 rounded-full bg-[#c9a033]/20 blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-24 start-[-80px] h-80 w-80 rounded-full bg-[#2b3aa8]/30 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -top-32 end-[-120px] h-96 w-96 rounded-full bg-[#e5a93c]/20 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-24 start-[-80px] h-80 w-80 rounded-full bg-[#c85a32]/30 blur-3xl" />
     </>
   );
 }
@@ -28,9 +28,9 @@ function HeroBackdrop() {
 function HeroLogo() {
   return (
     <div className="relative -ms-4 mb-6 flex h-[200px] w-[200px] items-center justify-center xl:h-[230px] xl:w-[230px]">
-      <div aria-hidden className="brand-ring absolute inset-0 rounded-full border border-dashed border-[#e6c766]/30" />
-      <div aria-hidden className="absolute inset-4 rounded-full border border-[#e6c766]/15" />
-      <div aria-hidden className="absolute inset-8 rounded-full bg-[#c9a033]/10 blur-2xl" />
+      <div aria-hidden className="brand-ring absolute inset-0 rounded-full border border-dashed border-[#f0c56e]/30" />
+      <div aria-hidden className="absolute inset-4 rounded-full border border-[#f0c56e]/15" />
+      <div aria-hidden className="absolute inset-8 rounded-full bg-[#e5a93c]/10 blur-2xl" />
       <div className="brand-float relative">
         <BrandLogo size={150} ring />
       </div>
@@ -91,10 +91,10 @@ function LoginContent() {
             {features.map((feature) => (
               <li
                 key={feature.label}
-                className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-slate-100 backdrop-blur-sm transition hover:border-[#e6c766]/40 hover:bg-white/[0.07]"
+                className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-slate-100 backdrop-blur-sm transition hover:border-[#f0c56e]/40 hover:bg-white/[0.07]"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#c9a033]/15 ring-1 ring-[#e6c766]/30">
-                  <feature.icon className="h-4 w-4 text-[#e6c766]" />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e5a93c]/15 ring-1 ring-[#f0c56e]/30">
+                  <feature.icon className="h-4 w-4 text-[#f0c56e]" />
                 </span>
                 {feature.label}
               </li>
@@ -107,7 +107,7 @@ function LoginContent() {
 
       {/* Form side */}
       <section className="relative flex min-h-dvh flex-1 flex-col md:h-dvh md:min-h-0 md:overflow-y-auto">
-        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(201,160,51,0.10),transparent_70%)]" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(229,169,60,0.10),transparent_70%)]" />
 
         <div className="relative flex shrink-0 items-center justify-between gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-8">
           <div className="flex items-center gap-2 md:invisible">

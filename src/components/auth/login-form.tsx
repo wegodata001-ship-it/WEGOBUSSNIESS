@@ -185,7 +185,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={loading}
-        className="group relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#18205e,#0d1240)] text-sm font-semibold text-white shadow-[0_12px_30px_rgba(13,18,64,0.28)] ring-1 ring-[var(--brand-gold)]/40 transition duration-200 hover:shadow-[0_14px_36px_rgba(13,18,64,0.38)] disabled:cursor-not-allowed disabled:opacity-60 dark:[background:var(--brand-gold-gradient)] dark:text-[var(--brand-navy)] dark:ring-0"
+        className="group relative inline-flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#d8693f,#b44a25)] text-sm font-semibold text-white shadow-[0_12px_30px_rgba(200,90,50,0.3)] ring-1 ring-[var(--brand-gold)]/40 transition duration-200 hover:shadow-[0_14px_36px_rgba(200,90,50,0.4)] disabled:cursor-not-allowed disabled:opacity-60 dark:ring-0"
       >
         {loading ? (
           <>
@@ -195,7 +195,7 @@ export function LoginForm() {
         ) : (
           <>
             {t("auth.signIn")}
-            <ArrowLeft className="h-4 w-4 text-[var(--brand-gold-light)] transition-transform group-hover:-translate-x-1 dark:text-[var(--brand-navy)]" />
+            <ArrowLeft className="h-4 w-4 text-white transition-transform group-hover:-translate-x-1" />
           </>
         )}
       </button>

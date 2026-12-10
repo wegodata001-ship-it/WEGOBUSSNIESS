@@ -3,53 +3,57 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* WEGO Business brand — taken from the office logo (navy + gold). */
-  --brand-navy: #0d1240;
-  --brand-navy-2: #18205e;
-  --brand-gold: #c9a033;
-  --brand-gold-light: #e6c766;
-  --brand-gold-deep: #a8771c;
-  --brand-gold-gradient: linear-gradient(135deg, #e6c766 0%, #c9a033 45%, #a8771c 100%);
+  /* PREVIEW — "Warm & Contemporary" palette requested by the office for review.
+     Deep Terracotta #C85A32 · Warm Amber #E5A93C · Indigo Navy #1E2B45 ·
+     Warm Sand #F9F5F0 · Muted Sage #5E7A68 */
+  --brand-navy: #1e2b45;
+  --brand-navy-2: #2b3b5c;
+  --brand-gold: #e5a93c;
+  --brand-gold-light: #f0c56e;
+  --brand-gold-deep: #c98a1e;
+  --brand-gold-gradient: linear-gradient(135deg, #f0c56e 0%, #e5a93c 50%, #c98a1e 100%);
+  --brand-sage: #5e7a68;
+  --brand-terracotta: #c85a32;
 
-  --brand-primary: #141b52;
-  --brand-primary-hover: #0d1240;
+  --brand-primary: #c85a32;
+  --brand-primary-hover: #a9471f;
   --brand-on-primary: #ffffff;
-  --brand-secondary: #c9a033;
-  --brand-yellow: #c9a033;
-  --brand-primary-rgb: 20 27 82;
+  --brand-secondary: #5e7a68;
+  --brand-yellow: #e5a93c;
+  --brand-primary-rgb: 200 90 50;
 
-  --sidebar: #0d1240;
-  --sidebar-muted: #a3a9cc;
-  --app-bg: #f4f5fa;
+  --sidebar: #1e2b45;
+  --sidebar-muted: #b8bfcc;
+  --app-bg: #f9f5f0;
   --surface: #ffffff;
-  --surface-2: #f7f8fc;
-  --surface-3: #eef0f7;
-  --line: #e4e7f0;
-  --text: #0f172a;
-  --text-soft: #334155;
-  --text-muted: #64748b;
+  --surface-2: #fbf8f4;
+  --surface-3: #f3ede5;
+  --line: #ebe3d9;
+  --text: #1e2b45;
+  --text-soft: #3d4a63;
+  --text-muted: #6f7787;
   --radius: 18px;
-  --shadow: 0 1px 2px rgb(13 18 64 / 0.05), 0 10px 24px rgb(13 18 64 / 0.05);
+  --shadow: 0 1px 2px rgb(30 43 69 / 0.05), 0 10px 24px rgb(120 80 40 / 0.06);
   --accessibility-font-scale: 1;
   color-scheme: light;
 }
 
 html.dark {
-  --brand-primary: #d4af4a;
-  --brand-primary-hover: #e6c766;
-  --brand-on-primary: #0d1240;
-  --brand-primary-rgb: 212 175 74;
+  --brand-primary: #e0744a;
+  --brand-primary-hover: #ea8a62;
+  --brand-on-primary: #ffffff;
+  --brand-primary-rgb: 224 116 74;
 
-  --sidebar: #090c2b;
-  --sidebar-muted: #8f97c2;
-  --app-bg: #070a22;
-  --surface: #0f1436;
-  --surface-2: #141a42;
-  --surface-3: #1b2250;
-  --line: #252d5e;
-  --text: #e8eaf4;
-  --text-soft: #c5cbe3;
-  --text-muted: #9aa3c7;
+  --sidebar: #0f1626;
+  --sidebar-muted: #9aa3b5;
+  --app-bg: #121a2b;
+  --surface: #1a2438;
+  --surface-2: #1f2a40;
+  --surface-3: #26324b;
+  --line: #2f3b55;
+  --text: #f3eee7;
+  --text-soft: #d6d0c7;
+  --text-muted: #a5a9b4;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 24px rgb(0 0 0 / 0.25);
   color-scheme: dark;
 }
@@ -331,7 +335,7 @@ html.dark .bg-white {
 }
 html.dark .bg-white\/95,
 html.dark .bg-white\/80 {
-  background-color: rgb(15 20 54 / 0.9);
+  background-color: rgb(26 36 56 / 0.9);
 }
 html.dark .bg-slate-50,
 html.dark .bg-slate-50\/70,
@@ -345,11 +349,11 @@ html.dark .bg-slate-100 {
   background-color: var(--surface-3);
 }
 html.dark .bg-slate-200 {
-  background-color: #283066;
+  background-color: #2c3852;
 }
 html.dark .bg-slate-900,
 html.dark .bg-\[\#0F172A\] {
-  background-color: #2a3373;
+  background-color: #33405e;
 }
 html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-50\/70:hover,
@@ -358,10 +362,10 @@ html.dark .hover\:bg-slate-50\/80:hover {
 }
 html.dark .hover\:bg-slate-100:hover,
 html.dark .hover\:bg-slate-200:hover {
-  background-color: #283066;
+  background-color: #2c3852;
 }
 html.dark .hover\:bg-\[\#1E293B\]:hover {
-  background-color: #343e85;
+  background-color: #3b4a6b;
 }
 
 /* borders */
@@ -492,13 +496,13 @@ html.dark .border-violet-100 {
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(201 160 51 / 0.75);
+  background-color: rgb(229 169 60 / 0.8);
 }
 html.dark ::-webkit-scrollbar-thumb {
   background-color: rgb(154 163 199 / 0.3);
 }
 html.dark ::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(230 199 102 / 0.7);
+  background-color: rgb(240 197 110 / 0.7);
 }
 
 /* Sidebar: the bar only shows while the pointer is over the menu. */
@@ -510,10 +514,10 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   background-color: transparent;
 }
 .sidebar-scroll:hover::-webkit-scrollbar-thumb {
-  background-color: rgb(230 199 102 / 0.35);
+  background-color: rgb(240 197 110 / 0.35);
 }
 .sidebar-scroll:hover::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(230 199 102 / 0.7);
+  background-color: rgb(240 197 110 / 0.7);
 }
 
 @supports (-moz-appearance: none) {
@@ -525,6 +529,6 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     scrollbar-color: rgb(154 163 199 / 0.35) transparent;
   }
   .sidebar-scroll {
-    scrollbar-color: rgb(230 199 102 / 0.3) transparent;
+    scrollbar-color: rgb(240 197 110 / 0.3) transparent;
   }
 }
