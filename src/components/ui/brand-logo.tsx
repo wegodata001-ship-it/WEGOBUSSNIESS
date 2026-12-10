@@ -13,7 +13,7 @@ export function BrandLogo({
   const src = size > 120 ? "/brand/wego-logo-512.png" : "/brand/wego-logo-192.png";
   return (
     <span
-      className={`relative inline-flex shrink-0 items-center justify-center rounded-full ${ring ? "p-[3px] brand-gold-bg shadow-[0_8px_30px_rgba(201,160,51,0.35)]" : ""} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-full ${ring ? "p-[3px] brand-gold-bg shadow-[0_8px_30px_rgba(229,169,60,0.35)]" : ""} ${className}`}
       style={{ width: size, height: size }}
     >
       <img

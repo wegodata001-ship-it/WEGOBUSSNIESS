@@ -3,7 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* PREVIEW — "Warm & Contemporary" palette requested by the office for review.
+  /* WEGO Business — "Warm & Contemporary" palette (approved by the office).
      Deep Terracotta #C85A32 · Warm Amber #E5A93C · Indigo Navy #1E2B45 ·
      Warm Sand #F9F5F0 · Muted Sage #5E7A68 */
   --brand-navy: #1e2b45;

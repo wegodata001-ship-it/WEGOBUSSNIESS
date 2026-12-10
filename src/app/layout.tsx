@@ -28,8 +28,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f5fa" },
-    { media: "(prefers-color-scheme: dark)", color: "#070a22" },
+    { media: "(prefers-color-scheme: light)", color: "#f9f5f0" },
+    { media: "(prefers-color-scheme: dark)", color: "#121a2b" },
   ],
 };
 
@@ -50,10 +50,6 @@ export default function RootLayout({
       </head>
       <body className={`${heebo.variable} ${arabic.variable} antialiased`}>
         <AppProviders>{children}</AppProviders>
-        {/* PREVIEW ONLY — this branch is never merged */}
-        <div className="pointer-events-none fixed top-2 left-1/2 z-[100] -translate-x-1/2 rounded-full bg-[#5e7a68] px-3 py-1 text-xs font-semibold text-white shadow-lg">
-          תצוגת ניסיון · ערכת צבעים חמה
-        </div>
       </body>
     </html>
   );
