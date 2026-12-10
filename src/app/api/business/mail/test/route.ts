@@ -3,10 +3,11 @@ import { actorCan, requireActor } from "@/lib/auth/server-actor";
 import { probeBrevo, wegoSenderFromList } from "@/lib/mail/brevo";
 import { MAIL_BRAND, mailConfig, siteHref } from "@/lib/mail/env";
 import { sendEmail, validateMailEnv } from "@/lib/mail/send";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { userDocPath } from "@/lib/firebase/paths";
 
 export const dynamic = "force-dynamic";
 
-const TEST_RECIPIENT = "abulieltasneem23@gmail.com";
 const BLOCKED_SENDER = /mishkah|mishkat/i;
 
 function publicConfig() {
@@ -19,6 +20,15 @@ function publicConfig() {
     adminEmail: config.adminEmail,
     siteUrl: config.siteUrl,
   };
+}
+
+/** The test mail goes to whoever clicked "send test" (fallback: the WEGO admin address). */
+async function testRecipient(uid: string) {
+  const snap = await getAdminDb().doc(userDocPath(uid)).get().catch(() => null);
+  const data = snap?.data() ?? {};
+  const email = typeof data.email === "string" ? data.email.trim() : "";
+  const name = typeof data.displayName === "string" ? data.displayName.trim() : "";
+  return { email: email || mailConfig().adminEmail, name };
 }
 
 async function requireMailAdmin(request: Request, businessId: string) {
@@ -84,6 +94,8 @@ export async function POST(request: Request) {
     }, { status: sent.emails > 0 ? 200 : 502 });
   }
 
+  const recipient = await testRecipient(auth.actor!.uid);
+  const TEST_RECIPIENT = recipient.email;
   const checked = validateMailEnv();
   if (!checked.ok) {
     return NextResponse.json({
@@ -110,10 +122,10 @@ export async function POST(request: Request) {
 
   const result = await sendEmail({
     to: TEST_RECIPIENT,
-    toName: "Tasneem",
+    toName: recipient.name || undefined,
     locale: "he",
     subject: `${MAIL_BRAND} — בדיקת מערכת ההתראות`,
-    heading: "שלום Tasneem",
+    heading: recipient.name ? `שלום ${recipient.name}` : "שלום",
     intro: `מערכת ההתראות של ${MAIL_BRAND} מחוברת בהצלחה.\nזהו מייל בדיקה שנשלח ממערכת ${MAIL_BRAND}.`,
     rows: [
       { label: "סטטוס", value: "בדיקת מערכת" },

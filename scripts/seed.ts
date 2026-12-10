@@ -10,7 +10,8 @@ const BUSINESS_SLUG = "wego";
 const BUSINESS_NAME = "WEGO";
 
 const OWNER_EMAIL = "wego.biz24@gmail.com";
-const TASNEEM_EMAIL = "abulieltasneem23@gmail.com";
+// Demo employee for local seeding only (former employee's address removed).
+const TASNEEM_EMAIL = process.env.SEED_EMPLOYEE_EMAIL?.trim() || "employee@wegobiz.app";
 const RESSAN_EMAIL = "ressan@gmail.com";
 
 const DEPARTMENTS = [

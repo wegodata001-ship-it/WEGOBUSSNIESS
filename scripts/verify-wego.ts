@@ -24,13 +24,13 @@ async function main() {
   const tasks = await business.ref.collection("tasks").get();
   const seededTasks = tasks.docs.filter((docSnap) => String(docSnap.data().seedKey ?? "").startsWith("wego-task-"));
 
-  const emails = ["wego.biz24@gmail.com", "abulieltasneem23@gmail.com", "ressan@gmail.com"];
+  const emails = ["wego.biz24@gmail.com", (process.env.SEED_EMPLOYEE_EMAIL?.trim() || "employee@wegobiz.app"), "ressan@gmail.com"];
   const auth = getAdminAuth();
   const authResults = await Promise.all(emails.map((email) => auth.getUserByEmail(email).then(() => true).catch(() => false)));
 
   const deptNames = departments.docs.map((docSnap) => String(docSnap.data().name));
   const employeeEmails = employees.docs.map((docSnap) => String(docSnap.data().email));
-  const tasneem = employees.docs.find((docSnap) => docSnap.data().email === "abulieltasneem23@gmail.com");
+  const tasneem = employees.docs.find((docSnap) => docSnap.data().email === (process.env.SEED_EMPLOYEE_EMAIL?.trim() || "employee@wegobiz.app"));
   const ressan = employees.docs.find((docSnap) => docSnap.data().email === "ressan@gmail.com");
   const owner = employees.docs.find((docSnap) => docSnap.data().email === "wego.biz24@gmail.com");
   const systems = departments.docs.find((docSnap) => docSnap.data().slug === "systems");
