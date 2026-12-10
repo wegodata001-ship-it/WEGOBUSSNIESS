@@ -348,6 +348,7 @@ export type IncomingMetaLead = {
   campaignName: string;
   adName: string;
   formName: string;
+  metaPlatform?: string;
   extraFields: LeadField[];
   /** Set when the lead details could not be loaded from Meta (kept so no lead is lost). */
   fetchError?: string | null;
@@ -369,6 +370,7 @@ function metaDetails(incoming: IncomingMetaLead) {
     campaignName: incoming.campaignName,
     adName: incoming.adName,
     formName: incoming.formName,
+    metaPlatform: incoming.metaPlatform ?? "",
     extraFields: incoming.extraFields,
     metaCreatedAt: incoming.createdTime,
     metaFetchError: incoming.fetchError ?? null,
@@ -429,7 +431,7 @@ export async function upsertMetaLead(businessId: string, incoming: IncomingMetaL
     await notifyManagers({
       businessId,
       type: "lead.new",
-      title: "ליד חדש מפייסבוק / אינסטגרם",
+      title: incoming.metaPlatform === "instagram" ? "ליד חדש מאינסטגרם" : incoming.metaPlatform === "facebook" ? "ליד חדש מפייסבוק" : "ליד חדש מפייסבוק / אינסטגרם",
       body: [incoming.name, incoming.phone, incoming.campaignName].filter(Boolean).join(" · ") || incoming.leadgenId,
       href: `/leads?leadId=${encodeURIComponent(id)}`,
       entityType: "lead",

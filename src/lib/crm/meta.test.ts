@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { mapFieldData, parseLeadgenChanges, verifyMetaSignature } from "@/lib/crm/meta";
+import { mapFieldData, normalizePlatform, parseLeadgenChanges, verifyMetaSignature } from "@/lib/crm/meta";
 
 const secret = "app-secret";
 const body = JSON.stringify({ object: "page", entry: [] });
@@ -54,5 +54,9 @@ const split = mapFieldData([
 ]);
 assert.equal(split.name, "Ali Haj");
 assert.equal(split.phone, "0501112222");
+
+assert.equal(normalizePlatform("ig"), "instagram");
+assert.equal(normalizePlatform("fb"), "facebook");
+assert.equal(normalizePlatform(undefined), "");
 
 console.log("META_LEADS_PASS");

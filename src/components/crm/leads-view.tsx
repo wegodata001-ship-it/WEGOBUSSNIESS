@@ -397,7 +397,7 @@ function LeadRow({
           <span className="flex flex-wrap items-center gap-2">
             <span className="truncate font-semibold text-slate-900">{lead.name || t("crm.noName")}</span>
             <LeadStatusBadge status={lead.status} />
-            <LeadSourceBadge source={lead.source} />
+            <LeadSourceBadge source={lead.source} platform={lead.metaPlatform} />
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
             {lead.phone ? <span dir="ltr">{lead.phone}</span> : null}

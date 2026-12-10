@@ -1196,4 +1196,6 @@ export const he: Record<MessageKey, string> = {
   "crm.source.OTHER": "אחר",
   "shell.scrollUp": "גלילה למעלה",
   "shell.scrollDown": "יש עוד בתפריט – גלילה למטה",
+  "crm.source.facebook": "פייסבוק",
+  "crm.source.instagram": "אינסטגרם",
 };

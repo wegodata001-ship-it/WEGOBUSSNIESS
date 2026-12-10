@@ -133,7 +133,7 @@ export function LeadDetailModal({
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-2">
             <LeadStatusBadge status={lead.status} />
-            <LeadSourceBadge source={lead.source} />
+            <LeadSourceBadge source={lead.source} platform={lead.metaPlatform} />
             {lead.campaignName ? <span className="text-xs text-slate-500">{lead.campaignName}</span> : null}
             {lead.formName ? <span className="text-xs text-slate-400">· {lead.formName}</span> : null}
           </div>

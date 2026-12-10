@@ -149,6 +149,7 @@ type GraphLead = {
   ad_name?: string;
   campaign_name?: string;
   form_id?: string;
+  platform?: string;
 };
 
 async function graphPost<T>(path: string, params: Record<string, string>, token: string): Promise<T> {
@@ -222,12 +223,21 @@ function fromGraphLead(lead: GraphLead, change: Partial<LeadgenChange>, form: st
     campaignName: lead.campaign_name ?? "",
     adName: lead.ad_name ?? "",
     formName: form,
+    metaPlatform: normalizePlatform(lead.platform),
     extraFields: mapped.extraFields,
     fetchError: null,
   };
 }
 
-const LEAD_FIELDS = "id,created_time,field_data,ad_id,ad_name,campaign_name,form_id";
+const LEAD_FIELDS = "id,created_time,field_data,ad_id,ad_name,campaign_name,form_id,platform";
+
+/** Meta returns "fb" / "ig" (sometimes longer names); normalise for display. */
+export function normalizePlatform(value: string | undefined) {
+  const v = (value ?? "").toLowerCase();
+  if (v === "ig" || v.includes("instagram")) return "instagram";
+  if (v === "fb" || v.includes("facebook") || v === "messenger") return "facebook";
+  return "";
+}
 
 /**
  * Loads a lead's answers from the Graph API. Never throws: on failure it
@@ -251,6 +261,7 @@ export async function fetchMetaLead(change: LeadgenChange, configuredToken: stri
       campaignName: "",
       adName: "",
       formName: "",
+      metaPlatform: "",
       extraFields: [],
       fetchError: error instanceof Error ? error.message.slice(0, 300) : "META_FETCH_FAILED",
     };
