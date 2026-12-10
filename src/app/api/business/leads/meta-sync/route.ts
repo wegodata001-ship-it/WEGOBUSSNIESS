@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { canManageLeads, listMetaLeadsMissingDetails, upsertMetaLead } from "@/lib/crm/lead-write";
-import { fetchMetaLead, fetchRecentPageLeads, metaConfig, metaConfigStatus } from "@/lib/crm/meta";
+import { fetchMetaLead, fetchRecentPageLeads, metaConfig, metaConfigStatus, subscribePageToLeads } from "@/lib/crm/meta";
 import { failure, resolveLeadActor } from "@/lib/crm/route-helpers";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +37,17 @@ export async function POST(request: Request) {
   }
   const days = Math.min(Math.max(Number(resolved.body.days) || 30, 1), 90);
 
+  // Make sure the Page sends new leads to our webhook (idempotent).
+  let subscribed = false;
+  let subscribeError: string | null = null;
+  if (config.pageId) {
+    try {
+      subscribed = await subscribePageToLeads(config.pageAccessToken);
+    } catch (error) {
+      subscribeError = error instanceof Error ? error.message : "SUBSCRIBE_FAILED";
+    }
+  }
+
   let repaired = 0;
   for (const item of await listMetaLeadsMissingDetails(actor.businessId)) {
     const lead = await fetchMetaLead(
@@ -56,8 +67,8 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "META_SYNC_FAILED";
-    return NextResponse.json({ error: "META_SYNC_FAILED", message, repaired }, { status: 502 });
+    return NextResponse.json({ error: "META_SYNC_FAILED", message, repaired, subscribed, subscribeError }, { status: 502 });
   }
 
-  return NextResponse.json({ ok: true, imported, repaired, scanned });
+  return NextResponse.json({ ok: true, imported, repaired, scanned, subscribed, subscribeError });
 }
