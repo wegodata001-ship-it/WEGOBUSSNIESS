@@ -3,8 +3,6 @@ import { actorCan, requireActor } from "@/lib/auth/server-actor";
 import { probeBrevo, wegoSenderFromList } from "@/lib/mail/brevo";
 import { MAIL_BRAND, mailConfig, siteHref } from "@/lib/mail/env";
 import { sendEmail, validateMailEnv } from "@/lib/mail/send";
-import { getAdminDb } from "@/lib/firebase/admin";
-import { userDocPath } from "@/lib/firebase/paths";
 
 export const dynamic = "force-dynamic";
 
@@ -22,13 +20,12 @@ function publicConfig() {
   };
 }
 
-/** The test mail goes to whoever clicked "send test" (fallback: the WEGO admin address). */
-async function testRecipient(uid: string) {
-  const snap = await getAdminDb().doc(userDocPath(uid)).get().catch(() => null);
-  const data = snap?.data() ?? {};
-  const email = typeof data.email === "string" ? data.email.trim() : "";
-  const name = typeof data.displayName === "string" ? data.displayName.trim() : "";
-  return { email: email || mailConfig().adminEmail, name };
+/** Office address that receives the "send test mail" email (second manager). */
+const TEST_MAIL_RECIPIENT = "wego.business.official@gmail.com";
+
+function testRecipient() {
+  const email = (process.env.TEST_MAIL_TO ?? "").trim() || TEST_MAIL_RECIPIENT;
+  return { email, name: "" };
 }
 
 async function requireMailAdmin(request: Request, businessId: string) {
@@ -94,7 +91,7 @@ export async function POST(request: Request) {
     }, { status: sent.emails > 0 ? 200 : 502 });
   }
 
-  const recipient = await testRecipient(auth.actor!.uid);
+  const recipient = testRecipient();
   const TEST_RECIPIENT = recipient.email;
   const checked = validateMailEnv();
   if (!checked.ok) {
