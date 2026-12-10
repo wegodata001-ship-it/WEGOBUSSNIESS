@@ -579,7 +579,7 @@ export function TaskDetailDrawer({
                       value={body}
                       onChange={(event) => onBodyChange(event.target.value)}
                       placeholder={t("work.commentPlaceholder")}
-                      className="h-16 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[#2563EB]"
+                      className="h-16 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-[var(--brand-primary)]"
                     />
                     <PrimaryButton disabled={busy || (!body.trim() && !chatFiles.length && !chatLink.trim())} onClick={() => void send()}>
                       <Send className="h-4 w-4" />

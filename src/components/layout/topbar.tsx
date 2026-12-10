@@ -8,6 +8,7 @@ import { useAppSession } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { relativeTimeLabel } from "@/lib/admin/relative-time";
 import { APP_NAME } from "@/lib/env";
 
@@ -45,7 +46,7 @@ export function Topbar({
   }
 
   return (
-    <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-[#E2E8F0] bg-white/95 px-3 pt-[env(safe-area-inset-top)] backdrop-blur sm:px-4 md:px-6">
+    <header className="sticky top-0 z-20 flex min-h-16 items-center justify-between gap-3 border-b border-[var(--line)] bg-[var(--surface)]/90 px-3 pt-[env(safe-area-inset-top)] backdrop-blur sm:px-4 md:px-6">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <button
           type="button"
@@ -64,7 +65,7 @@ export function Topbar({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t("shell.searchPlaceholder")}
-            className="h-10 w-full max-w-xl rounded-xl border border-[#E2E8F0] bg-[#F5F7FB] ps-10 pe-3 text-sm text-[#0F172A] outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+            className="h-10 w-full max-w-xl rounded-xl border border-[var(--line)] bg-[var(--surface-2)] ps-10 pe-3 text-sm text-[var(--text)] outline-none transition focus:border-[var(--brand-gold)] focus:ring-2 focus:ring-[var(--brand-gold)]/20"
           />
         </form>
       </div>
@@ -73,6 +74,7 @@ export function Topbar({
         <div className="hidden md:block">
           <LanguageSwitcher compact />
         </div>
+        <ThemeToggle />
         <div className="relative" ref={bellRef}>
           <button
             type="button"
@@ -92,7 +94,7 @@ export function Topbar({
               <div className="flex items-center justify-between px-4 py-3">
                 <p className="text-sm font-semibold">{t("shell.notifications")}</p>
                 {unread ? (
-                  <button type="button" className="text-xs text-[#2563EB]" onClick={() => void markAll()}>
+                  <button type="button" className="text-xs text-[var(--brand-primary)]" onClick={() => void markAll()}>
                     {t("notify.markAll")}
                   </button>
                 ) : null}
@@ -118,7 +120,7 @@ export function Topbar({
                 ))}
                 {!items.length ? <p className="px-4 py-8 text-center text-sm text-slate-400">{t("notify.empty")}</p> : null}
               </div>
-              <Link href="/notifications" onClick={() => setBellOpen(false)} className="block border-t border-slate-100 px-4 py-3 text-center text-sm font-medium text-[#2563EB]">
+              <Link href="/notifications" onClick={() => setBellOpen(false)} className="block border-t border-slate-100 px-4 py-3 text-center text-sm font-medium text-[var(--brand-primary)]">
                 {t("notify.viewAll")}
               </Link>
             </div>
@@ -131,7 +133,7 @@ export function Topbar({
             onClick={() => setOpen((value) => !value)}
             className="flex items-center gap-2 rounded-xl border border-slate-200 px-2 py-1.5 hover:bg-slate-50"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2563EB] text-sm font-semibold text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full brand-gold-bg text-sm font-bold">
               {(user.displayName || user.email).slice(0, 1)}
             </span>
             <span className="hidden max-w-[140px] truncate text-sm font-medium text-[#0F172A] sm:block">

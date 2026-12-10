@@ -35,6 +35,9 @@ export const PERMISSIONS = [
   "finance.setPrice",
   "finance.receivePayment",
   "finance.voidPayment",
+  "leads.view",
+  "leads.viewAll",
+  "leads.manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

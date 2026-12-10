@@ -1,0 +1,310 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { CircleDot, MessageCircle, Phone, PhoneCall, StickyNote, Trash2, UserPlus } from "lucide-react";
+import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { callOutcomeKey, LeadSourceBadge, LeadStatusBadge, leadSourceKey, leadStatusKey } from "@/components/crm/lead-badges";
+import { useI18n } from "@/components/providers/i18n-provider";
+import { Spinner } from "@/components/ui/spinner";
+import { dateTimeLabel } from "@/lib/admin/relative-time";
+import {
+  addNoteRequest,
+  deleteLeadRequest,
+  fetchLeadDetail,
+  fromLocalInputValue,
+  toLocalInputValue,
+  updateLeadRequest,
+} from "@/lib/crm/client";
+import { normalizePhone, whatsappNumber } from "@/lib/crm/lead-rules";
+import type { Employee } from "@/types/employee";
+import { LEAD_SOURCES, LEAD_STATUSES, type Lead, type LeadActivity } from "@/types/lead";
+
+export function LeadDetailModal({
+  businessId,
+  leadId,
+  employees,
+  canManage,
+  onClose,
+  onChanged,
+  onLogCall,
+}: {
+  businessId: string;
+  leadId: string;
+  employees: Employee[];
+  canManage: boolean;
+  onClose: () => void;
+  onChanged: () => void;
+  onLogCall: (lead: Lead) => void;
+}) {
+  const { t } = useI18n();
+  const [lead, setLead] = useState<Lead | null>(null);
+  const [activity, setActivity] = useState<LeadActivity[]>([]);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const result = await fetchLeadDetail(businessId, leadId);
+    if (!result.ok) {
+      setError(result.error === "NOT_FOUND" ? t("crm.notFound") : t("crm.loadFailed"));
+      return;
+    }
+    setLead(result.lead);
+    setActivity(result.activity);
+    setDraft({
+      name: result.lead.name,
+      phone: result.lead.phone,
+      email: result.lead.email,
+      interest: result.lead.interest,
+      notes: result.lead.notes,
+      source: result.lead.source,
+      status: result.lead.status,
+      assignedEmployeeId: result.lead.assignedEmployeeId ?? "",
+      nextFollowUpAt: toLocalInputValue(result.lead.nextFollowUpAt),
+      lostReason: result.lead.lostReason,
+    });
+  }, [businessId, leadId, t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const employeeName = (id: string | null) => employees.find((item) => item.id === id)?.displayName ?? "";
+
+  async function save() {
+    if (!lead) return;
+    setBusy(true);
+    setError("");
+    const followUp = fromLocalInputValue(draft.nextFollowUpAt ?? "");
+    const patch: Record<string, unknown> = {
+      name: draft.name,
+      phone: draft.phone,
+      email: draft.email,
+      interest: draft.interest,
+      notes: draft.notes,
+      source: draft.source,
+      status: draft.status,
+      lostReason: draft.lostReason,
+      nextFollowUpAt: followUp ? followUp.toISOString() : null,
+    };
+    if (canManage) patch.assignedEmployeeId = draft.assignedEmployeeId || null;
+    const result = await updateLeadRequest(businessId, lead.id, patch);
+    setBusy(false);
+    if (!result.ok) {
+      setError(t("crm.saveFailed"));
+      return;
+    }
+    onChanged();
+    await load();
+  }
+
+  async function saveNote() {
+    if (!lead || !note.trim()) return;
+    setBusy(true);
+    const result = await addNoteRequest(businessId, lead.id, note);
+    setBusy(false);
+    if (result.ok) {
+      setNote("");
+      await load();
+    }
+  }
+
+  async function remove() {
+    if (!lead || !window.confirm(t("crm.confirmDelete"))) return;
+    setBusy(true);
+    const result = await deleteLeadRequest(businessId, lead.id);
+    setBusy(false);
+    if (result.ok) {
+      onChanged();
+      onClose();
+    } else {
+      setError(t("crm.saveFailed"));
+    }
+  }
+
+  const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
+
+  return (
+    <Modal title={lead?.name || lead?.phone || t("crm.lead")} onClose={onClose}>
+      {!lead ? (
+        error ? <p className="py-10 text-center text-sm text-red-600">{error}</p> : <Spinner label={t("common.loading")} />
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <LeadStatusBadge status={lead.status} />
+            <LeadSourceBadge source={lead.source} />
+            {lead.campaignName ? <span className="text-xs text-slate-500">{lead.campaignName}</span> : null}
+            {lead.formName ? <span className="text-xs text-slate-400">· {lead.formName}</span> : null}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {lead.phone ? (
+              <>
+                <a
+                  href={`tel:${normalizePhone(lead.phone)}`}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700"
+                >
+                  <Phone className="h-4 w-4" />
+                  {t("crm.callNow")}
+                </a>
+                <a
+                  href={`https://wa.me/${whatsappNumber(lead.phone)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <MessageCircle className="h-4 w-4 text-emerald-600" />
+                  WhatsApp
+                </a>
+              </>
+            ) : null}
+            <PrimaryButton onClick={() => onLogCall(lead)}>
+              <PhoneCall className="h-4 w-4" />
+              {t("crm.logCall")}
+            </PrimaryButton>
+          </div>
+
+          {lead.extraFields.length ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p className="mb-2 text-xs font-semibold text-slate-500">{t("crm.formAnswers")}</p>
+              <dl className="grid gap-2 sm:grid-cols-2">
+                {lead.extraFields.map((field) => (
+                  <div key={field.name}>
+                    <dt className="text-xs text-slate-500">{field.name.replace(/_/g, " ")}</dt>
+                    <dd className="text-sm text-slate-800">{field.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t("common.name")}>
+              <input className={inputClass} value={draft.name ?? ""} onChange={(event) => set("name", event.target.value)} />
+            </Field>
+            <Field label={t("common.phone")}>
+              <input className={inputClass} dir="ltr" value={draft.phone ?? ""} onChange={(event) => set("phone", event.target.value)} />
+            </Field>
+            <Field label={t("common.email")}>
+              <input className={inputClass} dir="ltr" value={draft.email ?? ""} onChange={(event) => set("email", event.target.value)} />
+            </Field>
+            <Field label={t("crm.interest")}>
+              <input className={inputClass} value={draft.interest ?? ""} onChange={(event) => set("interest", event.target.value)} />
+            </Field>
+            <Field label={t("common.status")}>
+              <select className={inputClass} value={draft.status} onChange={(event) => set("status", event.target.value)}>
+                {LEAD_STATUSES.map((item) => <option key={item} value={item}>{t(leadStatusKey(item))}</option>)}
+              </select>
+            </Field>
+            <Field label={t("crm.source")}>
+              <select className={inputClass} value={draft.source} onChange={(event) => set("source", event.target.value)}>
+                {LEAD_SOURCES.map((item) => <option key={item} value={item}>{t(leadSourceKey(item))}</option>)}
+              </select>
+            </Field>
+            <Field label={t("crm.assignee")}>
+              <select
+                className={inputClass}
+                disabled={!canManage}
+                value={draft.assignedEmployeeId ?? ""}
+                onChange={(event) => set("assignedEmployeeId", event.target.value)}
+              >
+                <option value="">{t("common.unassigned")}</option>
+                {employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+              </select>
+            </Field>
+            <Field label={t("crm.followUpAt")}>
+              <input
+                type="datetime-local"
+                className={inputClass}
+                value={draft.nextFollowUpAt ?? ""}
+                onChange={(event) => set("nextFollowUpAt", event.target.value)}
+              />
+            </Field>
+            {draft.status === "LOST" ? (
+              <div className="sm:col-span-2">
+                <Field label={t("crm.lostReason")}>
+                  <input className={inputClass} value={draft.lostReason ?? ""} onChange={(event) => set("lostReason", event.target.value)} />
+                </Field>
+              </div>
+            ) : null}
+            <div className="sm:col-span-2">
+              <Field label={t("common.notes")}>
+                <textarea className={`${inputClass} h-20 py-2`} value={draft.notes ?? ""} onChange={(event) => set("notes", event.target.value)} />
+              </Field>
+            </div>
+          </div>
+
+          {error ? <p className="text-sm text-red-600">{error}</p> : null}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {canManage ? (
+              <button
+                type="button"
+                onClick={() => void remove()}
+                disabled={busy}
+                className="inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-red-600 hover:bg-red-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                {t("common.delete")}
+              </button>
+            ) : <span />}
+            <PrimaryButton disabled={busy} onClick={() => void save()}>{busy ? t("crm.saving") : t("common.save")}</PrimaryButton>
+          </div>
+
+          <section>
+            <h3 className="mb-3 text-sm font-semibold text-slate-900">{t("crm.history")}</h3>
+            <div className="mb-4 flex gap-2">
+              <input
+                className={inputClass}
+                value={note}
+                placeholder={t("crm.addNote")}
+                onChange={(event) => setNote(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") void saveNote();
+                }}
+              />
+              <GhostButton disabled={busy || !note.trim()} onClick={() => void saveNote()}>{t("common.send")}</GhostButton>
+            </div>
+            <ol className="relative space-y-4 border-s border-slate-200 ps-5">
+              {activity.map((item) => (
+                <li key={item.id} className="relative">
+                  <span className="absolute -start-[27px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500">
+                    <ActivityIcon type={item.type} />
+                  </span>
+                  <p className="text-sm text-slate-800">
+                    {activityText(item, t, employeeName)}
+                  </p>
+                  {item.note && item.type !== "ASSIGN" ? <p className="mt-0.5 whitespace-pre-line text-sm text-slate-600">{item.note}</p> : null}
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {item.byName ? `${item.byName} · ` : ""}{dateTimeLabel(item.createdAt)}
+                  </p>
+                </li>
+              ))}
+              {!activity.length ? <li className="text-sm text-slate-400">{t("crm.noHistory")}</li> : null}
+            </ol>
+          </section>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function ActivityIcon({ type }: { type: LeadActivity["type"] }) {
+  const className = "h-3 w-3";
+  if (type === "CALL") return <PhoneCall className={className} />;
+  if (type === "NOTE") return <StickyNote className={className} />;
+  if (type === "ASSIGN") return <UserPlus className={className} />;
+  return <CircleDot className={className} />;
+}
+
+function activityText(
+  item: LeadActivity,
+  t: ReturnType<typeof useI18n>["t"],
+  employeeName: (id: string | null) => string,
+) {
+  if (item.type === "CALL" && item.outcome) return `${t("crm.activity.call")}: ${t(callOutcomeKey(item.outcome))}`;
+  if (item.type === "STATUS" && item.status) return `${t("crm.activity.status")}: ${t(leadStatusKey(item.status))}`;
+  if (item.type === "ASSIGN") return `${t("crm.activity.assign")}: ${employeeName(item.note || null) || t("common.unassigned")}`;
+  if (item.type === "CREATED") return t("crm.activity.created");
+  return t("crm.activity.note");
+}

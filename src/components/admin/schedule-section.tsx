@@ -179,7 +179,7 @@ export function ScheduleSection({
             <button
               type="button"
               onClick={() => setDraft(emptyMeetingDraft(today))}
-              className="mt-2 inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-[#2563EB]"
+              className="mt-2 inline-flex h-9 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-[var(--brand-primary)]"
             >
               {t("work.newMeeting")}
             </button>

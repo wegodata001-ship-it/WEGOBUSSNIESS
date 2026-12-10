@@ -33,7 +33,7 @@ export default function ClientCardPage() {
           <p className="mt-3 flex justify-between text-sm"><span>{t("finance.priced")}</span><span>{formatIls(finance.total)}</span></p>
           <p className="mt-1 flex justify-between text-sm"><span>{t("finance.received")}</span><span>{formatIls(finance.received)}</span></p>
           <p className="mt-1 flex justify-between text-sm font-medium"><span>{t("finance.open")}</span><span>{formatIls(finance.open)}</span></p>
-          <Link href="/movements" className="mt-3 inline-flex text-sm font-medium text-[#2563EB]">{t("finance.showMovements")}</Link>
+          <Link href="/movements" className="mt-3 inline-flex text-sm font-medium text-[var(--brand-primary)]">{t("finance.showMovements")}</Link>
         </section>
       ) : null}
       <section className="rounded-2xl border border-slate-200 bg-white p-4">

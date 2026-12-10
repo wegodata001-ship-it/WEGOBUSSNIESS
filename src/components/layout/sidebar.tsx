@@ -6,6 +6,8 @@ import { LogOut } from "lucide-react";
 import { useAppSession } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { APP_NAME } from "@/lib/env";
 import { NAV_GROUPS, PLATFORM_NAV, type NavItem } from "@/lib/navigation";
 import { hasPermission, isSuperAdmin } from "@/lib/permissions/engine";
@@ -30,13 +32,14 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
     <Link
       href={item.href}
       onClick={onNavigate}
-      className={`flex items-center gap-3 rounded-lg border-s-2 px-3 py-2 text-[15px] transition ${
+      className={`group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${
         active
-          ? "border-s-[#2563EB] bg-white/10 text-white"
-          : "border-s-transparent text-slate-300 hover:bg-white/5 hover:text-white"
+          ? "bg-[linear-gradient(90deg,rgba(201,160,51,0.22),rgba(201,160,51,0.06))] text-white shadow-[inset_0_0_0_1px_rgba(230,199,102,0.25)]"
+          : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
       }`}
     >
-      <Icon className="h-4 w-4 shrink-0" />
+      {active ? <span aria-hidden className="absolute inset-y-2 start-0 w-[3px] rounded-full brand-gold-bg" /> : null}
+      <Icon className={`h-4 w-4 shrink-0 transition ${active ? "text-[#e6c766]" : "text-slate-400 group-hover:text-[#e6c766]"}`} />
       <span>{label}</span>
     </Link>
   );
@@ -65,7 +68,6 @@ export function Sidebar({
   const { user, business, permissions } = useAppSession();
   const { t } = useI18n();
   const superAdmin = isSuperAdmin(user);
-  const initial = (business?.name || user.displayName || APP_NAME).slice(0, 1);
   const groups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => canSee(item, permissions, superAdmin)),
@@ -73,21 +75,20 @@ export function Sidebar({
   const platform = PLATFORM_NAV.filter((item) => canSee(item, permissions, superAdmin));
 
   return (
-    <aside className="flex h-full w-[17.5rem] flex-col bg-[var(--sidebar)] text-white">
-      <div className="flex items-center gap-3 border-b border-white/10 px-5 py-5">
-        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[var(--brand-primary)] text-sm font-bold">
-          {initial}
-        </span>
+    <aside className="relative flex h-full w-[17.5rem] flex-col overflow-hidden bg-[var(--sidebar)] text-white">
+      <div aria-hidden className="pointer-events-none absolute -top-24 end-[-90px] h-56 w-56 rounded-full bg-[#c9a033]/10 blur-3xl" />
+      <div className="relative flex items-center gap-3 border-b border-white/10 px-5 py-5">
+        <BrandLogo size={46} ring />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{business?.name || APP_NAME}</p>
-          <p className="truncate text-xs text-slate-300">Business Admin</p>
+          <p className="truncate text-sm font-bold">{business?.name || APP_NAME}</p>
+          <p className="truncate text-xs font-medium brand-gold-text">WEGO Business</p>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-3 overflow-y-auto px-3 py-3">
+      <nav className="relative flex-1 space-y-4 overflow-y-auto px-3 py-4">
         {groups.map((group) => (
           <div key={group.id}>
-            <p className="mb-1 px-3 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+            <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wider text-[#a3a9cc]/70 uppercase">
               {t(group.labelKey)}
             </p>
             <div className="space-y-0.5">
@@ -111,19 +112,28 @@ export function Sidebar({
         ) : null}
       </nav>
 
-      <div className="border-t border-white/10 p-4">
-        <p className="truncate text-sm font-semibold">{user.displayName || user.email}</p>
-        <p className="truncate text-xs text-slate-400">
-          {t("common.role")}: <RoleLabel />
-        </p>
-        <p className="mt-1 truncate text-xs text-slate-500">{user.email}</p>
-        <div className="mt-3 lg:hidden">
-          <LanguageSwitcher />
+      <div className="relative border-t border-white/10 p-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full brand-gold-bg text-sm font-bold">
+            {(user.displayName || user.email).slice(0, 1)}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{user.displayName || user.email}</p>
+            <p className="truncate text-xs text-slate-400">
+              {t("common.role")}: <RoleLabel />
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex items-center gap-2 lg:hidden">
+          <div className="flex-1">
+            <LanguageSwitcher />
+          </div>
+          <ThemeToggle variant="onDark" />
         </div>
         <button
           type="button"
           onClick={onLogout}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-white/5 px-3 py-2.5 text-sm text-slate-200 transition hover:bg-white/10"
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-slate-200 transition hover:border-[#e6c766]/40 hover:bg-white/10"
         >
           <LogOut className="h-4 w-4" />
           {t("nav.logout")}

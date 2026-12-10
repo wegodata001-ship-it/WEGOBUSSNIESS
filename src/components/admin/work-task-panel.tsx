@@ -162,7 +162,7 @@ export function WorkTaskPanel({
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-4">
-          <Link href={`/tasks?taskId=${task.id}`} className="text-sm font-medium text-[#2563EB]">{t("work.fullPage")}</Link>
+          <Link href={`/tasks?taskId=${task.id}`} className="text-sm font-medium text-[var(--brand-primary)]">{t("work.fullPage")}</Link>
           <div className="flex gap-2">
             <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
             {canManage ? <PrimaryButton disabled={busy || !draft.title.trim()} onClick={onSave}>{t("common.save")}</PrimaryButton> : null}

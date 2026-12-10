@@ -1,45 +1,38 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
-import { CalendarDays, CheckCircle2, Clock3 } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, PhoneCall } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
+import { LanguageSwitcher } from "@/components/layout/language-switcher";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { BrandLogo } from "@/components/ui/brand-logo";
 import { Spinner } from "@/components/ui/spinner";
 
-function BrandPreview() {
-  const { t } = useI18n();
+function HeroBackdrop() {
   return (
-    <div className="relative mt-10 hidden w-full max-w-sm overflow-hidden rounded-2xl border border-white/15 bg-white/8 p-5 shadow-[0_20px_50px_rgba(0,0,0,0.18)] backdrop-blur-md lg:block">
-      <p className="text-[11px] font-semibold tracking-[0.18em] text-slate-300">{t("auth.previewLabel")}</p>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-white/6 px-3 py-3 ring-1 ring-white/10">
-          <p className="text-[11px] text-slate-400">{t("nav.tasks")}</p>
-          <div className="mt-2 h-6 w-10 rounded-md bg-white/15" />
-        </div>
-        <div className="rounded-xl bg-white/6 px-3 py-3 ring-1 ring-white/10">
-          <p className="text-[11px] text-slate-400">{t("nav.employees")}</p>
-          <div className="mt-2 h-6 w-8 rounded-md bg-white/15" />
-        </div>
-      </div>
-      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10">
-        <div className="h-full w-[72%] rounded-full bg-[#60A5FA]/80" />
-      </div>
-      <div className="mt-5 space-y-2.5">
-        <p className="text-[11px] font-medium text-slate-300">{t("nav.myWork")}</p>
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-sky-300/80" />
-          <span className="h-2 flex-1 rounded bg-white/10" />
-        </div>
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-violet-300/80" />
-          <span className="h-2 w-4/5 rounded bg-white/10" />
-        </div>
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="h-1.5 w-1.5 rounded-full bg-emerald-300/80" />
-          <span className="h-2 w-3/5 rounded bg-white/10" />
-        </div>
+    <>
+      <div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_90%_at_80%_0%,#1d2770_0%,#0d1240_45%,#060a26_100%)]" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(rgba(230,199,102,0.6)_1px,transparent_1px),linear-gradient(90deg,rgba(230,199,102,0.6)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]"
+      />
+      <div aria-hidden className="pointer-events-none absolute -top-32 end-[-120px] h-96 w-96 rounded-full bg-[#c9a033]/20 blur-3xl" />
+      <div aria-hidden className="pointer-events-none absolute -bottom-24 start-[-80px] h-80 w-80 rounded-full bg-[#2b3aa8]/30 blur-3xl" />
+    </>
+  );
+}
+
+function HeroLogo() {
+  return (
+    <div className="relative -ms-4 mb-6 flex h-[200px] w-[200px] items-center justify-center xl:h-[230px] xl:w-[230px]">
+      <div aria-hidden className="brand-ring absolute inset-0 rounded-full border border-dashed border-[#e6c766]/30" />
+      <div aria-hidden className="absolute inset-4 rounded-full border border-[#e6c766]/15" />
+      <div aria-hidden className="absolute inset-8 rounded-full bg-[#c9a033]/10 blur-2xl" />
+      <div className="brand-float relative">
+        <BrandLogo size={150} ring />
       </div>
     </div>
   );
@@ -58,82 +51,86 @@ function LoginContent() {
 
   if (auth.status === "loading") {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F8FC]">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--app-bg)]">
         <Spinner label={t("common.loading")} />
       </div>
     );
   }
 
   const features = [
+    { icon: PhoneCall, label: t("auth.featureLeads") },
     { icon: CheckCircle2, label: t("auth.featureTasks") },
     { icon: CalendarDays, label: t("auth.featureMeetings") },
     { icon: Clock3, label: t("auth.featureHours") },
   ];
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F6F8FC] text-[#0F172A] md:flex">
-      <aside className="relative hidden overflow-y-auto text-white md:flex md:w-[45%] md:flex-col md:justify-between md:px-8 md:py-10 lg:w-[55%] lg:px-14 lg:py-12 xl:w-[58%] xl:px-16">
-        <div aria-hidden className="absolute inset-0 bg-[linear-gradient(160deg,#071426_0%,#0B1E3A_48%,#102A52_100%)]" />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,0.18)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.18)_1px,transparent_1px)] [background-size:40px_40px]"
-        />
-        <div aria-hidden className="pointer-events-none absolute -top-24 start-[-80px] h-72 w-72 rounded-full bg-[#2563EB]/25 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute bottom-10 end-[-60px] h-80 w-80 rounded-full bg-[#38BDF8]/12 blur-3xl" />
-        <div aria-hidden className="pointer-events-none absolute top-1/3 start-1/2 h-56 w-56 -translate-x-1/2 rounded-full bg-[#1D4ED8]/18 blur-3xl" />
+    <div className="min-h-dvh overflow-x-hidden bg-[var(--app-bg)] text-[var(--text)] md:flex">
+      {/* Brand side */}
+      <aside className="relative hidden overflow-hidden text-white md:flex md:w-[46%] md:flex-col md:justify-between md:px-10 md:py-10 lg:w-[54%] lg:px-14 xl:px-20">
+        <HeroBackdrop />
 
-        <div className="relative">
-          <p className="text-2xl font-semibold tracking-tight">{t("auth.brandName")}</p>
-          <p className="mt-1 text-[11px] font-semibold tracking-[0.22em] text-slate-300">{t("auth.brandProduct")}</p>
+        <div className="relative flex items-center gap-3 lg:invisible">
+          <BrandLogo size={40} />
+          <div>
+            <p className="text-lg font-bold tracking-tight">WEGO <span className="brand-gold-text">Business</span></p>
+            <p className="text-[11px] tracking-[0.2em] text-slate-300/80">{t("auth.brandProduct")}</p>
+          </div>
         </div>
 
         <div className="relative max-w-xl">
-          <h1 className="whitespace-pre-line text-4xl font-semibold leading-[1.15] tracking-tight xl:text-5xl">
+          <div className="hidden lg:block">
+            <HeroLogo />
+          </div>
+          <h1 className="mt-2 whitespace-pre-line text-4xl font-bold leading-[1.15] tracking-tight xl:text-5xl">
             {t("auth.heroTitle")}
           </h1>
-          <p className="mt-5 max-w-md text-sm leading-7 text-slate-300 xl:text-base">
-            {t("auth.heroText")}
-          </p>
-          <ul className="mt-8 space-y-3">
+          <div className="mt-5 h-1 w-20 rounded-full brand-gold-bg" />
+          <p className="mt-5 max-w-md text-sm leading-7 text-slate-300 xl:text-base">{t("auth.heroText")}</p>
+          <ul className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {features.map((feature) => (
-              <li key={feature.label} className="flex items-center gap-3 text-sm text-slate-100">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/8 ring-1 ring-white/10 transition hover:bg-white/14">
-                  <feature.icon className="h-4 w-4 text-[#93C5FD]" />
+              <li
+                key={feature.label}
+                className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-3 text-sm text-slate-100 backdrop-blur-sm transition hover:border-[#e6c766]/40 hover:bg-white/[0.07]"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#c9a033]/15 ring-1 ring-[#e6c766]/30">
+                  <feature.icon className="h-4 w-4 text-[#e6c766]" />
                 </span>
                 {feature.label}
               </li>
             ))}
           </ul>
-          <BrandPreview />
         </div>
 
-        <div className="relative h-4" />
+        <p className="relative text-xs text-slate-400">© {new Date().getFullYear()} WEGO Business</p>
       </aside>
 
-      <section className="relative flex min-h-screen flex-1 items-center justify-center px-5 py-8 md:w-[55%] lg:w-[45%] xl:w-[42%]">
-        <div className="login-card-in w-full max-w-[440px] sm:max-w-[460px]">
-          <div className="mb-6 md:hidden">
-            <p className="text-xl font-semibold tracking-tight">{t("auth.brandName")}</p>
-            <p className="mt-1 text-sm text-[#64748B]">{t("auth.brandProduct")}</p>
-          </div>
+      {/* Form side */}
+      <section className="relative flex min-h-dvh flex-1 flex-col">
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_50%_0%,rgba(201,160,51,0.10),transparent_70%)]" />
 
-          <div className="rounded-[24px] border border-[#E5EAF2] bg-white px-6 py-9 shadow-[0_20px_60px_rgba(15,23,42,0.10)] sm:px-10 sm:py-10">
-            <div className="mb-8">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#2563EB] text-lg font-bold text-white">
-                  W
-                </span>
-                <div>
-                  <p className="text-sm font-semibold text-[#0F172A]">{t("auth.cornerBrand")}</p>
-                  <p className="text-xs text-[#64748B]">{t("auth.brandProduct")}</p>
-                </div>
+        <div className="relative flex items-center justify-between gap-2 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-8">
+          <div className="flex items-center gap-2 md:invisible">
+            <BrandLogo size={36} />
+            <p className="text-sm font-bold">WEGO <span className="text-[var(--brand-gold-deep)] dark:text-[var(--brand-gold-light)]">Business</span></p>
+          </div>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            <ThemeToggle />
+          </div>
+        </div>
+
+        <div className="relative flex flex-1 items-center justify-center px-5 py-8 sm:px-8">
+          <div className="login-card-in w-full max-w-[440px]">
+            <div className="rounded-[28px] border border-[var(--line)] bg-[var(--surface)] px-6 py-9 shadow-[0_24px_70px_rgba(13,18,64,0.12)] sm:px-10 sm:py-11 dark:shadow-[0_24px_70px_rgba(0,0,0,0.45)]">
+              <div className="mb-8 text-center">
+                <BrandLogo size={84} ring className="mx-auto" />
+                <h2 className="mt-6 text-[28px] font-bold tracking-tight text-[var(--text)]">{t("auth.loginTitle")}</h2>
+                <p className="mt-2 text-sm leading-6 text-[var(--text-muted)]">{t("auth.welcomeSubtitle")}</p>
               </div>
-              <h2 className="mt-6 text-[28px] font-semibold tracking-tight text-[#0F172A]">
-                {t("auth.loginTitle")}
-              </h2>
-              <p className="mt-2 text-sm leading-6 text-[#64748B]">{t("auth.welcomeSubtitle")}</p>
+              <LoginForm />
             </div>
-            <LoginForm />
+            <p className="mt-6 text-center text-xs text-[var(--text-muted)]">{t("auth.cornerTagline")}</p>
           </div>
         </div>
       </section>
@@ -145,7 +142,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F6F8FC]">
+        <div className="flex min-h-screen items-center justify-center bg-[var(--app-bg)]">
           <Spinner />
         </div>
       }

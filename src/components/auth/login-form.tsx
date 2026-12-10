@@ -4,7 +4,6 @@ import { AlertCircle, ArrowLeft, Eye, EyeOff, LoaderCircle, Lock, Mail, ShieldCh
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
-import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { useI18n } from "@/components/providers/i18n-provider";
 import type { SessionBlockReason } from "@/types/session";
 
@@ -23,7 +22,7 @@ function blockMessageKey(reason: SessionBlockReason) {
 const EMAIL_MEMORY_KEY = "wego_login_email";
 
 const fieldClass =
-  "h-[54px] w-full rounded-xl border border-[#DCE3ED] bg-white ps-12 pe-4 text-sm text-[#0F172A] outline-none transition duration-200 placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15";
+  "h-[54px] w-full rounded-2xl border border-[var(--line)] bg-[var(--surface-2)] ps-12 pe-4 text-sm text-[var(--text)] outline-none transition duration-200 placeholder:text-slate-400 hover:border-[var(--brand-gold)]/50 focus:border-[var(--brand-gold)] focus:bg-[var(--surface)] focus:ring-4 focus:ring-[var(--brand-gold)]/15";
 
 export function LoginForm() {
   const { t } = useI18n();
@@ -104,9 +103,6 @@ export function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-5">
-      <div className="flex justify-end">
-        <LanguageSwitcher compact />
-      </div>
       {error ? (
         <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm leading-5 text-red-700">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -120,7 +116,7 @@ export function LoginForm() {
       ) : null}
 
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+        <span className="mb-2 block text-sm font-medium text-[var(--text)]">
           {t("auth.email")}
         </span>
         <div className="relative">
@@ -140,7 +136,7 @@ export function LoginForm() {
       </label>
 
       <label className="block">
-        <span className="mb-2 block text-sm font-medium text-[#0F172A]">
+        <span className="mb-2 block text-sm font-medium text-[var(--text)]">
           {t("auth.password")}
         </span>
         <div className="relative">
@@ -167,12 +163,12 @@ export function LoginForm() {
       </label>
 
       <div className="flex items-center justify-between gap-3 text-sm">
-        <label className="inline-flex items-center gap-2 text-[#0F172A]">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--text-soft)]">
           <input
             type="checkbox"
             checked={remember}
             onChange={(event) => setRemember(event.target.checked)}
-            className="h-4 w-4 rounded border-[#DCE3ED] text-[#2563EB] focus:ring-[#2563EB]/30"
+            className="h-4 w-4 rounded border-[var(--line)] accent-[var(--brand-gold)]"
           />
           {t("auth.rememberMe")}
         </label>
@@ -180,7 +176,7 @@ export function LoginForm() {
           type="button"
           onClick={() => void onForgotPassword()}
           disabled={loading || resetting}
-          className="text-[#2563EB] transition hover:text-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-60"
+          className="font-medium text-[var(--brand-gold-deep)] transition hover:text-[var(--brand-gold)] disabled:cursor-not-allowed disabled:opacity-60 dark:text-[var(--brand-gold-light)]"
         >
           {resetting ? t("auth.resetSending") : t("auth.forgotPassword")}
         </button>
@@ -189,7 +185,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={loading}
-        className="inline-flex h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#2563EB] text-sm font-semibold text-white transition duration-200 hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-60"
+        className="group relative inline-flex h-[54px] w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-[linear-gradient(135deg,#18205e,#0d1240)] text-sm font-semibold text-white shadow-[0_12px_30px_rgba(13,18,64,0.28)] ring-1 ring-[var(--brand-gold)]/40 transition duration-200 hover:shadow-[0_14px_36px_rgba(13,18,64,0.38)] disabled:cursor-not-allowed disabled:opacity-60 dark:[background:var(--brand-gold-gradient)] dark:text-[var(--brand-navy)] dark:ring-0"
       >
         {loading ? (
           <>
@@ -199,13 +195,13 @@ export function LoginForm() {
         ) : (
           <>
             {t("auth.signIn")}
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4 text-[var(--brand-gold-light)] transition-transform group-hover:-translate-x-1 dark:text-[var(--brand-navy)]" />
           </>
         )}
       </button>
 
-      <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-[#64748B]">
-        <ShieldCheck className="h-3.5 w-3.5" />
+      <p className="flex items-center justify-center gap-1.5 pt-1 text-xs text-[var(--text-muted)]">
+        <ShieldCheck className="h-3.5 w-3.5 text-[var(--brand-gold)]" />
         {t("auth.secureAccess")}
       </p>
     </form>

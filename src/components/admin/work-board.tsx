@@ -281,8 +281,8 @@ export function WorkBoard({
                 </button>
               ))}
               <div className="hidden overflow-hidden rounded-lg border border-slate-200 md:flex">
-                <button type="button" onClick={() => setViewMode("table")} className={`h-8 px-3 text-xs font-medium ${view === "table" ? "bg-[#2563EB] text-white" : "bg-white text-slate-600"}`}>{t("work.table")}</button>
-                <button type="button" onClick={() => setViewMode("cards")} className={`h-8 px-3 text-xs font-medium ${view === "cards" ? "bg-[#2563EB] text-white" : "bg-white text-slate-600"}`}>{t("work.cards")}</button>
+                <button type="button" onClick={() => setViewMode("table")} className={`h-8 px-3 text-xs font-medium ${view === "table" ? "bg-[var(--brand-primary)] text-white" : "bg-white text-slate-600"}`}>{t("work.table")}</button>
+                <button type="button" onClick={() => setViewMode("cards")} className={`h-8 px-3 text-xs font-medium ${view === "cards" ? "bg-[var(--brand-primary)] text-white" : "bg-white text-slate-600"}`}>{t("work.cards")}</button>
               </div>
             </div>
           </div>
@@ -295,7 +295,7 @@ export function WorkBoard({
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={t("work.searchTasks")}
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-[#F8FAFC] ps-10 pe-3 text-sm outline-none focus:border-[#2563EB]"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-[#F8FAFC] ps-10 pe-3 text-sm outline-none focus:border-[var(--brand-primary)]"
                 />
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -545,7 +545,7 @@ function TaskTable({
                   ) : (
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-[#2563EB]" style={{ width: `${progress}%` }} />
+                        <div className="h-full rounded-full bg-[var(--brand-primary)]" style={{ width: `${progress}%` }} />
                       </div>
                       <span className="text-xs tabular-nums text-slate-500">{progress}%</span>
                     </div>
@@ -743,7 +743,7 @@ function ProjectTable({
               </div>
               <div className="mt-3 flex items-center gap-2">
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                  <div className="h-full rounded-full bg-[#2563EB]" style={{ width: `${progress}%` }} />
+                  <div className="h-full rounded-full bg-[var(--brand-primary)]" style={{ width: `${progress}%` }} />
                 </div>
                 <span className="text-xs tabular-nums text-slate-500">{progress}%</span>
               </div>
@@ -772,7 +772,7 @@ function ProjectTable({
               return (
                 <tr key={project.id} className="hover:bg-slate-50/80">
                   <td className="px-3 py-2.5 first:ps-4">
-                    <Link href={`/projects/${project.id}`} className="font-medium text-[#0F172A] hover:text-[#2563EB]">{project.name}</Link>
+                    <Link href={`/projects/${project.id}`} className="font-medium text-[#0F172A] hover:text-[var(--brand-primary)]">{project.name}</Link>
                   </td>
                   <td className="px-3 py-2.5 text-slate-600">{project.clientName || "—"}</td>
                   <td className="px-3 py-2.5 text-slate-600">{employeeName(employees, project.managerEmployeeId)}</td>
@@ -782,7 +782,7 @@ function ProjectTable({
                   <td className="px-3 py-2.5">
                     <div className="flex items-center gap-2">
                       <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
-                        <div className="h-full rounded-full bg-[#2563EB]" style={{ width: `${progress}%` }} />
+                        <div className="h-full rounded-full bg-[var(--brand-primary)]" style={{ width: `${progress}%` }} />
                       </div>
                       <span className="text-xs tabular-nums text-slate-500">{progress}%</span>
                     </div>
