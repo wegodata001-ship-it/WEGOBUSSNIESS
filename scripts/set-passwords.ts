@@ -5,7 +5,6 @@ loadProjectEnv();
 
 const ACCOUNTS = [
   { email: "wego.biz24@gmail.com", password: process.env.BOOTSTRAP_OWNER_PASSWORD ?? "" },
-  { email: "abulieltasneem23@gmail.com", password: process.env.BOOTSTRAP_TASNEEM_PASSWORD ?? "" },
   { email: "ressan@gmail.com", password: process.env.BOOTSTRAP_RESSAN_PASSWORD ?? "" },
 ];
 

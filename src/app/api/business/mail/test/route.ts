@@ -6,7 +6,6 @@ import { sendEmail, validateMailEnv } from "@/lib/mail/send";
 
 export const dynamic = "force-dynamic";
 
-const TEST_RECIPIENT = "abulieltasneem23@gmail.com";
 const BLOCKED_SENDER = /mishkah|mishkat/i;
 
 function publicConfig() {
@@ -19,6 +18,14 @@ function publicConfig() {
     adminEmail: config.adminEmail,
     siteUrl: config.siteUrl,
   };
+}
+
+/** Office address that receives the "send test mail" email (second manager). */
+const TEST_MAIL_RECIPIENT = "wego.business.official@gmail.com";
+
+function testRecipient() {
+  const email = (process.env.TEST_MAIL_TO ?? "").trim() || TEST_MAIL_RECIPIENT;
+  return { email, name: "" };
 }
 
 async function requireMailAdmin(request: Request, businessId: string) {
@@ -84,6 +91,8 @@ export async function POST(request: Request) {
     }, { status: sent.emails > 0 ? 200 : 502 });
   }
 
+  const recipient = testRecipient();
+  const TEST_RECIPIENT = recipient.email;
   const checked = validateMailEnv();
   if (!checked.ok) {
     return NextResponse.json({
@@ -110,10 +119,10 @@ export async function POST(request: Request) {
 
   const result = await sendEmail({
     to: TEST_RECIPIENT,
-    toName: "Tasneem",
+    toName: recipient.name || undefined,
     locale: "he",
     subject: `${MAIL_BRAND} — בדיקת מערכת ההתראות`,
-    heading: "שלום Tasneem",
+    heading: recipient.name ? `שלום ${recipient.name}` : "שלום",
     intro: `מערכת ההתראות של ${MAIL_BRAND} מחוברת בהצלחה.\nזהו מייל בדיקה שנשלח ממערכת ${MAIL_BRAND}.`,
     rows: [
       { label: "סטטוס", value: "בדיקת מערכת" },

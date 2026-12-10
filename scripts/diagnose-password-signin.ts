@@ -4,7 +4,6 @@ loadProjectEnv();
 
 const PASSWORDS: Record<string, string> = {
   "wego.biz24@gmail.com": process.env.BOOTSTRAP_OWNER_PASSWORD ?? "",
-  "abulieltasneem23@gmail.com": process.env.BOOTSTRAP_TASNEEM_PASSWORD ?? "",
   "ressan@gmail.com": process.env.BOOTSTRAP_RESSAN_PASSWORD ?? "",
 };
 

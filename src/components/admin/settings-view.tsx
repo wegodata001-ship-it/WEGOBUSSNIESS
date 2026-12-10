@@ -498,7 +498,7 @@ export function SettingsControlView() {
             <p>{t("settings.mailProvider")}: Brevo</p>
             <p>{t("settings.mailSender")}: {mailStatus?.senderEmail || "—"}</p>
             <p>{t("settings.mailAdmin")}: {mailStatus?.adminEmail || "wego.biz24@gmail.com"}</p>
-            <p>{t("settings.mailRecipient")}: abulieltasneem23@gmail.com</p>
+            <p>{t("settings.mailRecipient")}: wego.business.official@gmail.com</p>
             {mailStatus?.reason === "IP_ALLOWLIST" ? (
               <p className="text-rose-700">{t("settings.mailIpBlocked")}</p>
             ) : mailStatus?.reason === "WEGO_EMAIL_SENDER_NOT_CONFIGURED" || mailStatus?.reason === "SENDER_NOT_VERIFIED" ? (

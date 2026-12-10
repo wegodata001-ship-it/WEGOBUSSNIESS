@@ -14,7 +14,7 @@ const senderName = readEnv("BREVO_SENDER_NAME") || "WEGO BIZ";
 const senderEmail = readEnv("BREVO_SENDER_EMAIL");
 const replyTo = readEnv("BREVO_REPLY_TO") || readEnv("WEGO_ADMIN_EMAIL");
 const siteUrl = (readEnv("NEXT_PUBLIC_SITE_URL") || "").replace(/\/$/, "");
-const to = "abulieltasneem23@gmail.com";
+const to = readEnv("TEST_MAIL_TO") || "wego.business.official@gmail.com";
 
 if (!apiKey || !senderEmail) {
   console.log("MAIL_NOT_CONFIGURED");
