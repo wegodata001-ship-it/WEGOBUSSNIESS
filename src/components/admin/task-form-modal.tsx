@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { ColorPicker, PriorityPicker, TaskTypePicker } from "@/components/admin/form-chips";
+import { TaskTypePicker } from "@/components/admin/form-chips";
 import { EmployeeMultiSelect } from "@/components/admin/employee-multi-select";
 import { TaskLibraryPicker } from "@/components/admin/task-library-picker";
 import { loadTaskFormAssets, persistTaskFormAssets, TaskFormAssets, type FormFileItem, type FormLinkItem } from "@/components/admin/task-form-assets";
@@ -37,8 +37,6 @@ import {
   taskDraftSyncKey,
 } from "@/lib/admin/task-participants";
 import { useI18n } from "@/components/providers/i18n-provider";
-
-const ESTIMATES = [0.25, 0.5, 1, 2];
 
 function enteredAmountFromTask(task: Task) {
   const mode = resolveProjectBaseVatMode(task.priceVatMode);
@@ -325,8 +323,11 @@ export function TaskFormModal({
   }
 
   async function handleSave() {
-    const latest = draftRef.current;
-    if (!latest.title.trim() || busy || assetBusy) return;
+    const current = draftRef.current;
+    if (!current.title.trim() || busy || assetBusy) return;
+    // Priority, colour and estimate are not asked in this window: a new task gets the defaults,
+    // an edited task keeps whatever it already had.
+    const latest = current.id ? current : { ...current, priority: "NORMAL", color: "BLUE", estimatedHours: "" };
     setAssetBusy(true);
     setAssetError("");
     const result = await onSave(latest);
@@ -502,9 +503,9 @@ export function TaskFormModal({
           </div>
         </FormStep>
 
-        {/* 4 · מי מבצע? + זמן משוער on one row */}
+        {/* 4 · מי מבצע? — full width */}
         <FormStep n={4} title={t("taskForm.q.doer")}>
-          <div>
+          <div className="md:col-span-2">
             <span className={formLabelClass}>{t("work.participants")}</span>
             <EmployeeMultiSelect
               employees={employees}
@@ -519,35 +520,6 @@ export function TaskFormModal({
                 ? t("work.assignPrimary", { name: employees.find((item) => item.id === participants[0])?.displayName || participants[0] })
                 : t("work.participantsOptional")}
             </p>
-          </div>
-          <div>
-            <span className={formLabelClass}>{t("taskForm.estimate")}</span>
-            <input
-              className={inputClass}
-              inputMode="decimal"
-              aria-label={t("taskForm.estimate")}
-              placeholder={t("taskForm.hoursPlaceholder")}
-              value={draft.estimatedHours}
-              onChange={(event) => patchDraft({ estimatedHours: event.target.value.replace(/[^\d.]/g, "") })}
-            />
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {ESTIMATES.map((hours) => {
-                const on = Number(draft.estimatedHours) === hours;
-                return (
-                  <button
-                    key={hours}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => patchDraft({ estimatedHours: on ? "" : String(hours) })}
-                    className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition ${
-                      on ? "border-transparent bg-[var(--brand-primary)] text-white" : "border-[var(--line)] bg-transparent text-slate-600 hover:bg-slate-50"
-                    }`}
-                  >
-                    {hours < 1 ? t("taskForm.minutesShort", { n: String(hours * 60) }) : t("taskForm.hoursShort", { n: String(hours) })}
-                  </button>
-                );
-              })}
-            </div>
           </div>
         </FormStep>
 
@@ -588,14 +560,6 @@ export function TaskFormModal({
               <div className="md:col-span-2">
                 <span className={formLabelClass}>{t("work.taskType")}</span>
                 <TaskTypePicker value={draft.taskType} onChange={(taskType: TaskKind) => patchDraft({ taskType })} />
-              </div>
-              <div>
-                <span className={formLabelClass}>{t("common.priority")}</span>
-                <PriorityPicker value={draft.priority} onChange={(priority) => patchDraft({ priority })} />
-              </div>
-              <div>
-                <span className={formLabelClass}>{t("work.taskColor")}</span>
-                <ColorPicker value={draft.color} onChange={(color) => patchDraft({ color })} />
               </div>
               {showStatus ? (
                 <label className="block">

@@ -91,6 +91,13 @@ export function ProjectField({
           <option key={item.id} value={item.id}>{item.name}</option>
         ))}
       </select>
+      {group ? (
+        <p className="mt-1.5 text-xs text-slate-500" data-testid="task-project-hint">
+          {options.length
+            ? t("taskForm.projectsOfClient", { client: client.clientName })
+            : t("taskForm.noProjectsForClient")}
+        </p>
+      ) : null}
       {isPending ? <p className="mt-1.5 text-xs font-medium text-amber-700">{t("taskForm.projectPending")}</p> : null}
       {adding ? (
         <>
