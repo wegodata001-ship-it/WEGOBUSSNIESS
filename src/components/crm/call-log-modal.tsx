@@ -8,6 +8,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { followUpPreset, fromLocalInputValue, logCallRequest, toLocalInputValue } from "@/lib/crm/client";
 import { isUnreached, retryDelayFor } from "@/lib/crm/lead-rules";
 import { type CallOutcome, type Lead, type LeadStatus } from "@/types/lead";
+import { DateTimeField } from "@/components/ui/date-fields";
 
 const OUTCOME_ICONS = {
   ANSWERED: Phone,
@@ -146,7 +147,7 @@ export function CallLogModal({
                   </button>
                 ) : null}
               </div>
-              <input type="datetime-local" className={inputClass} value={followUp} onChange={(event) => setFollowUp(event.target.value)} />
+              <DateTimeField clearable value={followUp} onChange={setFollowUp} />
             </div>
           </Field>
         ) : null}

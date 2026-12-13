@@ -22,6 +22,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { Spinner } from "@/components/ui/spinner";
+import { LogCalendar, type DayMark } from "@/components/work-log/log-calendar";
 import { WorkLogEntryCard } from "@/components/work-log/work-log-entry-card";
 import { WorkLogHistoryModal, formatStamp } from "@/components/work-log/work-log-history";
 import { formatDateDisplay } from "@/lib/admin/meeting-time";
@@ -380,6 +381,14 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     [editable, entries, state],
   );
 
+  // Calendar dots: green = finished ("end of day"), amber = draft / auto-saved. The open day uses live state.
+  const dayMarks = useMemo(() => {
+    const marks: Record<string, DayMark> = {};
+    for (const day of state?.days ?? []) marks[day.date] = day.status === "SAVED" ? "done" : "draft";
+    if (state && entries.some((entry) => !isBlankEntry(entry))) marks[state.date] = status === "SAVED" ? "done" : "draft";
+    return marks;
+  }, [entries, state, status]);
+
   function goTo(next: string | null) {
     void flush();
     setNotice("");
@@ -410,14 +419,23 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
         title={t("workLog.title")}
         subtitle={`${formatDateDisplay(state.date)}${isToday ? ` · ${t("common.today")}` : ""}`}
         actions={
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             <GhostButton onClick={() => goTo(shiftDateOnly(state.date, -1))}>
-              <ChevronRight className="h-4 w-4" /> {t("workLog.prevDay")}
+              <ChevronRight className="h-4 w-4" /> <span className="hidden sm:inline">{t("workLog.prevDay")}</span>
+            </GhostButton>
+            <LogCalendar
+              mode="single"
+              value={state.date}
+              max={state.today}
+              marks={dayMarks}
+              triggerTestId="work-log-date"
+              triggerLabel={formatDateDisplay(state.date)}
+              onSelect={(next) => goTo(next === state.today ? null : next)}
+            />
+            <GhostButton disabled={isToday} onClick={() => goTo(shiftDateOnly(state.date, 1))}>
+              <span className="hidden sm:inline">{t("workLog.nextDay")}</span> <ChevronLeft className="h-4 w-4" />
             </GhostButton>
             {!isToday ? <GhostButton onClick={() => goTo(null)}>{t("common.today")}</GhostButton> : null}
-            <GhostButton disabled={isToday} onClick={() => goTo(shiftDateOnly(state.date, 1))}>
-              {t("workLog.nextDay")} <ChevronLeft className="h-4 w-4" />
-            </GhostButton>
           </div>
         }
       />

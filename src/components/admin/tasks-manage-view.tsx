@@ -6,6 +6,8 @@ import { ClipboardList, Trash2 } from "lucide-react";
 import { CollaboratorAvatars } from "@/components/admin/employee-multi-select";
 import { TaskFormModal, draftFromTask, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { DateRangeField, MonthField } from "@/components/ui/date-fields";
+import { FilterBar, FilterField } from "@/components/ui/filter-bar";
 import { PaymentStatusBadge } from "@/components/tasks/payment-status-badge";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -470,64 +472,78 @@ export function TasksManageView() {
         ) : null}
       </div>
 
-      <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 md:grid-cols-4 xl:grid-cols-6">
-        <input className={inputClass} placeholder={t("common.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
-        <select className={inputClass} value={priority} onChange={(event) => setPriority(event.target.value)}>
-          <option value="">{t("common.priority")}</option>
-          {TASK_PRIORITIES.filter((item) => item !== "MEDIUM").map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
-        </select>
-        {canManage ? (
-          <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} aria-label={t("common.employee")}>
-            <option value="">{t("common.employee")}</option>
-            {data.employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+      <FilterBar
+        testId="tasks-filters"
+        activeCount={[query, priority, employeeId, projectId, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
+        onClear={() => {
+          setQuery("");
+          setPriority("");
+          setEmployeeId("");
+          setProjectId("");
+          setStatus("");
+          setDateFrom("");
+          setDateTo("");
+          setMonthYear("");
+          setPaymentStatus("");
+          setMinPrice("");
+          setMaxPrice("");
+        }}
+      >
+        <FilterField label={t("filters.search")} wide>
+          <input className={inputClass} placeholder={t("common.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
+        </FilterField>
+        <FilterField label={t("common.priority")}>
+          <select className={inputClass} value={priority} onChange={(event) => setPriority(event.target.value)}>
+            <option value="">{t("common.all")}</option>
+            {TASK_PRIORITIES.filter((item) => item !== "MEDIUM").map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
           </select>
+        </FilterField>
+        {canManage ? (
+          <FilterField label={t("common.employee")}>
+            <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
+              <option value="">{t("common.all")}</option>
+              {data.employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+            </select>
+          </FilterField>
         ) : null}
-        <select className={inputClass} value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-          <option value="">{t("common.project")}</option>
-          {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-        <select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">{t("common.status")}</option>
-          {["PENDING_APPROVAL", "TODO", "IN_PROGRESS", "WAITING", "COMPLETED", "REJECTED", "ARCHIVED"].map((item) => (
-            <option key={item} value={item}>{labelOf(item)}</option>
-          ))}
-        </select>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[11px] text-slate-500">{t("work.dateFrom")}</span>
-          <input
-            type="date"
-            className={inputClass}
-            value={dateFrom}
-            onChange={(event) => setDateFrom(event.target.value)}
-            aria-label={t("work.dateFrom")}
+        <FilterField label={t("common.project")}>
+          <select className={inputClass} value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+            <option value="">{t("common.all")}</option>
+            {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </FilterField>
+        <FilterField label={t("common.status")}>
+          <select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">{t("common.all")}</option>
+            {["PENDING_APPROVAL", "TODO", "IN_PROGRESS", "WAITING", "COMPLETED", "REJECTED", "ARCHIVED"].map((item) => (
+              <option key={item} value={item}>{labelOf(item)}</option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label={`${t("work.dateFrom")} – ${t("work.dateTo")}`}>
+          <DateRangeField
+            clearable
+            today={today}
+            from={dateFrom}
+            to={dateTo}
+            testId="tasks-date-range"
+            onChange={(range) => {
+              setDateFrom(range.from);
+              setDateTo(range.to);
+            }}
           />
-        </label>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[11px] text-slate-500">{t("work.dateTo")}</span>
-          <input
-            type="date"
-            className={inputClass}
-            value={dateTo}
-            onChange={(event) => setDateTo(event.target.value)}
-            aria-label={t("work.dateTo")}
-          />
-        </label>
-        <label className="flex min-w-0 flex-col gap-1">
-          <span className="text-[11px] text-slate-500">{t("work.pickMonthYear")}</span>
-          <input
-            type="month"
-            className={inputClass}
-            value={monthYear}
-            onChange={(event) => setMonthYear(event.target.value)}
-            aria-label={t("work.pickMonthYear")}
-          />
-        </label>
+        </FilterField>
+        <FilterField label={t("work.pickMonthYear")}>
+          <MonthField clearable today={today} value={monthYear} onChange={setMonthYear} testId="tasks-month" />
+        </FilterField>
         {canViewFinance ? (
-          <button type="button" className="text-sm text-slate-600 underline" onClick={() => setMoreFilters((open) => !open)}>
-            {t("work.moreFilters")}
-          </button>
+          <div className="flex items-end">
+            <button type="button" className="h-11 text-sm text-slate-600 underline" onClick={() => setMoreFilters((open) => !open)}>
+              {t("work.moreFilters")}
+            </button>
+          </div>
         ) : null}
-      </div>
+      </FilterBar>
 
       {canViewFinance && moreFilters ? (
         <div className="grid gap-2 rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-3 md:grid-cols-3">

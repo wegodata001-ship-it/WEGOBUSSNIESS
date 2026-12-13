@@ -275,7 +275,7 @@ export function TaskFormAssets({
       {preview ? (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 p-4">
           <div className="flex h-full max-h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white">
-            <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+            <div className="modal-head flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
               <p className="truncate font-medium">{preview.name}</p>
               <GhostButton onClick={() => setPreview(null)}>{t("common.close")}</GhostButton>
             </div>

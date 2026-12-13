@@ -17,6 +17,7 @@ import { isArchivedTaskStatus, isOverdue, isTaskWorkDone, taskIsActive } from "@
 import type { Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
 import { isDoneTaskStatus, isPendingApproval, TASK_WRITE_STATUSES, type Task, type TaskWriteStatus } from "@/types/task";
+import { DateField } from "@/components/ui/date-fields";
 
 const VIEW_KEY = "wego.workView";
 type Chip = "all" | "mine" | "today" | "overdue" | "unassigned" | "done";
@@ -516,12 +517,13 @@ function TaskTable({
                 </td>
                 <td className="px-3 py-2">
                   {canManage ? (
-                    <input
-                      type="date"
-                      className={cellSelect}
+                    <DateField
+                      variant="compact"
+                      format="short"
+                      clearable
                       value={task.dueDate ?? ""}
                       disabled={busyId === task.id}
-                      onChange={(event) => void onDueDate(task, event.target.value)}
+                      onChange={(next) => void onDueDate(task, next)}
                     />
                   ) : <span className={late ? "text-red-600" : "text-slate-600"}>{deadlineLabel(task.dueDate, today)}</span>}
                 </td>

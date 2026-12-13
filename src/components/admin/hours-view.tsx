@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { Clock3 } from "lucide-react";
-import { DatePicker, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { DateRangeField } from "@/components/ui/date-fields";
+import { FilterBar, FilterField } from "@/components/ui/filter-bar";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -113,20 +115,42 @@ export function HoursView() {
         <KpiCard label={t("attendance.week")} value={formatMinutes(sessionMinutesTotal(scopedSessions.filter((item) => item.date >= weekStart && item.date <= today)))} icon={Clock3} />
         <KpiCard label={t("attendance.month")} value={formatMinutes(sessionMinutesTotal(scopedSessions.filter((item) => item.date.startsWith(month))))} icon={Clock3} />
       </div>
-      <div className={`grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 ${viewAll ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
-        <DatePicker value={from} onChange={setFrom} />
-        <DatePicker value={to} onChange={setTo} />
+      <FilterBar
+        testId="hours-filters"
+        activeCount={[from !== shiftDateOnly(today, -30) || to !== today, viewAll && employeeId, projectId].filter(Boolean).length}
+        onClear={() => {
+          setFrom(shiftDateOnly(today, -30));
+          setTo(today);
+          if (viewAll) setEmployeeId("");
+          setProjectId("");
+        }}
+      >
+        <FilterField label={t("filters.dates")}>
+          <DateRangeField
+            today={today}
+            from={from}
+            to={to}
+            onChange={(range) => {
+              setFrom(range.from);
+              setTo(range.to);
+            }}
+          />
+        </FilterField>
         {viewAll ? (
-          <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
-            <option value="">{t("meetings.allEmployees")}</option>
-            {scopedEmployees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-          </select>
+          <FilterField label={t("common.employee")}>
+            <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
+              <option value="">{t("meetings.allEmployees")}</option>
+              {scopedEmployees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+            </select>
+          </FilterField>
         ) : null}
-        <select className={inputClass} value={projectId} onChange={(event) => setProjectId(event.target.value)}>
-          <option value="">{t("meetings.allProjects")}</option>
-          {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </div>
+        <FilterField label={t("common.project")}>
+          <select className={inputClass} value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+            <option value="">{t("meetings.allProjects")}</option>
+            {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </FilterField>
+      </FilterBar>
 
       {viewAll ? (
         <SectionCard title={t("hours.summaryByEmployee")}>

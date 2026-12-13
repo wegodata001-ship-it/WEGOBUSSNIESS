@@ -17,7 +17,7 @@ import {
   Sparkles,
   UsersRound,
 } from "lucide-react";
-import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { Field, GhostButton, Modal, ModalSection, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { CallLogModal } from "@/components/crm/call-log-modal";
 import { callOutcomeKey, LeadSourceBadge, LeadStatusBadge, leadSourceKey } from "@/components/crm/lead-badges";
 import { LeadDetailModal } from "@/components/crm/lead-detail-modal";
@@ -261,6 +261,20 @@ export function LeadsView() {
                 {employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
               </select>
             ) : null}
+            {query || source || assignee ? (
+              <button
+                type="button"
+                data-testid="leads-filters-clear"
+                onClick={() => {
+                  setQuery("");
+                  setSource("");
+                  setAssignee("");
+                }}
+                className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] hover:bg-amber-50"
+              >
+                × {t("filters.clear")}
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -496,6 +510,8 @@ function NewLeadModal({
 
   return (
     <Modal title={t("crm.newLead")} onClose={onClose}>
+      <div className="grid gap-3">
+      <ModalSection title={t("modalSection.contact")}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("common.name")}>
           <input className={inputClass} autoFocus value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
@@ -506,6 +522,10 @@ function NewLeadModal({
         <Field label={t("common.email")}>
           <input className={inputClass} dir="ltr" type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} />
         </Field>
+      </div>
+      </ModalSection>
+      <ModalSection title={t("modalSection.lead")}>
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("crm.interest")}>
           <input className={inputClass} value={draft.interest} onChange={(event) => setDraft({ ...draft, interest: event.target.value })} />
         </Field>
@@ -527,6 +547,8 @@ function NewLeadModal({
             <textarea className={`${inputClass} h-20 py-2`} value={draft.notes} onChange={(event) => setDraft({ ...draft, notes: event.target.value })} />
           </Field>
         </div>
+      </div>
+      </ModalSection>
       </div>
       {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
       <div className="mt-5 flex justify-end gap-2">

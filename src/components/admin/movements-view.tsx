@@ -15,6 +15,7 @@ import { formatIls } from "@/lib/finance/money";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/types/payment";
 import type { MovementType } from "@/types/movement";
+import { DateField } from "@/components/ui/date-fields";
 
 export function MovementsView() {
   const { t } = useI18n();
@@ -147,7 +148,7 @@ export function MovementsView() {
               <input className={inputClass} inputMode="decimal" value={draft.amount} onChange={(event) => setDraft({ ...draft, amount: event.target.value })} />
             </Field>
             <Field label={t("common.date")}>
-              <input className={inputClass} type="date" value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} />
+              <DateField value={draft.date} onChange={(next) => setDraft({ ...draft, date: next })} />
             </Field>
             <Field label={t("common.client")}>
               <select className={inputClass} value={draft.clientId} onChange={(event) => setDraft({ ...draft, clientId: event.target.value })}>

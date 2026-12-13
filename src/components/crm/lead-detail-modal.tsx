@@ -18,6 +18,7 @@ import {
 import { normalizePhone, whatsappNumber } from "@/lib/crm/lead-rules";
 import type { Employee } from "@/types/employee";
 import { LEAD_SOURCES, LEAD_STATUSES, type Lead, type LeadActivity } from "@/types/lead";
+import { DateTimeField } from "@/components/ui/date-fields";
 
 export function LeadDetailModal({
   businessId,
@@ -214,11 +215,10 @@ export function LeadDetailModal({
               </select>
             </Field>
             <Field label={t("crm.followUpAt")}>
-              <input
-                type="datetime-local"
-                className={inputClass}
+              <DateTimeField
+                clearable
                 value={draft.nextFollowUpAt ?? ""}
-                onChange={(event) => set("nextFollowUpAt", event.target.value)}
+                onChange={(next) => set("nextFollowUpAt", next)}
               />
             </Field>
             {draft.status === "LOST" ? (

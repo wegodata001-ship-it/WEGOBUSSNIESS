@@ -13,6 +13,7 @@ import type { Project } from "@/types/department";
 import type { PaymentRecord } from "@/types/payment";
 import type { Task } from "@/types/task";
 import { PAYMENT_METHODS } from "@/types/payment";
+import { DateField } from "@/components/ui/date-fields";
 
 function baseDraftFromProject(project: Project) {
   const mode = resolveProjectBaseVatMode(project.basePriceVatMode);
@@ -268,7 +269,7 @@ export function ProjectFinancePanel({
               <input className={inputClass} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
             </Field>
             <Field label={t("pay.date")}>
-              <input className={inputClass} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <DateField value={date} onChange={setDate} />
             </Field>
             <Field label={t("pay.method")}>
               <select className={inputClass} value={method} onChange={(e) => setMethod(e.target.value)}>

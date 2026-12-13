@@ -25,6 +25,7 @@ export async function GET(request: Request) {
     attendance: result.attendance,
     timers: result.timers,
     reminderDate: result.reminderDate,
+    days: result.days,
   });
 }
 

@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronDown, CloudOff, Download, FolderKanban, History, NotebookPen, RefreshCw, Users } from "lucide-react";
-import { DatePicker, GhostButton, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { GhostButton, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Spinner } from "@/components/ui/spinner";
+import { DateRangeField } from "@/components/ui/date-fields";
+import { FilterBar, FilterField } from "@/components/ui/filter-bar";
 import { WorkLogHistoryModal, formatStamp } from "@/components/work-log/work-log-history";
 import { GapValue } from "@/components/work-log/work-log-view";
 import { formatDateDisplay } from "@/lib/admin/meeting-time";
@@ -182,27 +184,50 @@ export function TeamWorkLogsView() {
         }
       />
 
-      <div className="space-y-2 rounded-2xl border border-[var(--line)] bg-white p-3">
-        <div className="flex flex-wrap gap-1.5">
-          {[{ days: 1, key: "common.today" }, { days: 7, key: "workLog.last7" }, { days: 30, key: "workLog.last30" }].map((item) => (
-            <button
-              key={item.days}
-              type="button"
-              onClick={() => setRange(item.days)}
-              className={`h-8 rounded-lg px-3 text-xs font-medium ${from === shiftDateOnly(today, -(item.days - 1)) && to === today ? "bg-[var(--brand-primary)] text-white" : "bg-slate-100 text-slate-600"}`}
-            >
-              {t(item.key as MessageKey)}
-            </button>
-          ))}
-        </div>
-        <div className="grid gap-2 md:grid-cols-4">
-          <DatePicker value={from} onChange={(value) => { setFrom(value); if (value > to) setTo(value); }} />
-          <DatePicker value={to} onChange={(value) => { setTo(value); if (value < from) setFrom(value); }} />
-          <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)} aria-label={t("common.employee")}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {[{ days: 1, key: "common.today" }, { days: 7, key: "workLog.last7" }, { days: 30, key: "workLog.last30" }].map((item) => (
+          <button
+            key={item.days}
+            type="button"
+            onClick={() => setRange(item.days)}
+            className={`h-8 rounded-lg px-3 text-xs font-medium ${from === shiftDateOnly(today, -(item.days - 1)) && to === today ? "bg-[var(--brand-primary)] text-white" : "bg-slate-100 text-slate-600"}`}
+          >
+            {t(item.key as MessageKey)}
+          </button>
+        ))}
+      </div>
+      <FilterBar
+        testId="team-log-filters"
+        activeCount={[from !== today || to !== today, employeeId, target].filter(Boolean).length}
+        onClear={() => {
+          setFrom(today);
+          setTo(today);
+          setEmployeeId("");
+          setTarget("");
+        }}
+      >
+        <FilterField label={t("filters.dates")}>
+          <DateRangeField
+            today={today}
+            max={today}
+            from={from}
+            to={to}
+            testId="team-log-range"
+            onChange={(range) => {
+              if (!range.from || !range.to) return;
+              setFrom(range.from);
+              setTo(range.to);
+            }}
+          />
+        </FilterField>
+        <FilterField label={t("common.employee")}>
+          <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
             <option value="">{t("meetings.allEmployees")}</option>
             {employees.filter((item) => item.status !== "INACTIVE").map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
           </select>
-          <select className={inputClass} value={target} onChange={(event) => setTarget(event.target.value)} aria-label={t("workLog.target")}>
+        </FilterField>
+        <FilterField label={t("workLog.target")}>
+          <select className={inputClass} value={target} onChange={(event) => setTarget(event.target.value)}>
             <option value="">{t("workLog.allTargets")}</option>
             {clients.map((group) => (
               <optgroup key={group.key} label={group.name || t("workLog.noClient")}>
@@ -211,8 +236,8 @@ export function TeamWorkLogsView() {
               </optgroup>
             ))}
           </select>
-        </div>
-      </div>
+        </FilterField>
+      </FilterBar>
 
       {error ? (
         <div className="flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
