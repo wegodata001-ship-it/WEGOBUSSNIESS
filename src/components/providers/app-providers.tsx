@@ -7,6 +7,7 @@ import { AccessibilityProvider } from "@/components/providers/a11y-provider";
 import { BusinessTheme } from "@/components/providers/business-theme";
 import { I18nProvider } from "@/components/providers/i18n-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { PwaSetup } from "@/components/pwa/pwa-setup";
 import { DEFAULT_LOCALE } from "@/lib/env";
 import { resolveLocale } from "@/types/roles";
 
@@ -32,6 +33,7 @@ function LocaleBridge({ children }: { children: ReactNode }) {
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider>
+      <PwaSetup />
       <AuthProvider>
         <LocaleBridge>{children}</LocaleBridge>
       </AuthProvider>
