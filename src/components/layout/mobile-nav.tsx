@@ -45,6 +45,11 @@ export function MobileNav({ onMore }: { onMore: () => void }) {
                 {t("create.task")}
               </Link>
             ) : null}
+            {can("workHours.viewOwn") || owner ? (
+              <Link href="/work-hours?tab=log" onClick={() => setOpen(false)} className="block min-h-11 rounded-xl px-3 py-3 text-sm font-medium text-[#0F172A] hover:bg-slate-50">
+                {t("nav.workLog")}
+              </Link>
+            ) : null}
             {can("meetings.create") || can("meetings.manage") || owner ? (
               <Link href="/meetings?new=1" onClick={() => setOpen(false)} className="block min-h-11 rounded-xl px-3 py-3 text-sm font-medium text-[#0F172A] hover:bg-slate-50">
                 {t("create.meeting")}

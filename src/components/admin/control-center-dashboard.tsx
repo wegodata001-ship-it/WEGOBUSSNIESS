@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   AlertTriangle,
   CalendarRange,
@@ -112,6 +113,7 @@ export function ControlCenterDashboard({
   canViewMeetings,
   canViewProjects,
   onNewTask,
+  extraActions,
 }: {
   labels: ControlCenterLabels;
   counts: DashboardSummaryCounts;
@@ -126,6 +128,8 @@ export function ControlCenterDashboard({
   canViewMeetings: boolean;
   canViewProjects: boolean;
   onNewTask?: () => void;
+  /** Extra header buttons (e.g. the work-log shortcut). */
+  extraActions?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-5" dir="rtl">
@@ -135,6 +139,7 @@ export function ControlCenterDashboard({
           <p className="mt-1 text-sm text-slate-500">{labels.subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {extraActions}
           {canCreateTask ? (
             <PrimaryButton onClick={() => onNewTask?.()}>
               <span className="inline-flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> {labels.newTask}</span>
