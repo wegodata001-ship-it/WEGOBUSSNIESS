@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 const TONES = {
   default: "bg-[rgb(var(--brand-primary-rgb)/0.1)] text-[var(--brand-primary)]",
@@ -16,7 +17,7 @@ export function KpiCard({
   tone = "default",
 }: {
   label: string;
-  value: string | number;
+  value: ReactNode;
   icon: LucideIcon;
   hint?: string;
   tone?: keyof typeof TONES;

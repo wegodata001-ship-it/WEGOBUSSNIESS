@@ -10,6 +10,7 @@ import {
   PlayCircle,
 } from "lucide-react";
 import { ControlCenterDashboard } from "@/components/admin/control-center-dashboard";
+import { WorkLogShortcut } from "@/components/work-log/work-log-shortcut";
 import { TaskFormModal, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -200,6 +201,7 @@ export function AdminDashboard() {
         canViewMeetings={canViewMeetings}
         canViewProjects={canViewProjects}
         onNewTask={() => setDraft(emptyTaskDraft(today))}
+        extraActions={<WorkLogShortcut />}
       />
 
       {toast ? (

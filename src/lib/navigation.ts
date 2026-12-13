@@ -9,6 +9,7 @@ import {
   FileArchive,
   FolderKanban,
   LayoutDashboard,
+  NotebookPen,
   PhoneCall,
   Settings,
   Truck,
@@ -51,6 +52,7 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "nav.work",
     items: [
       { href: "/tasks", labelKey: "nav.tasks", icon: ClipboardList, permission: "tasks.view" },
+      { href: "/work-hours?tab=log", labelKey: "nav.workLog", icon: NotebookPen, permission: "workHours.viewOwn" },
       { href: "/projects", labelKey: "nav.projects", icon: FolderKanban, permission: "projects.view" },
       { href: "/meetings", labelKey: "nav.meetings", icon: CalendarRange, permission: "meetings.view" },
     ],

@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { EmployeeTaskSheet } from "@/components/employee/employee-task-sheet";
 import { TaskFormModal, draftFromTask, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { PrimaryButton } from "@/components/admin/ui";
+import { WorkLogShortcut } from "@/components/work-log/work-log-shortcut";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { changeBusinessTaskStatus, mutateBusiness, saveBusinessTask, saveTaskWork, taskMutationMessage } from "@/lib/admin/api";
@@ -290,6 +291,7 @@ export function EmployeeWorkspace() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-[28px] font-bold leading-tight text-[#0F172A]">{t("work.hello", { name: user.displayName || user.email })}</h1>
         <div className="flex flex-wrap gap-2">
+          <WorkLogShortcut />
           {canCreateTask ? (
             <PrimaryButton onClick={() => setDraft(emptyTaskDraft(selectedDate))}>
               <span className="inline-flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> {t("work.newTask")}</span>

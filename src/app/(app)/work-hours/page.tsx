@@ -1,7 +1,13 @@
 "use client";
 
-import { HoursView } from "@/components/admin/hours-view";
+import { Suspense } from "react";
+import { Spinner } from "@/components/ui/spinner";
+import { WorkHoursTabs } from "@/components/work-log/work-hours-tabs";
 
 export default function WorkHoursPage() {
-  return <HoursView />;
+  return (
+    <Suspense fallback={<Spinner />}>
+      <WorkHoursTabs />
+    </Suspense>
+  );
 }
