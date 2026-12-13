@@ -1,6 +1,6 @@
 "use client";
 
-import { toWorkLog } from "@/lib/work-log/rules";
+import { toWorkLog, toWorkLogHistoryItem } from "@/lib/work-log/rules";
 import type { WorkLog, WorkLogEntry } from "@/types/work-log";
 
 export type DayAttendance = { minutes: number; open: boolean; firstStart: string | null; lastEnd: string | null };
@@ -136,7 +136,6 @@ export async function fetchTeamLogs(businessId: string, from: string, to: string
     today: string;
     logs: Record<string, unknown>[];
     attendance: Record<string, DayAttendance>;
-    canReopen: boolean;
   }>(`/api/business/work-logs?${params}`);
   if (!result.ok) return { ok: false as const, error: result.error };
   return {
@@ -144,15 +143,12 @@ export async function fetchTeamLogs(businessId: string, from: string, to: string
     today: result.data.today,
     logs: result.data.logs.map((item) => readLog(item)!).filter(Boolean),
     attendance: result.data.attendance,
-    canReopen: result.data.canReopen,
   };
 }
 
-export async function reopenLogRequest(businessId: string, employeeId: string, date: string) {
-  const result = await call<{ log: Record<string, unknown> }>("/api/business/work-logs/reopen", {
-    method: "POST",
-    body: JSON.stringify({ businessId, employeeId, date }),
-  });
+export async function fetchLogHistory(businessId: string, logId: string) {
+  const params = new URLSearchParams({ businessId, logId });
+  const result = await call<{ items: Record<string, unknown>[] }>(`/api/business/work-logs/history?${params}`);
   if (!result.ok) return { ok: false as const, error: result.error };
-  return { ok: true as const, log: readLog(result.data.log)! };
+  return { ok: true as const, items: result.data.items.map((item) => toWorkLogHistoryItem(String(item.id ?? ""), item)) };
 }

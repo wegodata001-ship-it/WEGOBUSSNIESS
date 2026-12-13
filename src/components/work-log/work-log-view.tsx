@@ -9,7 +9,7 @@ import {
   ChevronRight,
   Clock3,
   CloudOff,
-  Lock,
+  History,
   NotebookPen,
   Plus,
   RefreshCw,
@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { Spinner } from "@/components/ui/spinner";
 import { WorkLogEntryCard } from "@/components/work-log/work-log-entry-card";
+import { WorkLogHistoryModal, formatStamp } from "@/components/work-log/work-log-history";
 import { formatDateDisplay } from "@/lib/admin/meeting-time";
 import { formatDurationWords, formatHoursMinutes } from "@/lib/admin/work-duration";
 import { shiftDateOnly } from "@/lib/dates/format";
@@ -42,6 +43,7 @@ import {
   attendanceGap,
   emptyEntry,
   entryMinutes,
+  gapLabel,
   isBlankEntry,
   mergeEntries,
   newEntryId,
@@ -50,9 +52,17 @@ import {
   unusedTimerSessions,
   type EntryProblem,
 } from "@/lib/work-log/rules";
-import type { WorkLogEntry, WorkLogStatus } from "@/types/work-log";
+import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 
 const AUTOSAVE_MS = 1500;
+
+type LogMeta = { id: string | null; editedAfterFinishAt: Date | null; historyCount: number };
+const EMPTY_META: LogMeta = { id: null, editedAfterFinishAt: null, historyCount: 0 };
+
+function metaOf(log: WorkLog | null): LogMeta {
+  if (!log) return EMPTY_META;
+  return { id: log.id, editedAfterFinishAt: log.editedAfterFinishAt, historyCount: log.historyCount };
+}
 
 type SaveState = "idle" | "dirty" | "saving" | "saved" | "error";
 
@@ -99,6 +109,8 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
   const [editable, setEditable] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [logMeta, setLogMeta] = useState<LogMeta>(EMPTY_META);
+  const [showHistory, setShowHistory] = useState(false);
   const [notice, setNotice] = useState("");
   const [problems, setProblems] = useState<Record<string, EntryProblem>>({});
   const [confirming, setConfirming] = useState(false);
@@ -130,6 +142,7 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     entriesRef.current = visible;
     setEntries(visible);
     setStatus(next.log?.status ?? "DRAFT");
+    setLogMeta(metaOf(next.log));
     setEditable(next.editable);
     setSavedAt(next.log?.updatedAt ?? null);
     setSaveState("idle");
@@ -209,6 +222,8 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
         versionRef.current = result.log.version;
         deletedRef.current = deletedRef.current.filter((id) => !sentDeleted.includes(id));
         setSavedAt(result.log.updatedAt ?? new Date());
+        setStatus(result.log.status);
+        setLogMeta(metaOf(result.log));
         if (result.conflict) {
           setNotice(t("workLog.updatedElsewhere"));
           // Keep anything typed while the request was out, on top of the merged rows.
@@ -220,18 +235,6 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
           setEntries(visible);
         }
         setSaveState(dirtyRef.current ? "dirty" : "saved");
-        return;
-      }
-      if (result.error === "LOCKED") {
-        editableRef.current = false;
-        setEditable(false);
-        if (result.log) {
-          setStatus(result.log.status);
-          entriesRef.current = result.log.entries;
-          setEntries(result.log.entries);
-        }
-        setNotice(t("workLog.lockedNow"));
-        setSaveState("idle");
         return;
       }
       dirtyRef.current = true;
@@ -330,13 +333,14 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     if (result.ok) {
       setConfirming(false);
       dirtyRef.current = false;
-      editableRef.current = false;
       versionRef.current = result.log.version;
       deletedRef.current = [];
-      entriesRef.current = result.log.entries;
-      setEntries(result.log.entries);
+      // Still editable after "end of day"; an empty list gets its blank row back.
+      const rows = result.log.entries.length ? result.log.entries : [emptyEntry()];
+      entriesRef.current = rows;
+      setEntries(rows);
       setStatus(result.log.status);
-      setEditable(false);
+      setLogMeta(metaOf(result.log));
       setSavedAt(result.log.savedAt);
       setSaveState("saved");
       setNotice("");
@@ -349,6 +353,7 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
       const visible = result.log.entries.length ? result.log.entries : [emptyEntry()];
       entriesRef.current = visible;
       setEntries(visible);
+      setLogMeta(metaOf(result.log));
       setConfirming(false);
       setNotice(t("workLog.updatedElsewhereReview"));
       return;
@@ -359,7 +364,7 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
       setFinalError(t("workLog.fixRows"));
       return;
     }
-    setFinalError(result.error === "EMPTY_LOG" ? t("workLog.emptyLog") : result.error === "LOCKED" ? t("workLog.lockedNow") : t("workLog.saveFailed"));
+    setFinalError(result.error === "EMPTY_LOG" ? t("workLog.emptyLog") : t("workLog.saveFailed"));
   }
 
   // ------------------------------------------------------------ derived
@@ -398,7 +403,6 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
   if (!state) return null;
 
   const isToday = state.date === state.today;
-  const statusKey = status === "SAVED" ? "workLog.status.SAVED" : status === "AUTO_SAVED" ? "workLog.status.AUTO_SAVED" : "workLog.status.DRAFT";
 
   return (
     <div className="space-y-4">
@@ -443,13 +447,26 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
         </div>
       ) : null}
 
-      {!editable ? (
-        <div className="flex items-start gap-2 rounded-2xl border border-[var(--line)] bg-slate-50 px-4 py-3 text-sm text-slate-700">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>
-            {status === "SAVED" ? t("workLog.lockedSaved") : status === "AUTO_SAVED" ? t("workLog.lockedAuto") : t("workLog.pastDay")}
-            {" "}{t("workLog.managerCanReopen")}
+      {status !== "DRAFT" || logMeta.editedAfterFinishAt ? (
+        <div className={`flex flex-col gap-2 rounded-2xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
+          status === "SAVED" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-[var(--line)] bg-slate-50 text-slate-700"
+        }`}>
+          <p className="flex items-start gap-2">
+            {status === "SAVED" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />}
+            {status === "SAVED"
+              ? (isToday ? t("workLog.finishedToday") : t("workLog.finishedDay"))
+              : status === "AUTO_SAVED" ? t("workLog.autoMarked") : t("workLog.pastDayEditable")}
           </p>
+          {logMeta.editedAfterFinishAt ? (
+            <button
+              type="button"
+              onClick={() => setShowHistory(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 sm:self-auto"
+            >
+              <History className="h-3.5 w-3.5" />
+              {t("workLog.updatedAt", { time: formatStamp(logMeta.editedAfterFinishAt, locale) })}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -468,10 +485,10 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
         />
         <KpiCard
           label={t("workLog.gap")}
-          value={`${gap.gap < 0 ? "-" : ""}${formatHoursMinutes(Math.abs(gap.gap))}`}
+          value={<GapValue gap={gap.gap} flagged={gap.flagged} />}
           hint={gap.gap > 0 ? t("workLog.gapUnreported") : gap.gap < 0 ? t("workLog.gapOver") : t("workLog.gapNone")}
           icon={Scale}
-          tone={gap.flagged ? "warn" : "success"}
+          tone={gap.flagged ? "default" : "success"}
         />
       </div>
 
@@ -539,13 +556,21 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
           <div className="flex flex-col items-stretch gap-1 sm:items-end">
             {finalError ? <p className="text-xs font-medium text-red-600">{finalError}</p> : null}
             <PrimaryButton onClick={() => { void flush(); setConfirming(true); }}>
-              <CheckCircle2 className="h-4 w-4" /> {t("workLog.saveLog")}
+              <CheckCircle2 className="h-4 w-4" /> {t("workLog.finishDay")}
             </PrimaryButton>
           </div>
         </div>
-      ) : (
-        <p className="text-xs text-slate-500">{t(statusKey)}{savedAt ? ` · ${savedAt.toLocaleTimeString(locale === "ar" ? "ar" : "he-IL", { hour: "2-digit", minute: "2-digit" })}` : ""}</p>
-      )}
+      ) : null}
+
+      {showHistory && logMeta.id ? (
+        <WorkLogHistoryModal
+          businessId={businessId}
+          logId={logMeta.id}
+          title={t("workLog.historyTitle")}
+          nameOf={() => t("workLog.historyYou")}
+          onClose={() => setShowHistory(false)}
+        />
+      ) : null}
 
       {confirming ? (
         <Modal
@@ -573,6 +598,15 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/** Gap number: "+0:12" when more was reported than attended. Kept LTR so the sign stays in front. */
+export function GapValue({ gap, flagged }: { gap: number; flagged: boolean }) {
+  return (
+    <span dir="ltr" className={`inline-block tabular-nums ${flagged ? "text-[var(--brand-primary)]" : "text-emerald-700"}`}>
+      {gapLabel(gap)}
+    </span>
   );
 }
 

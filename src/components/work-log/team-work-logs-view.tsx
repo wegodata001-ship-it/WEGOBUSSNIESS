@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, CloudOff, Download, FolderKanban, NotebookPen, RefreshCw, Unlock, Users } from "lucide-react";
+import { ChevronDown, CloudOff, Download, FolderKanban, History, NotebookPen, RefreshCw, Users } from "lucide-react";
 import { DatePicker, GhostButton, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { SectionCard } from "@/components/ui/section-card";
 import { Spinner } from "@/components/ui/spinner";
+import { WorkLogHistoryModal, formatStamp } from "@/components/work-log/work-log-history";
+import { GapValue } from "@/components/work-log/work-log-view";
 import { formatDateDisplay } from "@/lib/admin/meeting-time";
 import { formatHoursMinutes } from "@/lib/admin/work-duration";
 import { listBusinessEmployees } from "@/lib/data/employees";
@@ -17,7 +19,6 @@ import type { MessageKey } from "@/lib/i18n/types";
 import {
   fetchPickers,
   fetchTeamLogs,
-  reopenLogRequest,
   type DayAttendance,
   type PickerClient,
 } from "@/lib/work-log/client";
@@ -48,7 +49,7 @@ function entryMatchesTarget(entry: WorkLogEntry, target: string, clients: Picker
 }
 
 export function TeamWorkLogsView() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { business } = useBusinessContext();
   const businessId = business?.id ?? null;
   const today = todayInTimeZone(business?.timezone);
@@ -59,13 +60,12 @@ export function TeamWorkLogsView() {
   const [target, setTarget] = useState("");
   const [logs, setLogs] = useState<WorkLog[]>([]);
   const [attendance, setAttendance] = useState<Record<string, DayAttendance>>({});
-  const [canReopen, setCanReopen] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<PickerClient[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [reopening, setReopening] = useState("");
+  const [historyLog, setHistoryLog] = useState<WorkLog | null>(null);
 
   const load = useCallback(async () => {
     if (!businessId) return;
@@ -74,7 +74,6 @@ export function TeamWorkLogsView() {
     if (result.ok) {
       setLogs(result.logs);
       setAttendance(result.attendance);
-      setCanReopen(result.canReopen);
       setError("");
     } else {
       setError(result.error);
@@ -120,15 +119,6 @@ export function TeamWorkLogsView() {
     return [...map.values()].sort((left, right) => right.reported - left.reported);
   }, [attendance, visible]);
   const drafts = visible.filter((item) => item.log.status === "DRAFT").length;
-
-  async function reopen(log: WorkLog) {
-    if (!businessId) return;
-    setReopening(log.id);
-    const result = await reopenLogRequest(businessId, log.employeeId, log.date);
-    setReopening("");
-    if (result.ok) setLogs((current) => current.map((item) => (item.id === log.id ? result.log : item)));
-    else setError(result.error);
-  }
 
   function exportCsv() {
     const activity = (entry: WorkLogEntry) => (entry.activityType ? t(`workLog.activity.${entry.activityType}` as MessageKey) : "");
@@ -269,8 +259,8 @@ export function TeamWorkLogsView() {
                             <td className="py-2">{nameOf(row.employeeId)}</td>
                             <td className="py-2 tabular-nums">{formatHoursMinutes(row.reported)}</td>
                             <td className="py-2 tabular-nums">{formatHoursMinutes(row.attendance)}</td>
-                            <td className={`py-2 tabular-nums ${gap.flagged && !target ? "font-semibold text-amber-700" : ""}`}>
-                              {target ? "—" : `${gap.gap < 0 ? "-" : ""}${formatHoursMinutes(Math.abs(gap.gap))}`}
+                            <td className="py-2 font-semibold">
+                              {target ? "—" : <GapValue gap={gap.gap} flagged={gap.flagged} />}
                             </td>
                           </tr>
                         );
@@ -302,12 +292,17 @@ export function TeamWorkLogsView() {
                         <span className="font-semibold text-slate-900">{nameOf(log.employeeId)}</span>
                         <span className="text-slate-500">{formatDateDisplay(log.date)}</span>
                         <StatusPill status={log.status} />
+                        {log.editedAfterFinishAt ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
+                            <History className="h-3 w-3" /> {t("workLog.updatedAt", { time: formatStamp(log.editedAfterFinishAt, locale) })}
+                          </span>
+                        ) : null}
                         <span className="ms-auto flex items-center gap-3 text-xs text-slate-600">
                           <span>{t("workLog.reported")}: <b className="tabular-nums">{formatHoursMinutes(minutes)}</b></span>
                           <span>{t("workLog.attendance")}: <b className="tabular-nums">{day ? formatHoursMinutes(day.minutes) : "—"}</b></span>
                           {!target && day ? (
-                            <span className={gap.flagged ? "font-semibold text-amber-700" : ""}>
-                              {t("workLog.gap")}: <b className="tabular-nums">{gap.gap < 0 ? "-" : ""}{formatHoursMinutes(Math.abs(gap.gap))}</b>
+                            <span>
+                              {t("workLog.gap")}: <b><GapValue gap={gap.gap} flagged={gap.flagged} /></b>
                             </span>
                           ) : null}
                         </span>
@@ -346,11 +341,10 @@ export function TeamWorkLogsView() {
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                             <span>
                               {log.status === "AUTO_SAVED" ? t("workLog.autoSavedNote") : log.status === "DRAFT" ? t("workLog.draftNote") : ""}
-                              {log.reopenedAt ? ` ${t("workLog.reopenedNote", { date: formatDateDisplay(log.reopenedOn ?? "") })}` : ""}
                             </span>
-                            {canReopen && log.status !== "DRAFT" ? (
-                              <GhostButton disabled={reopening === log.id} onClick={() => void reopen(log)}>
-                                <Unlock className="h-4 w-4" /> {t("workLog.reopen")}
+                            {log.historyCount > 0 ? (
+                              <GhostButton onClick={() => setHistoryLog(log)}>
+                                <History className="h-4 w-4" /> {t("workLog.showChanges")}
                               </GhostButton>
                             ) : null}
                           </div>
@@ -364,6 +358,16 @@ export function TeamWorkLogsView() {
           </SectionCard>
         </>
       )}
+
+      {historyLog && businessId ? (
+        <WorkLogHistoryModal
+          businessId={businessId}
+          logId={historyLog.id}
+          title={`${t("workLog.historyTitle")} · ${nameOf(historyLog.employeeId)} · ${formatDateDisplay(historyLog.date)}`}
+          nameOf={(id) => (id ? nameOf(id) : "—")}
+          onClose={() => setHistoryLog(null)}
+        />
+      ) : null}
     </div>
   );
 }

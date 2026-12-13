@@ -3,7 +3,12 @@ import {
   attendanceGap,
   emptyEntry,
   entryMinutes,
-  isLogEditable,
+  canEditDate,
+  canFoldHistory,
+  diffEntries,
+  entriesEqual,
+  gapLabel,
+  needsHistory,
   mergeDeletedIds,
   mergeEntries,
   pendingReminder,
@@ -105,16 +110,43 @@ assert.deepEqual(mergeDeletedIds(["a1"], ["a1", "b2"]), ["a1", "b2"]);
 
 // ---------------------------------------------------------------- status rules
 const today = "2026-12-13";
-assert.equal(shouldAutoClose({ status: "DRAFT", date: "2026-12-12", reopenedOn: null }, today), true);
-assert.equal(shouldAutoClose({ status: "DRAFT", date: today, reopenedOn: null }, today), false);
-assert.equal(shouldAutoClose({ status: "SAVED", date: "2026-12-01", reopenedOn: null }, today), false);
-assert.equal(shouldAutoClose({ status: "DRAFT", date: "2026-12-01", reopenedOn: today }, today), false, "reopened today stays open");
-assert.equal(shouldAutoClose({ status: "DRAFT", date: "2026-12-01", reopenedOn: "2026-12-12" }, today), true, "reopen expires next day");
+// Cron / lazy close: only drafts dated before today (Asia/Jerusalem date passed in), marker only.
+assert.equal(shouldAutoClose({ status: "DRAFT", date: "2026-12-12" }, today), true);
+assert.equal(shouldAutoClose({ status: "DRAFT", date: today }, today), false);
+assert.equal(shouldAutoClose({ status: "SAVED", date: "2026-12-01" }, today), false);
+assert.equal(shouldAutoClose({ status: "AUTO_SAVED", date: "2026-12-01" }, today), false);
 
-assert.equal(isLogEditable(null, today, today), true);
-assert.equal(isLogEditable(null, "2026-12-12", today), false, "cannot start a past day alone");
-assert.equal(isLogEditable({ status: "SAVED", date: today, reopenedOn: null }, today, today), false);
-assert.equal(isLogEditable({ status: "DRAFT", date: "2026-12-10", reopenedOn: today }, "2026-12-10", today), true);
+// No locking: any day up to today is editable, also after "end of day".
+assert.equal(canEditDate(today, today), true);
+assert.equal(canEditDate("2026-12-01", today), true);
+assert.equal(canEditDate("2026-12-14", today), false, "future days are not");
+
+// History: finished days and past days only.
+assert.equal(needsHistory(null, today, today), false, "a new log for today is not history");
+assert.equal(needsHistory({ status: "DRAFT" }, today, today), false, "today's draft is not history");
+assert.equal(needsHistory({ status: "SAVED" }, today, today), true, "editing after end of day is");
+assert.equal(needsHistory({ status: "AUTO_SAVED" }, "2026-12-12", today), true);
+assert.equal(needsHistory(null, "2026-12-10", today), true, "filling in a past day is");
+
+const editAt = new Date("2026-12-13T10:00:00Z");
+assert.equal(canFoldHistory({ byUserId: "u1", at: new Date("2026-12-13T09:55:00Z") }, "u1", editAt), true);
+assert.equal(canFoldHistory({ byUserId: "u1", at: new Date("2026-12-13T09:40:00Z") }, "u1", editAt), false, "old record: new session");
+assert.equal(canFoldHistory({ byUserId: "u2", at: new Date("2026-12-13T09:59:00Z") }, "u1", editAt), false, "other person: new record");
+assert.equal(canFoldHistory(null, "u1", editAt), false);
+
+const beforeRows = [rowA, rowP];
+const afterRows = [{ ...rowA, minutes: 90 }, rowL, entry("blank9")];
+const diff = diffEntries(beforeRows, afterRows);
+assert.deepEqual(diff.map((item) => item.type), ["changed", "added", "removed"]);
+assert.deepEqual(diff[0].type === "changed" ? diff[0].fields : [], ["time"]);
+assert.equal(entriesEqual(beforeRows, [...beforeRows]), true);
+assert.equal(entriesEqual(beforeRows, afterRows), false);
+
+// Gap label: "+" when more was reported than attended; shown inside dir="ltr".
+assert.equal(gapLabel(12), "0:12", "reported 12 minutes less than attendance");
+assert.equal(gapLabel(-12), "+0:12", "reported 12 minutes more than attendance");
+assert.equal(gapLabel(0), "0:00");
+assert.equal(gapLabel(95), "1:35");
 
 const reminder = pendingReminder([
   { date: "2026-12-10", status: "AUTO_SAVED", reminderDismissedAt: null },

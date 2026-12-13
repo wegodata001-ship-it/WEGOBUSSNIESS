@@ -47,11 +47,27 @@ export type WorkLog = {
   savedAt: Date | null;
   savedByUserId: string | null;
   autoSavedAt: Date | null;
-  reopenedAt: Date | null;
-  reopenedByUserId: string | null;
-  /** Business-zone date of the last reopen; a reopened log stays editable through that day. */
-  reopenedOn: string | null;
+  /** Last change made after the day was finished (SAVED / AUTO_SAVED) or on a past day. Drives the "updated at" tag. */
+  editedAfterFinishAt: Date | null;
+  editedAfterFinishByUserId: string | null;
+  /** Number of history records (businesses/{bid}/workLogs/{id}/history). */
+  historyCount: number;
   reminderDismissedAt: Date | null;
   createdAt: Date | null;
   updatedAt: Date | null;
+};
+
+/**
+ * businesses/{bid}/workLogs/{logId}/history/{id} — one record per editing session
+ * (edits by the same person within a few minutes are folded into one record).
+ */
+export type WorkLogHistoryItem = {
+  id: string;
+  startedAt: Date | null;
+  at: Date | null;
+  byUserId: string;
+  byEmployeeId: string | null;
+  statusBefore: WorkLogStatus;
+  beforeEntries: WorkLogEntry[];
+  afterEntries: WorkLogEntry[];
 };

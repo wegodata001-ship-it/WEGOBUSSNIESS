@@ -5,6 +5,7 @@ import {
   type WorkLog,
   type WorkLogActivityType,
   type WorkLogEntry,
+  type WorkLogHistoryItem,
   type WorkLogStatus,
 } from "@/types/work-log";
 
@@ -13,6 +14,8 @@ export const MAX_ENTRY_MINUTES = 24 * 60;
 export const MAX_DELETED_IDS = 300;
 /** Gap between attendance and reported hours that deserves attention. */
 export const GAP_ALERT_MINUTES = 30;
+/** Edits by the same person within this window are folded into one history record. */
+export const HISTORY_MERGE_MINUTES = 10;
 
 const ENTRY_ID = /^[A-Za-z0-9_-]{4,64}$/;
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -229,6 +232,16 @@ export function attendanceGap(reportedMinutes: number, attendanceMinutes: number
   return { gap, flagged: Math.abs(gap) > GAP_ALERT_MINUTES };
 }
 
+/**
+ * Gap as shown to people: "0:12" when less was reported than attended,
+ * "+0:12" when more was reported. Render inside dir="ltr" so the sign stays in front.
+ */
+export function gapLabel(gap: number) {
+  const absolute = Math.abs(Math.round(gap));
+  const label = `${Math.floor(absolute / 60)}:${String(absolute % 60).padStart(2, "0")}`;
+  return gap < 0 ? `+${label}` : label;
+}
+
 // ---------------------------------------------------------------- concurrency
 
 /**
@@ -267,23 +280,76 @@ export function mergeDeletedIds(...lists: Iterable<string>[]) {
 
 // ---------------------------------------------------------------- status
 
-type StatusShape = Pick<WorkLog, "status" | "date" | "reopenedOn">;
-
 /**
- * A draft closes automatically once its day is over in the business zone.
- * A log a manager reopened stays open through the day it was reopened.
+ * A draft is marked AUTO_SAVED once its day is over in the business zone.
+ * This is a marker only: the log stays editable.
  */
-export function shouldAutoClose(log: StatusShape, today: string) {
-  if (log.status !== "DRAFT") return false;
-  if (log.date >= today) return false;
-  if (log.reopenedOn && log.reopenedOn >= today) return false;
-  return true;
+export function shouldAutoClose(log: Pick<WorkLog, "status" | "date">, today: string) {
+  return log.status === "DRAFT" && log.date < today;
 }
 
-/** The employee may type in this log right now. A missing log can only be started for today. */
-export function isLogEditable(log: StatusShape | null, date: string, today: string) {
-  if (!log) return date === today;
-  return log.status === "DRAFT" && !shouldAutoClose(log, today);
+/** The log never locks: the employee may edit any day up to today. */
+export function canEditDate(date: string, today: string) {
+  return date <= today;
+}
+
+/** Changes to a finished day (SAVED / AUTO_SAVED) or to a past day are kept in the history. */
+export function needsHistory(stored: Pick<WorkLog, "status"> | null, date: string, today: string) {
+  if (date < today) return true;
+  return Boolean(stored) && stored!.status !== "DRAFT";
+}
+
+function comparable(entry: WorkLogEntry) {
+  return {
+    target: `${entry.clientName}|${entry.projectName}`,
+    task: entry.taskTitle,
+    description: entry.description,
+    activity: entry.activityType ?? "",
+    time: entry.timeMode === "RANGE" ? `${entry.startTime ?? ""}-${entry.endTime ?? ""}` : String(entryMinutes(entry)),
+  };
+}
+
+export type EntryChangeField = keyof ReturnType<typeof comparable>;
+
+export function entriesEqual(left: WorkLogEntry[], right: WorkLogEntry[]) {
+  if (left.length !== right.length) return false;
+  return left.every((entry, index) => entry.id === right[index].id
+    && JSON.stringify(comparable(entry)) === JSON.stringify(comparable(right[index])));
+}
+
+export type EntryDiff =
+  | { type: "added"; entry: WorkLogEntry }
+  | { type: "removed"; entry: WorkLogEntry }
+  | { type: "changed"; before: WorkLogEntry; after: WorkLogEntry; fields: EntryChangeField[] };
+
+/** What changed between two versions of the rows (blank rows are ignored). */
+export function diffEntries(before: WorkLogEntry[], after: WorkLogEntry[]): EntryDiff[] {
+  const oldRows = before.filter((entry) => !isBlankEntry(entry));
+  const newRows = after.filter((entry) => !isBlankEntry(entry));
+  const oldById = new Map(oldRows.map((entry) => [entry.id, entry]));
+  const newIds = new Set(newRows.map((entry) => entry.id));
+  const result: EntryDiff[] = [];
+  for (const entry of newRows) {
+    const previous = oldById.get(entry.id);
+    if (!previous) {
+      result.push({ type: "added", entry });
+      continue;
+    }
+    const a = comparable(previous);
+    const b = comparable(entry);
+    const fields = (Object.keys(a) as EntryChangeField[]).filter((field) => a[field] !== b[field]);
+    if (fields.length) result.push({ type: "changed", before: previous, after: entry, fields });
+  }
+  for (const entry of oldRows) {
+    if (!newIds.has(entry.id)) result.push({ type: "removed", entry });
+  }
+  return result;
+}
+
+/** Whether a new edit should be folded into the latest history record instead of opening a new one. */
+export function canFoldHistory(last: Pick<WorkLogHistoryItem, "byUserId" | "at"> | null, userId: string, now: Date) {
+  if (!last?.at || last.byUserId !== userId) return false;
+  return now.getTime() - last.at.getTime() <= HISTORY_MERGE_MINUTES * 60_000;
 }
 
 /** Most recent auto-saved day (before today) the employee has not acknowledged. */
@@ -329,9 +395,9 @@ export function toWorkLog(id: string, data: Record<string, unknown>): WorkLog {
     savedAt: toSafeDate(data.savedAt),
     savedByUserId: stringOrNull(data.savedByUserId),
     autoSavedAt: toSafeDate(data.autoSavedAt),
-    reopenedAt: toSafeDate(data.reopenedAt),
-    reopenedByUserId: stringOrNull(data.reopenedByUserId),
-    reopenedOn: stringOrNull(data.reopenedOn),
+    editedAfterFinishAt: toSafeDate(data.editedAfterFinishAt),
+    editedAfterFinishByUserId: stringOrNull(data.editedAfterFinishByUserId),
+    historyCount: typeof data.historyCount === "number" && Number.isFinite(data.historyCount) ? data.historyCount : 0,
     reminderDismissedAt: toSafeDate(data.reminderDismissedAt),
     createdAt: toSafeDate(data.createdAt),
     updatedAt: toSafeDate(data.updatedAt),
@@ -344,7 +410,7 @@ export function serializeWorkLog(log: WorkLog) {
     ...log,
     savedAt: iso(log.savedAt),
     autoSavedAt: iso(log.autoSavedAt),
-    reopenedAt: iso(log.reopenedAt),
+    editedAfterFinishAt: iso(log.editedAfterFinishAt),
     reminderDismissedAt: iso(log.reminderDismissedAt),
     createdAt: iso(log.createdAt),
     updatedAt: iso(log.updatedAt),
@@ -384,4 +450,25 @@ export function unusedTimerSessions<T extends TimerSessionInput>(sessions: T[], 
   return sessions
     .filter((session) => session.kind === "TASK" && session.taskId && session.status === "CLOSED" && session.minutes > 0 && !used.has(session.id))
     .sort((left, right) => left.startTime.localeCompare(right.startTime));
+}
+
+export function toWorkLogHistoryItem(id: string, data: Record<string, unknown>): WorkLogHistoryItem {
+  return {
+    id,
+    startedAt: toSafeDate(data.startedAt),
+    at: toSafeDate(data.at),
+    byUserId: typeof data.byUserId === "string" ? data.byUserId : "",
+    byEmployeeId: stringOrNull(data.byEmployeeId),
+    statusBefore: asStatus(data.statusBefore),
+    beforeEntries: sanitizeEntries(data.beforeEntries),
+    afterEntries: sanitizeEntries(data.afterEntries),
+  };
+}
+
+export function serializeHistoryItem(item: WorkLogHistoryItem) {
+  return {
+    ...item,
+    startedAt: item.startedAt ? item.startedAt.toISOString() : null,
+    at: item.at ? item.at.toISOString() : null,
+  };
 }

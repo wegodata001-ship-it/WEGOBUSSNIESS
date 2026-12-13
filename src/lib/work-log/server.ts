@@ -3,7 +3,6 @@ import type { DocumentData, Firestore, QueryDocumentSnapshot, Transaction } from
 import { FieldValue } from "firebase-admin/firestore";
 import { writeActivity } from "@/lib/admin/activity";
 import { isAttendanceSession, sessionMinutes } from "@/lib/admin/attendance";
-import { notifyEmployees } from "@/lib/admin/notify";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { actorCan, requireActor, type ServerActor } from "@/lib/auth/server-actor";
 import { shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
@@ -14,7 +13,6 @@ import {
   businessDocPath,
   clientsPath,
   collections,
-  employeeDocPath,
   projectDocPath,
   projectsPath,
   taskDocPath,
@@ -24,10 +22,13 @@ import {
   workSessionsPath,
 } from "@/lib/firebase/paths";
 import {
+  canEditDate,
+  canFoldHistory,
+  entriesEqual,
   isDateOnlyValue,
-  isLogEditable,
   mergeDeletedIds,
   mergeEntries,
+  needsHistory,
   pendingReminder,
   sanitizeEntries,
   sanitizeIdList,
@@ -35,13 +36,14 @@ import {
   shouldAutoClose,
   summarizeEntries,
   toWorkLog,
+  toWorkLogHistoryItem,
   unusedTimerSessions,
   validateForSave,
   workLogDocId,
   type EntryProblem,
 } from "@/lib/work-log/rules";
 import { ACTIVE_TASK_STATUSES, type TaskStatus } from "@/types/task";
-import type { WorkLog, WorkLogEntry } from "@/types/work-log";
+import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 
 type Failure = { ok: false; error: string; status: number; log?: WorkLog | null; problems?: Array<{ id: string; problem: EntryProblem }> };
 const fail = (error: string, status: number, extra: Partial<Failure> = {}): Failure => ({ ok: false, error, status, ...extra });
@@ -58,10 +60,6 @@ export function canUseOwnWorkLog(actor: ServerActor) {
 
 export function canViewAllWorkLogs(actor: ServerActor) {
   return actor.isSuperAdmin || actor.isOwnerOrManager || actorCan(actor, "workHours.viewAll");
-}
-
-export function canReopenWorkLogs(actor: ServerActor) {
-  return actor.isSuperAdmin || actor.isOwnerOrManager || actorCan(actor, "workHours.manage");
 }
 
 // ---------------------------------------------------------------- route helpers
@@ -217,7 +215,7 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
   const log = logs.find((item) => item.date === date) ?? null;
   const reminder = pendingReminder(logs, today);
   const sessions = await sessionsForDay(db, actor.businessId, actor.employeeId!, date);
-  const editable = isLogEditable(log, date, today);
+  const editable = canEditDate(date, today);
   return {
     ok: true as const,
     today,
@@ -263,113 +261,138 @@ async function readForWrite(transaction: Transaction, db: Firestore, actor: Serv
 }
 
 /**
- * Autosave of a draft. A save based on an older version never overwrites: rows are merged
- * by id and the merged log comes back with conflict=true so the screen can say so.
+ * The one write path for the employee's own log. The log never locks:
+ * - "draft": autosave, keeps the current status (DRAFT / SAVED / AUTO_SAVED).
+ * - "finish": "end of day" — validates rows and marks SAVED ("finished reporting"); still editable afterwards.
+ * A save based on an older version never overwrites: rows are merged by id (conflict=true).
+ * Edits of a finished day or of a past day are recorded in the history sub-collection
+ * (folded per person per few minutes) and stamp editedAfterFinishAt for the "updated at" tag.
  */
-export async function saveOwnDraft(actor: ServerActor, body: SaveInput) {
+async function writeOwnLog(actor: ServerActor, body: SaveInput, mode: "draft" | "finish") {
   if (!canUseOwnWorkLog(actor)) return fail("FORBIDDEN", 403);
   const input = readSaveInput(body);
   if (!input.date) return fail("BAD_DATE", 400);
   const db = getAdminDb();
   const today = todayInTimeZone(await businessTimeZone(db, actor.businessId));
+  if (!canEditDate(input.date, today)) return fail("FUTURE_DATE", 400);
 
   return db.runTransaction(async (transaction) => {
     const { ref, stored } = await readForWrite(transaction, db, actor, input.date);
-    const now = new Date();
-    if (stored && shouldAutoClose(stored, today)) {
-      transaction.update(ref, autoClosePatch(now));
-      return fail("LOCKED", 409, { log: { ...stored, status: "AUTO_SAVED", autoSavedAt: now, version: stored.version + 1 } });
-    }
-    if (!isLogEditable(stored, input.date, today)) return fail("LOCKED", 409, { log: stored });
+    const tracked = needsHistory(stored, input.date, today);
+    const history = ref.collection("history");
+    // All reads happen before any write in a transaction.
+    const lastSnap = tracked ? await transaction.get(history.orderBy("at", "desc").limit(1)) : null;
+    const last = lastSnap && !lastSnap.empty ? toWorkLogHistoryItem(lastSnap.docs[0].id, lastSnap.docs[0].data()) : null;
 
-    const { entries, deletedEntryIds, conflict } = resolveRows(stored, input);
-    const summary = summarizeEntries(entries);
-    const version = (stored?.version ?? 0) + 1;
+    const now = new Date();
+    const { entries: merged, deletedEntryIds, conflict } = resolveRows(stored, input);
+    let entries = merged;
+    let status: WorkLogStatus = stored?.status ?? "DRAFT";
+    let error: Failure | null = null;
+    const finishPatch: Record<string, unknown> = {};
+
+    if (mode === "finish") {
+      if (conflict) {
+        // Keep the merge, but let the employee look at it before finishing.
+        error = fail("CONFLICT", 409);
+      } else {
+        const check = validateForSave(merged);
+        if (!check.ok) return fail(check.error, 400, { problems: check.problems });
+        entries = check.entries;
+        status = "SAVED";
+        finishPatch.savedAt = now;
+        finishPatch.savedByUserId = actor.uid;
+      }
+    }
+
+    const changed = !stored || !entriesEqual(stored.entries, entries);
+    const historyPatch: Record<string, unknown> = {};
+    let historyCount = stored?.historyCount ?? 0;
+    if (tracked && changed) {
+      if (last && canFoldHistory(last, actor.uid, now)) {
+        transaction.update(history.doc(last.id), { afterEntries: entries, at: now });
+      } else {
+        transaction.set(history.doc(), {
+          startedAt: now,
+          at: now,
+          byUserId: actor.uid,
+          byEmployeeId: actor.employeeId,
+          statusBefore: stored?.status ?? "DRAFT",
+          beforeEntries: stored?.entries ?? [],
+          afterEntries: entries,
+        });
+        historyCount += 1;
+      }
+      historyPatch.editedAfterFinishAt = now;
+      historyPatch.editedAfterFinishByUserId = actor.uid;
+      historyPatch.historyCount = historyCount;
+    }
+
     const data = {
       businessId: actor.businessId,
       employeeId: actor.employeeId!,
       userId: actor.uid,
       date: input.date,
-      status: "DRAFT" as const,
+      status,
       entries,
       deletedEntryIds,
-      version,
-      ...summary,
+      version: (stored?.version ?? 0) + 1,
+      ...summarizeEntries(entries),
+      ...finishPatch,
+      ...historyPatch,
+      // Working on a past day means the employee has seen it: no "auto-saved" reminder for it.
+      ...(input.date < today ? { reminderDismissedAt: now } : {}),
       updatedAt: now,
       ...(stored ? {} : {
-        savedAt: null,
-        savedByUserId: null,
+        savedAt: finishPatch.savedAt ?? null,
+        savedByUserId: finishPatch.savedByUserId ?? null,
         autoSavedAt: null,
-        reopenedAt: null,
-        reopenedByUserId: null,
-        reopenedOn: null,
-        reminderDismissedAt: null,
+        editedAfterFinishAt: historyPatch.editedAfterFinishAt ?? null,
+        editedAfterFinishByUserId: historyPatch.editedAfterFinishByUserId ?? null,
+        historyCount,
+        reminderDismissedAt: input.date < today ? now : null,
         createdAt: now,
       }),
     };
     transaction.set(ref, data, { merge: true });
     const log = toWorkLog(ref.id, { ...(stored ? serializeForClient(stored) : {}), ...data });
+    if (error) return { ...error, log };
     return { ok: true as const, conflict, log };
   });
 }
 
-/** "Save the log": validates, then locks. A stale save is merged but not locked, so the user sees the merge first. */
+export function saveOwnDraft(actor: ServerActor, body: SaveInput) {
+  return writeOwnLog(actor, body, "draft");
+}
+
+/** "End of day": marks the log as finished (SAVED). It stays editable. */
 export async function saveOwnFinal(actor: ServerActor, body: SaveInput) {
-  if (!canUseOwnWorkLog(actor)) return fail("FORBIDDEN", 403);
-  const input = readSaveInput(body);
-  if (!input.date) return fail("BAD_DATE", 400);
-  const db = getAdminDb();
-  const today = todayInTimeZone(await businessTimeZone(db, actor.businessId));
-
-  const result = await db.runTransaction(async (transaction) => {
-    const { ref, stored } = await readForWrite(transaction, db, actor, input.date);
-    if (!isLogEditable(stored, input.date, today)) return fail("LOCKED", 409, { log: stored });
-    const { entries, deletedEntryIds, conflict } = resolveRows(stored, input);
-    const now = new Date();
-    const version = (stored?.version ?? 0) + 1;
-    const base = {
-      businessId: actor.businessId,
-      employeeId: actor.employeeId!,
-      userId: actor.uid,
-      date: input.date,
-      deletedEntryIds,
-      version,
-      updatedAt: now,
-      ...(stored ? {} : { createdAt: now, reopenedOn: null, reminderDismissedAt: null }),
-    };
-
-    if (conflict) {
-      const data = { ...base, status: "DRAFT" as const, entries, ...summarizeEntries(entries) };
-      transaction.set(ref, data, { merge: true });
-      const log = toWorkLog(ref.id, { ...(stored ? serializeForClient(stored) : {}), ...data });
-      return fail("CONFLICT", 409, { log });
-    }
-
-    const check = validateForSave(entries);
-    if (!check.ok) return fail(check.error, 400, { problems: check.problems });
-    const data = {
-      ...base,
-      status: "SAVED" as const,
-      entries: check.entries,
-      ...summarizeEntries(check.entries),
-      savedAt: now,
-      savedByUserId: actor.uid,
-    };
-    transaction.set(ref, data, { merge: true });
-    return { ok: true as const, log: toWorkLog(ref.id, { ...(stored ? serializeForClient(stored) : {}), ...data }) };
-  });
-
+  const result = await writeOwnLog(actor, body, "finish");
   if (result.ok) {
     await writeActivity({
       businessId: actor.businessId,
       actorUserId: actor.uid,
-      action: "work_log_saved",
+      action: "work_log_finished",
       entityType: "workLog",
       entityId: result.log.id,
-      message: "שמירת יומן עבודה",
+      message: "סיום יום ביומן העבודה",
     }).catch(() => undefined);
   }
   return result;
+}
+
+/** History of one log: its owner or anyone who sees all logs. */
+export async function getLogHistory(actor: ServerActor, logId: string) {
+  if (!logId || logId.includes("/")) return fail("BAD_INPUT", 400);
+  const db = getAdminDb();
+  const ref = db.doc(workLogDocPath(actor.businessId, logId));
+  const snap = await ref.get();
+  if (!snap.exists) return fail("NOT_FOUND", 404);
+  const log = toWorkLog(snap.id, snap.data()!);
+  const own = Boolean(actor.employeeId) && log.employeeId === actor.employeeId && canUseOwnWorkLog(actor);
+  if (!own && !canViewAllWorkLogs(actor)) return fail("FORBIDDEN", 403);
+  const history = await ref.collection("history").orderBy("at", "desc").limit(50).get();
+  return { ok: true as const, items: history.docs.map((item) => toWorkLogHistoryItem(item.id, item.data())) };
 }
 
 export async function dismissOwnReminder(actor: ServerActor, date: unknown) {
@@ -526,75 +549,7 @@ export async function listLogs(actor: ServerActor, params: URLSearchParams) {
     to,
     logs: logs.sort((left, right) => right.date.localeCompare(left.date)),
     attendance,
-    canReopen: canReopenWorkLogs(actor),
   };
-}
-
-export async function reopenLog(actor: ServerActor, body: Record<string, unknown>) {
-  if (!canReopenWorkLogs(actor)) return fail("FORBIDDEN", 403);
-  const employeeId = typeof body.employeeId === "string" ? body.employeeId.trim() : "";
-  const date = body.date;
-  if (!employeeId || !isDateOnlyValue(date)) return fail("BAD_INPUT", 400);
-  const db = getAdminDb();
-  const employeeSnap = await db.doc(employeeDocPath(actor.businessId, employeeId)).get();
-  if (!employeeSnap.exists) return fail("NOT_FOUND", 404);
-  const today = todayInTimeZone(await businessTimeZone(db, actor.businessId));
-  if (date > today) return fail("FUTURE_DATE", 400);
-  const ref = db.doc(workLogDocPath(actor.businessId, workLogDocId(employeeId, date)));
-  const now = new Date();
-
-  const log = await db.runTransaction(async (transaction) => {
-    const snap = await transaction.get(ref);
-    const stored = snap.exists ? toWorkLog(snap.id, snap.data()!) : null;
-    const data = {
-      businessId: actor.businessId,
-      employeeId,
-      userId: stored?.userId || String(employeeSnap.get("userId") ?? ""),
-      date,
-      status: "DRAFT" as const,
-      version: (stored?.version ?? 0) + 1,
-      reopenedAt: now,
-      reopenedByUserId: actor.uid,
-      reopenedOn: today,
-      reminderDismissedAt: now,
-      updatedAt: now,
-      ...(stored ? {} : {
-        entries: [],
-        deletedEntryIds: [],
-        totalMinutes: 0,
-        projectIds: [],
-        clientIds: [],
-        savedAt: null,
-        savedByUserId: null,
-        autoSavedAt: null,
-        createdAt: now,
-      }),
-    };
-    transaction.set(ref, data, { merge: true });
-    return toWorkLog(ref.id, { ...(stored ? serializeForClient(stored) : {}), ...data });
-  });
-
-  await Promise.allSettled([
-    writeActivity({
-      businessId: actor.businessId,
-      actorUserId: actor.uid,
-      action: "work_log_reopened",
-      entityType: "workLog",
-      entityId: ref.id,
-      message: `פתיחה מחדש של יומן עבודה ${date}`,
-    }),
-    notifyEmployees({
-      businessId: actor.businessId,
-      employeeIds: [employeeId],
-      skipUserIds: [actor.uid],
-      title: "יומן העבודה נפתח לתיקון",
-      body: `היומן של ${date} נפתח מחדש וניתן לעדכן אותו עד סוף היום.`,
-      href: `/work-hours?tab=log&date=${date}`,
-      entityType: "workLog",
-      entityId: ref.id,
-    }),
-  ]);
-  return { ok: true as const, log };
 }
 
 // ---------------------------------------------------------------- cron

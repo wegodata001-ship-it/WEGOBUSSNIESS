@@ -15,6 +15,5 @@ export async function GET(request: Request) {
     to: result.to,
     logs: result.logs.map(serializeForClient),
     attendance: result.attendance,
-    canReopen: result.canReopen,
   });
 }
