@@ -1590,4 +1590,6 @@ export type MessageKey =
   | "workLog.team.reviewTitle"
   | "workLog.team.reviewHint"
   | "workLog.team.reviewOpen"
-  | "repeat.doneToday";
+  | "repeat.doneToday"
+  | "taskForm.create"
+  | "taskForm.clientTypeHint";

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, Check, ChevronDown, Plus, Search, X } from "lucide-react";
-import { inputClass } from "@/components/admin/ui";
+import { formLabelClass, inputClass, linkButtonClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { CLIENT_TYPES, type ClientType } from "@/lib/clients/client-types";
 import type { MessageKey } from "@/lib/i18n/types";
@@ -33,6 +33,53 @@ export function ClientTypeTags({ types, className = "" }: { types: ClientType[] 
         </span>
       ))}
     </span>
+  );
+}
+
+/** One in-place row for adding a name: field + "שמירה" + "ביטול" (no box around it). */
+export function InlineAddRow({
+  value,
+  onChange,
+  placeholder,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  placeholder: string;
+  busy: boolean;
+  onSave: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="mt-2 flex gap-2">
+      <input
+        autoFocus
+        className={inputClass}
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onSave();
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          }
+        }}
+      />
+      <button type="button" disabled={busy || !value.trim()} onClick={onSave} className="h-11 shrink-0 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white disabled:opacity-50">
+        {t("common.save")}
+      </button>
+      <button type="button" onClick={onCancel} className="h-11 shrink-0 rounded-xl px-3 text-sm font-medium text-slate-600 hover:bg-slate-100">
+        {t("common.cancel")}
+      </button>
+    </div>
   );
 }
 
@@ -152,7 +199,9 @@ export function ClientPicker({
   }
 
   return (
-    <div className="space-y-2" ref={rootRef}>
+    <div className="grid gap-x-4 gap-y-3 md:grid-cols-2" ref={rootRef}>
+      <div>
+      <span className={formLabelClass}>{t("common.client")}</span>
       <div className="relative">
         <button
           type="button"
@@ -221,53 +270,57 @@ export function ClientPicker({
       </div>
 
       {adding ? (
-        <div className="flex gap-2">
-          <input
-            autoFocus
-            className={inputClass}
-            value={newName}
-            placeholder={t("taskForm.newClientName")}
-            onChange={(event) => setNewName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                void addClient();
-              }
-            }}
-          />
-          <button type="button" disabled={busy || !newName.trim()} onClick={() => void addClient()} className="h-11 shrink-0 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-medium text-white disabled:opacity-50">
-            {t("common.save")}
-          </button>
-          <button type="button" onClick={() => setAdding(false)} className="h-11 shrink-0 rounded-xl px-2 text-sm text-slate-500 hover:bg-slate-100" aria-label={t("common.cancel")}>
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+        <InlineAddRow
+          value={newName}
+          onChange={setNewName}
+          placeholder={t("taskForm.newClientName")}
+          busy={busy}
+          onSave={() => void addClient()}
+          onCancel={() => setAdding(false)}
+        />
+      ) : !disabled ? (
+        <button
+          type="button"
+          className={`${linkButtonClass} mt-1`}
+          data-testid="task-client-add"
+          onClick={() => {
+            setAdding(true);
+            setNewName("");
+            setError("");
+          }}
+        >
+          <Plus className="h-3.5 w-3.5" /> {t("taskForm.newClient")}
+        </button>
       ) : null}
+      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+      </div>
 
-      {current ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-slate-500">{t("taskForm.clientType")}:</span>
+      <div>
+        <span className={formLabelClass}>{t("taskForm.clientType")}</span>
+        <div className="grid grid-cols-2 gap-2">
           {CLIENT_TYPES.map((type) => {
-            const on = current.clientTypes.includes(type);
+            const on = Boolean(current?.clientTypes.includes(type));
             return (
               <button
                 key={type}
                 type="button"
-                disabled={busy || disabled}
+                disabled={!current || busy || disabled}
                 aria-pressed={on}
                 onClick={() => void toggleType(type)}
-                className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-xs font-medium transition disabled:opacity-60 ${
-                  on ? "border-transparent bg-[var(--brand-primary)] text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                  on
+                    ? "border-[var(--brand-primary)] bg-[rgb(var(--brand-primary-rgb)/0.1)] text-[var(--brand-primary)]"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                {on ? <Check className="h-3 w-3" /> : null}
+                {on ? <Check className="h-4 w-4" /> : null}
                 {t(TYPE_KEYS[type])}
               </button>
             );
           })}
         </div>
-      ) : null}
-      {error ? <p className="text-xs text-red-600">{error}</p> : null}
+        {!current ? <p className="mt-1.5 text-xs text-slate-500">{t("taskForm.clientTypeHint")}</p> : null}
+      </div>
     </div>
   );
 }

@@ -30,7 +30,7 @@ test.describe("optional employee assignee selection", () => {
     await expect(page.getByTestId("draft-collaborators")).toHaveText("(none)");
     await expect(page.getByText(/מומלץ לבחור לפחות עובד/)).toHaveCount(0);
 
-    await page.getByRole("button", { name: "שמירת משימה" }).click();
+    await page.getByRole("button", { name: /^(יצירת משימה|שמירת משימה)$/ }).click();
     await expect(page.getByTestId("saved-payload")).toBeVisible();
     const payload = JSON.parse(await page.getByTestId("saved-payload").innerText()) as {
       assigneeId: string | null;
@@ -55,7 +55,7 @@ test.describe("optional employee assignee selection", () => {
     await expect(page.getByText(/מומלץ לבחור לפחות עובד/)).toHaveCount(0);
 
     await page.getByTestId("task-title-input").fill("משימה בלי שיבוץ");
-    await page.getByRole("button", { name: "שמירת משימה" }).click();
+    await page.getByRole("button", { name: /^(יצירת משימה|שמירת משימה)$/ }).click();
 
     const payload = JSON.parse(await page.getByTestId("saved-payload").innerText()) as {
       title: string;
@@ -91,7 +91,7 @@ test.describe("optional employee assignee selection", () => {
     await expect(page.getByTestId("draft-assignee-id")).toHaveText(SIHAM_EMPLOYEE_ID);
     await expect(page.getByTestId("draft-collaborators")).toHaveText(OWNER_EMPLOYEE_ID);
 
-    await page.getByRole("button", { name: "שמירת משימה" }).click();
+    await page.getByRole("button", { name: /^(יצירת משימה|שמירת משימה)$/ }).click();
     const payload = JSON.parse(await page.getByTestId("saved-payload").innerText()) as {
       assigneeId: string | null;
       collaboratorIds: string[];

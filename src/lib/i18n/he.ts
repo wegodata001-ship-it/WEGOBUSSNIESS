@@ -1437,4 +1437,6 @@ export const he: Record<MessageKey, string> = {
   "workLog.team.reviewHint": "משימות שעובדים פתחו וממתינות לבדיקה",
   "workLog.team.reviewOpen": "למשימות",
   "repeat.doneToday": "בוצע היום",
+  "taskForm.create": "יצירת משימה",
+  "taskForm.clientTypeHint": "בוחרים לקוח ואז מסמנים סוג",
 };

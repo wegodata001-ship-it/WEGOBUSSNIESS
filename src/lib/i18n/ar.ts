@@ -1437,4 +1437,6 @@ export const ar: Record<MessageKey, string> = {
   "workLog.team.reviewHint": "مهام فتحها موظفون وتنتظر المراجعة",
   "workLog.team.reviewOpen": "إلى المهام",
   "repeat.doneToday": "أُنجز اليوم",
+  "taskForm.create": "إنشاء مهمة",
+  "taskForm.clientTypeHint": "اختر زبونًا ثم حدّد النوع",
 };

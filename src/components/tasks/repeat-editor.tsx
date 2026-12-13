@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { formLabelClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { DateField } from "@/components/ui/date-fields";
 import type { MessageKey } from "@/lib/i18n/types";
@@ -61,13 +62,16 @@ export function RepeatEditor({
   }
 
   return (
-    <div className="space-y-2.5" data-testid="repeat-editor">
+    <div className="space-y-3" data-testid="repeat-editor">
+      <div>
+      <span className={formLabelClass}>{t("repeat.title")}</span>
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t("repeat.title")}>
         {REPEAT_KINDS.map((kind) => (
           <button key={kind} type="button" role="radio" aria-checked={value.kind === kind} className={chip(value.kind === kind)} onClick={() => setKind(kind)}>
             {t(KIND_KEYS[kind])}
           </button>
         ))}
+      </div>
       </div>
 
       {value.kind === "WEEKDAYS" ? (
@@ -124,7 +128,7 @@ export function RepeatEditor({
 
       {value.kind === "DAILY" || value.kind === "WEEKLY" || value.kind === "WEEKDAYS" ? (
         <label className="block max-w-xs">
-          <span className="mb-1 block text-xs text-slate-500">{t("repeat.until")}</span>
+          <span className={formLabelClass}>{t("repeat.until")}</span>
           <DateField
             clearable
             today={today}

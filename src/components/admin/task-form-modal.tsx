@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Building2, CalendarDays, ChevronDown, ClipboardList, FolderKanban, SlidersHorizontal, StickyNote, Users, Wallet } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { ColorPicker, PriorityPicker, TaskTypePicker } from "@/components/admin/form-chips";
 import { EmployeeMultiSelect } from "@/components/admin/employee-multi-select";
 import { TaskLibraryPicker } from "@/components/admin/task-library-picker";
 import { loadTaskFormAssets, persistTaskFormAssets, TaskFormAssets, type FormFileItem, type FormLinkItem } from "@/components/admin/task-form-assets";
-import { DatePicker, Field, GhostButton, Modal, ModalSection, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { DatePicker, GhostButton, Modal, PrimaryButton, formLabelClass, inputClass, linkButtonClass } from "@/components/admin/ui";
 import { ClientPicker } from "@/components/tasks/client-picker";
 import { ProjectField } from "@/components/tasks/project-field";
 import { RepeatEditor } from "@/components/tasks/repeat-editor";
@@ -419,164 +419,187 @@ export function TaskFormModal({
             <PrimaryButton disabled={busy || assetBusy} onClick={() => void retryAssets()}>{t("work.retryFailed")}</PrimaryButton>
           ) : (
             <PrimaryButton disabled={busy || assetBusy || !draft.title.trim()} onClick={() => void handleSave()}>
-              {busy || assetBusy ? t("work.saving") : t("work.saveTask")}
+              {busy || assetBusy ? t("work.saving") : draft.id ? t("work.saveTask") : t("taskForm.create")}
             </PrimaryButton>
           )}
         </div>
       }
     >
-      <div className="grid gap-3 md:grid-cols-2">
-        {/* 1 · למי? — first box, top-right in RTL */}
-        <ModalSection title={t("taskForm.q.who")} icon={<Building2 className="h-3.5 w-3.5" />}>
-          <ClientPicker
-            businessId={businessId}
-            clients={catalog.clients}
-            value={{ clientId: draft.clientId || null, clientName: draft.clientName }}
-            onClientsChange={catalog.setClients}
-            onChange={(client) => {
-              const currentProject = draftRef.current.projectId;
-              const group = catalog.clients.find((item) => (client.clientId ? item.clientId === client.clientId : item.name === client.clientName));
-              // A project of another client no longer fits.
-              const keepProject = !currentProject || !client.clientName || Boolean(group?.projects.some((item) => item.id === currentProject));
-              patchDraft({ clientId: client.clientId ?? "", clientName: client.clientName, projectId: keepProject ? currentProject : "" });
-            }}
-          />
-        </ModalSection>
+      <div className="space-y-5" data-testid="task-form">
+        {/* 1 · למי? — client + its type on one row */}
+        <FormStep n={1} title={t("taskForm.q.who")}>
+          <div className="md:col-span-2">
+            <ClientPicker
+              businessId={businessId}
+              clients={catalog.clients}
+              value={{ clientId: draft.clientId || null, clientName: draft.clientName }}
+              onClientsChange={catalog.setClients}
+              onChange={(client) => {
+                const currentProject = draftRef.current.projectId;
+                const group = catalog.clients.find((item) => (client.clientId ? item.clientId === client.clientId : item.name === client.clientName));
+                // A project of another client no longer fits.
+                const keepProject = !currentProject || !client.clientName || Boolean(group?.projects.some((item) => item.id === currentProject));
+                patchDraft({ clientId: client.clientId ?? "", clientName: client.clientName, projectId: keepProject ? currentProject : "" });
+              }}
+            />
+          </div>
+        </FormStep>
 
         {/* 2 · מה צריך לעשות? */}
-        <ModalSection title={t("taskForm.q.what")} icon={<ClipboardList className="h-3.5 w-3.5" />}>
-          {!replacing ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-slate-600">{t("work.currentTask")}: <span className="font-medium text-slate-900">{draft.title || "—"}</span></p>
-              <GhostButton onClick={() => setReplacing(true)}>{t("work.replaceTask")}</GhostButton>
-            </div>
-          ) : (
-            <TaskLibraryPicker items={libraryItems} onSelect={applyLibraryItem} onFreeText={startFreeText} />
-          )}
-          <input
-            className={inputClass}
-            data-testid="task-title-input"
-            aria-label={t("docs.taskName")}
-            placeholder={`${t("docs.taskName")} *`}
-            value={draft.title}
-            onChange={(event) => patchDraft({
-              title: event.target.value,
-              templateId: draftRef.current.freeText ? "" : draftRef.current.templateId,
-            })}
-          />
+        <FormStep n={2} title={t("taskForm.q.what")}>
+          <div className="md:col-span-2">
+            {!replacing ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-slate-600">{t("work.currentTask")}: <span className="font-medium text-slate-900">{draft.title || "—"}</span></p>
+                <button type="button" onClick={() => setReplacing(true)} className={linkButtonClass}>{t("work.replaceTask")}</button>
+              </div>
+            ) : (
+              <TaskLibraryPicker items={libraryItems} onSelect={applyLibraryItem} onFreeText={startFreeText} />
+            )}
+          </div>
+          <label className="block md:col-span-2">
+            <span className={formLabelClass}>{t("docs.taskName")} *</span>
+            <input
+              className={inputClass}
+              data-testid="task-title-input"
+              placeholder={t("docs.taskName")}
+              value={draft.title}
+              onChange={(event) => patchDraft({
+                title: event.target.value,
+                templateId: draftRef.current.freeText ? "" : draftRef.current.templateId,
+              })}
+            />
+          </label>
           {draft.freeText ? (
-            <label className="flex items-center gap-2 text-sm text-slate-700">
+            <label className="flex items-center gap-2 text-sm text-slate-700 md:col-span-2">
               <input type="checkbox" checked={draft.saveToLibrary} onChange={(event) => patchDraft({ saveToLibrary: event.target.checked })} />
               {t("work.saveToLibrary")}
             </label>
           ) : null}
-        </ModalSection>
+        </FormStep>
 
         {/* 3 · מתי? */}
-        <ModalSection title={t("taskForm.q.when")} icon={<CalendarDays className="h-3.5 w-3.5" />}>
-          <DatePicker
-            value={draft.startDate}
-            onChange={(startDate) => patchDraft({ startDate, dueDate: draftRef.current.dueDate || startDate })}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={t("work.startTime")}>
-              <input className={inputClass} dir="ltr" placeholder="09:00" value={draft.startTime} onChange={(event) => patchDraft({ startTime: event.target.value })} />
-            </Field>
-            <Field label={t("work.endTime")}>
-              <input className={inputClass} dir="ltr" placeholder="10:00" value={draft.endTime} onChange={(event) => patchDraft({ endTime: event.target.value })} />
-            </Field>
-          </div>
-          <RepeatEditor value={draft.repeat} startDate={draft.startDate} today={today} onChange={(repeat) => patchDraft({ repeat })} />
-        </ModalSection>
-
-        {/* 4 · מי מבצע? + זמן משוער */}
-        <ModalSection title={t("taskForm.q.doer")} icon={<Users className="h-3.5 w-3.5" />}>
-          <EmployeeMultiSelect
-            employees={employees}
-            value={participants}
-            excludeIds={excludeEmployeeIds}
-            disabled={Boolean(draft.id) && !canEditTeam}
-            placeholder={t("work.searchEmployee")}
-            onChange={setParticipants}
-          />
-          <p className="text-xs text-slate-500">
-            {participants.length
-              ? t("work.assignPrimary", { name: employees.find((item) => item.id === participants[0])?.displayName || participants[0] })
-              : t("work.participantsOptional")}
-          </p>
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-600">{t("taskForm.estimate")}</p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {ESTIMATES.map((hours) => (
-                <button
-                  key={hours}
-                  type="button"
-                  aria-pressed={Number(draft.estimatedHours) === hours}
-                  onClick={() => patchDraft({ estimatedHours: Number(draft.estimatedHours) === hours ? "" : String(hours) })}
-                  className={`inline-flex h-9 items-center rounded-full border px-3 text-xs font-medium ${
-                    Number(draft.estimatedHours) === hours ? "border-transparent bg-[var(--brand-primary)] text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  {hours < 1 ? t("taskForm.minutesShort", { n: String(hours * 60) }) : t("taskForm.hoursShort", { n: String(hours) })}
-                </button>
-              ))}
-              <input
-                className={`${inputClass} w-24`}
-                inputMode="decimal"
-                aria-label={t("taskForm.estimate")}
-                placeholder={t("taskForm.hoursPlaceholder")}
-                value={draft.estimatedHours}
-                onChange={(event) => patchDraft({ estimatedHours: event.target.value.replace(/[^\d.]/g, "") })}
+        <FormStep n={3} title={t("taskForm.q.when")}>
+          <div className="md:col-span-2 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="col-span-2 sm:col-span-1">
+              <span className={formLabelClass}>{t("common.date")}</span>
+              <DatePicker
+                value={draft.startDate}
+                onChange={(startDate) => patchDraft({ startDate, dueDate: draftRef.current.dueDate || startDate })}
               />
             </div>
+            <label className="block">
+              <span className={formLabelClass}>{t("work.startTime")}</span>
+              <input className={inputClass} dir="ltr" placeholder="09:00" value={draft.startTime} onChange={(event) => patchDraft({ startTime: event.target.value })} />
+            </label>
+            <label className="block">
+              <span className={formLabelClass}>{t("work.endTime")}</span>
+              <input className={inputClass} dir="ltr" placeholder="10:00" value={draft.endTime} onChange={(event) => patchDraft({ endTime: event.target.value })} />
+            </label>
           </div>
-        </ModalSection>
-      </div>
+          <div className="md:col-span-2">
+            <RepeatEditor value={draft.repeat} startDate={draft.startDate} today={today} onChange={(repeat) => patchDraft({ repeat })} />
+          </div>
+        </FormStep>
 
-      <div className="mt-3 rounded-2xl border border-slate-200">
-        <button
-          type="button"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((state) => !state)}
-          className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-slate-700"
-          data-testid="task-more-toggle"
-        >
-          <span className="inline-flex items-center gap-2"><SlidersHorizontal className="h-4 w-4 text-[var(--brand-primary)]" /> {t("taskForm.more")}</span>
-          <span className="text-xs font-normal text-slate-500">{moreSummary}</span>
-          <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition ${moreOpen ? "rotate-180" : ""}`} />
-        </button>
-        {moreOpen ? (
-          <div className="grid gap-3 border-t border-slate-100 p-3 md:p-4">
-            <ModalSection title={t("common.project")} icon={<FolderKanban className="h-3.5 w-3.5" />}>
-              <ProjectField
-                businessId={businessId}
-                projects={projects}
-                clients={catalog.clients}
-                client={{ clientId: draft.clientId || null, clientName: draft.clientName }}
-                value={draft.projectId}
-                onChange={(projectId, client) => patchDraft(client
-                  ? { projectId, clientId: client.clientId ?? "", clientName: client.clientName }
-                  : { projectId })}
-                onCreated={async () => {
-                  await Promise.all([catalog.reload(), onCatalogRefresh()]);
-                }}
-              />
-              {projectsError ? (
-                <p className="text-sm text-red-600">{projectsError === "FORBIDDEN" ? t("work.noProjectAccess") : t("work.projectsLoadFailed")}</p>
-              ) : null}
-            </ModalSection>
-            <ModalSection title={t("taskForm.section.details")} icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
-              <Field label={t("work.taskType")}>
+        {/* 4 · מי מבצע? + זמן משוער on one row */}
+        <FormStep n={4} title={t("taskForm.q.doer")}>
+          <div>
+            <span className={formLabelClass}>{t("work.participants")}</span>
+            <EmployeeMultiSelect
+              employees={employees}
+              value={participants}
+              excludeIds={excludeEmployeeIds}
+              disabled={Boolean(draft.id) && !canEditTeam}
+              placeholder={t("work.searchEmployee")}
+              onChange={setParticipants}
+            />
+            <p className="mt-1.5 text-xs text-slate-500">
+              {participants.length
+                ? t("work.assignPrimary", { name: employees.find((item) => item.id === participants[0])?.displayName || participants[0] })
+                : t("work.participantsOptional")}
+            </p>
+          </div>
+          <div>
+            <span className={formLabelClass}>{t("taskForm.estimate")}</span>
+            <input
+              className={inputClass}
+              inputMode="decimal"
+              aria-label={t("taskForm.estimate")}
+              placeholder={t("taskForm.hoursPlaceholder")}
+              value={draft.estimatedHours}
+              onChange={(event) => patchDraft({ estimatedHours: event.target.value.replace(/[^\d.]/g, "") })}
+            />
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {ESTIMATES.map((hours) => {
+                const on = Number(draft.estimatedHours) === hours;
+                return (
+                  <button
+                    key={hours}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => patchDraft({ estimatedHours: on ? "" : String(hours) })}
+                    className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-medium transition ${
+                      on ? "border-transparent bg-[var(--brand-primary)] text-white" : "border-[var(--line)] bg-transparent text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {hours < 1 ? t("taskForm.minutesShort", { n: String(hours * 60) }) : t("taskForm.hoursShort", { n: String(hours) })}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </FormStep>
+
+        {/* פרטים נוספים — a plain text row that opens downward */}
+        <section className="border-t border-[var(--line)] pt-4">
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((state) => !state)}
+            className="flex w-full items-center gap-2 text-start text-sm font-semibold text-slate-700 hover:text-slate-900"
+            data-testid="task-more-toggle"
+          >
+            <ChevronDown className={`h-4 w-4 shrink-0 text-[var(--brand-primary)] transition ${moreOpen ? "rotate-180" : ""}`} />
+            <span>{t("taskForm.more")}</span>
+            {moreSummary ? <span className="min-w-0 truncate text-xs font-normal text-slate-500">· {moreSummary}</span> : null}
+          </button>
+          {moreOpen ? (
+            <div className="mt-4 grid gap-x-4 gap-y-4 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <span className={formLabelClass}>{t("common.project")}</span>
+                <ProjectField
+                  businessId={businessId}
+                  projects={projects}
+                  clients={catalog.clients}
+                  client={{ clientId: draft.clientId || null, clientName: draft.clientName }}
+                  value={draft.projectId}
+                  onChange={(projectId, client) => patchDraft(client
+                    ? { projectId, clientId: client.clientId ?? "", clientName: client.clientName }
+                    : { projectId })}
+                  onCreated={async () => {
+                    await Promise.all([catalog.reload(), onCatalogRefresh()]);
+                  }}
+                />
+                {projectsError ? (
+                  <p className="mt-1.5 text-sm text-red-600">{projectsError === "FORBIDDEN" ? t("work.noProjectAccess") : t("work.projectsLoadFailed")}</p>
+                ) : null}
+              </div>
+              <div className="md:col-span-2">
+                <span className={formLabelClass}>{t("work.taskType")}</span>
                 <TaskTypePicker value={draft.taskType} onChange={(taskType: TaskKind) => patchDraft({ taskType })} />
-              </Field>
-              <Field label={t("work.taskColor")}>
-                <ColorPicker value={draft.color} onChange={(color) => patchDraft({ color })} />
-              </Field>
-              <Field label={t("common.priority")}>
+              </div>
+              <div>
+                <span className={formLabelClass}>{t("common.priority")}</span>
                 <PriorityPicker value={draft.priority} onChange={(priority) => patchDraft({ priority })} />
-              </Field>
+              </div>
+              <div>
+                <span className={formLabelClass}>{t("work.taskColor")}</span>
+                <ColorPicker value={draft.color} onChange={(color) => patchDraft({ color })} />
+              </div>
               {showStatus ? (
-                <Field label={t("common.status")}>
+                <label className="block">
+                  <span className={formLabelClass}>{t("common.status")}</span>
                   <select
                     className={inputClass}
                     data-testid="task-status-select"
@@ -602,72 +625,90 @@ export function TaskFormModal({
                       <option key={item.id} value={item.id}>{statusDefinitionName(item, locale)}</option>
                     ))}
                   </select>
-                </Field>
+                </label>
               ) : null}
-            </ModalSection>
-            {canSetPrice ? (
-              <ModalSection title={t("finance.taskBilling")} icon={<Wallet className="h-3.5 w-3.5" />}>
-                <div className="flex flex-col gap-2 text-sm">
-                  <label className="inline-flex items-center gap-2">
-                    <input type="radio" name="task-billing-mode" checked={draft.billingMode !== "BILLABLE"} onChange={() => patchDraft({ billingMode: "INCLUDED", priceBeforeVat: "", priceVatMode: "EXCLUDING_VAT" })} />
-                    {t("finance.billingIncluded")}
-                  </label>
-                  <label className="inline-flex items-center gap-2">
-                    <input type="radio" name="task-billing-mode" checked={draft.billingMode === "BILLABLE"} onChange={() => patchDraft({ billingMode: "BILLABLE" })} />
-                    {t("finance.billingBillable")}
-                  </label>
-                </div>
-                {draft.billingMode === "BILLABLE" ? (
-                  <>
-                    <Field label={t("finance.taskAmount")}>
-                      <input className={inputClass} inputMode="decimal" value={draft.priceBeforeVat} onChange={(event) => patchDraft({ priceBeforeVat: event.target.value })} placeholder="₪" />
-                    </Field>
-                    <div className="mt-2 flex flex-col gap-2 text-sm">
-                      <label className="inline-flex items-center gap-2">
-                        <input type="radio" name="task-price-vat-mode" checked={draft.priceVatMode === "INCLUDING_VAT"} onChange={() => patchDraft({ priceVatMode: "INCLUDING_VAT" })} />
-                        {t("finance.vatModeIncluding")}
+              {canSetPrice ? (
+                <div className="md:col-span-2">
+                  <span className={formLabelClass}>{t("finance.taskBilling")}</span>
+                  <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-700">
+                    <label className="inline-flex items-center gap-2">
+                      <input type="radio" name="task-billing-mode" checked={draft.billingMode !== "BILLABLE"} onChange={() => patchDraft({ billingMode: "INCLUDED", priceBeforeVat: "", priceVatMode: "EXCLUDING_VAT" })} />
+                      {t("finance.billingIncluded")}
+                    </label>
+                    <label className="inline-flex items-center gap-2">
+                      <input type="radio" name="task-billing-mode" checked={draft.billingMode === "BILLABLE"} onChange={() => patchDraft({ billingMode: "BILLABLE" })} />
+                      {t("finance.billingBillable")}
+                    </label>
+                  </div>
+                  {draft.billingMode === "BILLABLE" ? (
+                    <div className="mt-3 grid gap-x-4 gap-y-3 md:grid-cols-2">
+                      <label className="block">
+                        <span className={formLabelClass}>{t("finance.taskAmount")}</span>
+                        <input className={inputClass} inputMode="decimal" value={draft.priceBeforeVat} onChange={(event) => patchDraft({ priceBeforeVat: event.target.value })} placeholder="₪" />
                       </label>
-                      <label className="inline-flex items-center gap-2">
-                        <input type="radio" name="task-price-vat-mode" checked={draft.priceVatMode === "EXCLUDING_VAT"} onChange={() => patchDraft({ priceVatMode: "EXCLUDING_VAT" })} />
-                        {t("finance.vatModeExcluding")}
-                      </label>
+                      <div className="flex flex-col justify-end gap-2 text-sm text-slate-700">
+                        <label className="inline-flex items-center gap-2">
+                          <input type="radio" name="task-price-vat-mode" checked={draft.priceVatMode === "INCLUDING_VAT"} onChange={() => patchDraft({ priceVatMode: "INCLUDING_VAT" })} />
+                          {t("finance.vatModeIncluding")}
+                        </label>
+                        <label className="inline-flex items-center gap-2">
+                          <input type="radio" name="task-price-vat-mode" checked={draft.priceVatMode === "EXCLUDING_VAT"} onChange={() => patchDraft({ priceVatMode: "EXCLUDING_VAT" })} />
+                          {t("finance.vatModeExcluding")}
+                        </label>
+                      </div>
+                      {(() => {
+                        const parsed = parseMoney(draft.priceBeforeVat);
+                        if (parsed === null || parsed < 0) return null;
+                        const preview = calculateEnteredPriceWithVat(parsed, vatRate, draft.priceVatMode);
+                        return (
+                          <div className="grid gap-1 text-sm text-slate-700 sm:grid-cols-3 md:col-span-2">
+                            <p>{t("finance.beforeVat")}: <span className="font-medium">{formatIls(preview.priceBeforeVat)}</span></p>
+                            <p>{t("finance.vatAmount")}: <span className="font-medium">{formatIls(preview.vatAmount)}</span></p>
+                            <p>{t("finance.inclVatShort")}: <span className="font-medium">{formatIls(preview.priceIncludingVat)}</span></p>
+                          </div>
+                        );
+                      })()}
                     </div>
-                    {(() => {
-                      const parsed = parseMoney(draft.priceBeforeVat);
-                      if (parsed === null || parsed < 0) return null;
-                      const preview = calculateEnteredPriceWithVat(parsed, vatRate, draft.priceVatMode);
-                      return (
-                        <div className="mt-3 grid gap-1 text-sm text-slate-700 sm:grid-cols-3">
-                          <p>{t("finance.beforeVat")}: <span className="font-medium">{formatIls(preview.priceBeforeVat)}</span></p>
-                          <p>{t("finance.vatAmount")}: <span className="font-medium">{formatIls(preview.vatAmount)}</span></p>
-                          <p>{t("finance.inclVatShort")}: <span className="font-medium">{formatIls(preview.priceIncludingVat)}</span></p>
-                        </div>
-                      );
-                    })()}
-                  </>
-                ) : (
-                  <p className="mt-2 text-xs text-slate-500">{t("finance.billingIncludedHint")}</p>
-                )}
-              </ModalSection>
-            ) : null}
-            <ModalSection title={t("taskForm.section.notes")} icon={<StickyNote className="h-3.5 w-3.5" />}>
-              <textarea className={`${inputClass} h-24 py-2`} aria-label={t("common.notes")} value={draft.description} onChange={(event) => patchDraft({ description: event.target.value })} />
-              <TaskFormAssets
-                businessId={businessId}
-                taskId={boundTaskId || draft.id}
-                canManage
-                files={files}
-                links={links}
-                onFilesChange={setFiles}
-                onLinksChange={setLinks}
-              />
-            </ModalSection>
-          </div>
-        ) : null}
+                  ) : (
+                    <p className="mt-1.5 text-xs text-slate-500">{t("finance.billingIncludedHint")}</p>
+                  )}
+                </div>
+              ) : null}
+              <label className="block md:col-span-2">
+                <span className={formLabelClass}>{t("common.notes")}</span>
+                <textarea className={`${inputClass} h-24 py-2`} value={draft.description} onChange={(event) => patchDraft({ description: event.target.value })} />
+              </label>
+              <div className="md:col-span-2">
+                <TaskFormAssets
+                  businessId={businessId}
+                  taskId={boundTaskId || draft.id}
+                  canManage
+                  files={files}
+                  links={links}
+                  onFilesChange={setFiles}
+                  onLinksChange={setLinks}
+                />
+              </div>
+            </div>
+          ) : null}
+        </section>
       </div>
       {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
       {assetError ? <p className="mt-2 text-sm text-rose-600">{assetError}</p> : null}
       {uploadProgress ? <p className="mt-2 text-sm text-slate-500">{uploadProgress}</p> : null}
     </Modal>
+  );
+}
+
+/** One question of the form: a small bold title with an amber number, its fields under it, a thin line above. */
+function FormStep({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-[var(--line)] pt-5 first:border-t-0 first:pt-0">
+      <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900">
+        <span aria-hidden className="brand-gold-bg flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold">{n}</span>
+        {title}
+      </h3>
+      <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">{children}</div>
+    </section>
   );
 }

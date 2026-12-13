@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, X } from "lucide-react";
-import { inputClass } from "@/components/admin/ui";
+import { Plus } from "lucide-react";
+import { inputClass, linkButtonClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { createProjectRequest } from "@/lib/work-catalog/client";
 import type { PickerClient } from "@/lib/work-log/client";
 import type { Project } from "@/types/department";
-import type { ClientValue } from "@/components/tasks/client-picker";
+import { InlineAddRow, type ClientValue } from "@/components/tasks/client-picker";
 
 /**
  * Project for the task. With a client chosen, only that client's projects are listed.
@@ -84,58 +84,42 @@ export function ProjectField({
   const isPending = Boolean(value) && (pending.has(value) || created.some((item) => item.id === value && item.pending));
 
   return (
-    <div className="space-y-2">
-      <div className="flex gap-2">
-        <select className={inputClass} value={value} disabled={disabled} onChange={(event) => pick(event.target.value)} data-testid="task-project-select">
-          <option value="">{group ? t("taskForm.noProjectForClient") : t("work.pickProject")}</option>
-          {options.map((item) => (
-            <option key={item.id} value={item.id}>{item.name}</option>
-          ))}
-        </select>
-        {!adding && !disabled ? (
-          <button
-            type="button"
-            onClick={() => {
-              setAdding(true);
-              setError("");
-            }}
-            className="inline-flex h-11 shrink-0 items-center gap-1 rounded-xl border border-dashed border-slate-300 px-3 text-sm font-medium text-[var(--brand-primary)] hover:bg-amber-50"
-            data-testid="task-project-add"
-          >
-            <Plus className="h-4 w-4" /> <span className="hidden sm:inline">{t("taskForm.newProject")}</span>
-          </button>
-        ) : null}
-      </div>
-      {isPending ? <p className="text-xs font-medium text-amber-700">{t("taskForm.projectPending")}</p> : null}
+    <div>
+      <select className={inputClass} value={value} disabled={disabled} onChange={(event) => pick(event.target.value)} data-testid="task-project-select">
+        <option value="">{group ? t("taskForm.noProjectForClient") : t("work.pickProject")}</option>
+        {options.map((item) => (
+          <option key={item.id} value={item.id}>{item.name}</option>
+        ))}
+      </select>
+      {isPending ? <p className="mt-1.5 text-xs font-medium text-amber-700">{t("taskForm.projectPending")}</p> : null}
       {adding ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-2">
-          <div className="flex gap-2">
-            <input
-              autoFocus
-              className={inputClass}
-              value={name}
-              placeholder={t("work.projectName")}
-              onChange={(event) => setName(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void save();
-                }
-              }}
-            />
-            <button type="button" disabled={busy || !name.trim()} onClick={() => void save()} className="h-11 shrink-0 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-medium text-white disabled:opacity-50">
-              {t("common.save")}
-            </button>
-            <button type="button" onClick={() => setAdding(false)} aria-label={t("common.cancel")} className="h-11 shrink-0 rounded-xl px-2 text-slate-500 hover:bg-white">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-600">
+        <>
+          <InlineAddRow
+            value={name}
+            onChange={setName}
+            placeholder={t("work.projectName")}
+            busy={busy}
+            onSave={() => void save()}
+            onCancel={() => setAdding(false)}
+          />
+          <p className="mt-1.5 text-xs text-slate-500">
             {client.clientName ? t("taskForm.projectForClient", { client: client.clientName }) : t("taskForm.projectNoClient")}
           </p>
-          {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
-        </div>
+        </>
+      ) : !disabled ? (
+        <button
+          type="button"
+          onClick={() => {
+            setAdding(true);
+            setError("");
+          }}
+          className={`${linkButtonClass} mt-1`}
+          data-testid="task-project-add"
+        >
+          <Plus className="h-3.5 w-3.5" /> {t("taskForm.newProject")}
+        </button>
       ) : null}
+      {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
     </div>
   );
 }
