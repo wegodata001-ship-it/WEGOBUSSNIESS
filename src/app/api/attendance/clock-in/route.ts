@@ -5,8 +5,9 @@ import { dateTimeInZone } from "@/lib/admin/meeting-time";
 import { actorCan, requireActor } from "@/lib/auth/server-actor";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { DEFAULT_TIMEZONE } from "@/lib/env";
+import { sanitizeClockInExtras } from "@/lib/attendance/workplace";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { businessDocPath, workSessionsPath } from "@/lib/firebase/paths";
+import { businessDocPath, clientDocPath, workSessionsPath } from "@/lib/firebase/paths";
 
 export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
@@ -41,6 +42,19 @@ export async function POST(request: Request) {
 
   const now = new Date();
   const zoned = dateTimeInZone(now, timeZone);
+  // Optional workplace + one-time location. Older pages send none of these.
+  const extras = sanitizeClockInExtras(body, now);
+  if (extras.workplaceClientId) {
+    const clientSnap = await db.doc(clientDocPath(businessId, extras.workplaceClientId)).get().catch(() => null);
+    const clientData = clientSnap?.exists ? clientSnap.data() : null;
+    if (clientData) {
+      const name = [clientData.name, clientData.displayName, clientData.companyName]
+        .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+      if (name) extras.workplaceClientName = name.trim();
+    } else {
+      extras.workplaceClientId = null;
+    }
+  }
   const ref = db.collection(workSessionsPath(businessId)).doc();
   await ref.set({
     businessId,
@@ -56,6 +70,13 @@ export async function POST(request: Request) {
     durationMinutes: null,
     status: "OPEN",
     note: null,
+    ...(extras.workplace ? {
+      workplace: extras.workplace,
+      workplaceClientId: extras.workplaceClientId,
+      workplaceClientName: extras.workplaceClientName,
+    } : {}),
+    ...(extras.geoStatus ? { geoStatus: extras.geoStatus } : {}),
+    ...(extras.geo ? { geo: extras.geo } : {}),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -69,5 +90,5 @@ export async function POST(request: Request) {
     message: "כניסה לעבודה",
   });
 
-  return NextResponse.json({ ok: true, sessionId: ref.id, startTime: zoned?.time ?? null });
+  return NextResponse.json({ ok: true, sessionId: ref.id, startTime: zoned?.time ?? null, workplace: extras.workplace });
 }
