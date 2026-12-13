@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>WEGO Business</title>
+<script>
+try {
+  var d = document.documentElement;
+  var t = localStorage.getItem("wego.theme");
+  if (t === "dark" || ((!t || t === "system") && matchMedia("(prefers-color-scheme: dark)").matches)) d.className = "dark";
+  if (localStorage.getItem("wego.language") === "ar") d.lang = "ar";
+} catch (e) {}
+</script>
+<style>
+  :root { --bg: #f3ece2; --surface: #fffbf5; --line: #e7dccd; --text: #1e2b45; --muted: #6f7787; --primary: #c85a32; }
+  html.dark { --bg: #121a2b; --surface: #1a2438; --line: #2b3754; --text: #f3eee7; --muted: #a5a9b4; --primary: #e0744a; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+    padding: max(1.5rem, env(safe-area-inset-top)) 1.25rem max(1.5rem, env(safe-area-inset-bottom));
+    background: var(--bg); color: var(--text);
+    font-family: "Heebo", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  }
+  .card {
+    width: 100%; max-width: 400px; text-align: center; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 24px; padding: 2rem 1.5rem;
+    box-shadow: 0 24px 70px rgba(13, 18, 64, 0.12);
+  }
+  .logo { width: 76px; height: 76px; border-radius: 999px; padding: 3px;
+    background: linear-gradient(135deg, #f0c56e 0%, #e5a93c 50%, #c98a1e 100%); margin: 0 auto 1rem; }
+  .logo img { width: 100%; height: 100%; border-radius: 999px; display: block; }
+  h1 { font-size: 1.35rem; margin: 0 0 .5rem; }
+  p { margin: 0 0 1.5rem; color: var(--muted); font-size: .95rem; line-height: 1.6; }
+  button {
+    min-height: 44px; padding: 0 1.5rem; border: 0; border-radius: 14px; cursor: pointer;
+    background: var(--primary); color: #fff; font: inherit; font-weight: 600;
+  }
+  [data-lang="ar"] { display: none; }
+  html[lang="ar"] [data-lang="he"] { display: none; }
+  html[lang="ar"] [data-lang="ar"] { display: revert; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo"><img src="/brand/wego-logo-192.png" alt="WEGO Business" width="70" height="70"></div>
+    <h1 data-lang="he">אין חיבור לאינטרנט</h1>
+    <h1 data-lang="ar">لا يوجد اتصال بالإنترنت</h1>
+    <p data-lang="he">המערכת עובדת עם מידע חי, ולכן צריך חיבור לאינטרנט. בדקו את החיבור ונסו שוב.</p>
+    <p data-lang="ar">يعمل النظام ببيانات مباشرة، لذلك يلزم الاتصال بالإنترنت. تحقّقوا من الاتصال وحاولوا مجددًا.</p>
+    <button type="button" onclick="location.reload()"><span data-lang="he">לנסות שוב</span><span data-lang="ar">حاول مجددًا</span></button>
+  </main>
+</body>
+</html>

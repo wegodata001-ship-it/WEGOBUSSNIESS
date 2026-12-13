@@ -21,6 +21,13 @@ const arabic = Noto_Sans_Arabic({
 export const metadata: Metadata = {
   title: APP_NAME,
   description: "WEGO Business — מערכת ניהול המשרד",
+  applicationName: "WEGO Business",
+  appleWebApp: {
+    capable: true,
+    title: "WEGO",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {

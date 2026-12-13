@@ -1621,4 +1621,11 @@ export type MessageKey =
   | "dash.meetingsHeading"
   | "dash.showMore"
   | "dash.showLess"
-  | "dash.beforeStart";
+  | "dash.beforeStart"
+  | "pwa.install"
+  | "pwa.installIos"
+  | "pwa.iosTitle"
+  | "pwa.iosIntro"
+  | "pwa.iosStepShare"
+  | "pwa.iosStepAdd"
+  | "pwa.iosDone";

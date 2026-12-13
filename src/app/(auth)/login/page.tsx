@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { LoginForm } from "@/components/auth/login-form";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { BrandLogo } from "@/components/ui/brand-logo";
@@ -131,6 +132,9 @@ function LoginContent() {
               <LoginForm />
             </div>
             <p className="mt-4 text-center text-xs text-[var(--text-muted)] [@media(max-height:820px)]:hidden">{t("auth.cornerTagline")}</p>
+            <div className="mt-2 flex justify-center">
+              <InstallAppButton variant="link" />
+            </div>
           </div>
         </div>
       </section>

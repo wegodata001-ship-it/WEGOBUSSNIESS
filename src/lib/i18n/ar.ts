@@ -1468,4 +1468,11 @@ export const ar: Record<MessageKey, string> = {
   "dash.showMore": "عرض المزيد ({count})",
   "dash.showLess": "عرض أقل",
   "dash.beforeStart": "لا توجد بيانات – قبل بدء استخدام النظام",
+  "pwa.install": "تثبيت التطبيق",
+  "pwa.installIos": "التثبيت على الآيفون",
+  "pwa.iosTitle": "تثبيت WEGO على الآيفون",
+  "pwa.iosIntro": "هكذا تضيفون النظام إلى الشاشة الرئيسية ليُفتح كتطبيق:",
+  "pwa.iosStepShare": "اضغطوا على زر «مشاركة» في شريط Safari",
+  "pwa.iosStepAdd": "اختاروا «إضافة إلى الشاشة الرئيسية»",
+  "pwa.iosDone": "فهمت",
 };

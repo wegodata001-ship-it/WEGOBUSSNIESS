@@ -9,6 +9,7 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { InstallAppButton } from "@/components/pwa/install-app-button";
 import { relativeTimeLabel } from "@/lib/admin/relative-time";
 import { APP_NAME } from "@/lib/env";
 
@@ -152,6 +153,7 @@ export function Topbar({
                 <Settings className="h-4 w-4" />
                 {t("nav.settings")}
               </Link>
+              <InstallAppButton variant="menu" onDone={() => setOpen(false)} />
               <button type="button" onClick={onLogout} className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">
                 <LogOut className="h-4 w-4" />
                 {t("nav.logout")}

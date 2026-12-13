@@ -180,7 +180,7 @@ export function Sidebar({
       <ScrollHint direction="down" visible={scroll.hints.down} label={t("shell.scrollDown")} onClick={() => scroll.scrollBy(1)} />
       </div>
 
-      <div className="relative border-t border-white/10 p-4">
+      <div className="relative border-t border-white/10 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full brand-gold-bg text-sm font-bold">
             {(user.displayName || user.email).slice(0, 1)}

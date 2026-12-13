@@ -62,7 +62,7 @@ export function AccessibilityWidget() {
       <button
         ref={buttonRef}
         type="button"
-        className="pointer-events-auto absolute start-4 bottom-24 inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-lg hover:bg-slate-50 lg:bottom-6"
+        className="pointer-events-auto absolute start-4 bottom-[calc(6rem+env(safe-area-inset-bottom))] inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-lg hover:bg-slate-50 lg:bottom-6"
         aria-label={t("a11y.open")}
         aria-expanded={open}
         aria-controls="wego-a11y-panel"
@@ -86,7 +86,7 @@ export function AccessibilityWidget() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="wego-a11y-title"
-            className="pointer-events-auto absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 shadow-2xl lg:inset-x-auto lg:start-4 lg:bottom-20 lg:w-[22rem] lg:rounded-3xl"
+            className="pointer-events-auto absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl lg:pb-5 lg:inset-x-auto lg:start-4 lg:bottom-20 lg:w-[22rem] lg:rounded-3xl"
           >
             <div className="mb-4 flex items-center justify-between">
               <h2 id="wego-a11y-title" className="text-lg font-semibold text-slate-900">{t("a11y.title")}</h2>
