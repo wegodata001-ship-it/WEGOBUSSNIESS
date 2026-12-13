@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { AttendanceCard } from "@/components/admin/attendance-card";
+import { AttendanceGapReport } from "@/components/admin/attendance-gap-report";
+import { MapLink, WorkplaceBadge } from "@/components/admin/workplace-badge";
 import { DatePicker, Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -44,6 +46,7 @@ export function AttendanceView() {
   const [clockOut, setClockOut] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<"sheet" | "gaps">("sheet");
 
   const records = useMemo(() => {
     return attendanceSessions(data.sessions).filter((session) => {
@@ -158,7 +161,7 @@ export function AttendanceView() {
       <PageHeader
         title={viewAll ? t("attendance.titleSheet") : t("attendance.titleMine")}
         actions={
-          viewAll ? (
+          viewAll && tab === "sheet" ? (
             <>
               <PrimaryButton onClick={exportCsv}>{t("attendance.exportExcel")}</PrimaryButton>
               <PrimaryButton onClick={() => window.print()}>{t("attendance.exportPdf")}</PrimaryButton>
@@ -167,6 +170,30 @@ export function AttendanceView() {
         }
       />
 
+      {viewAll ? (
+        <div className="flex gap-1 rounded-2xl border border-slate-200 bg-white p-1" role="tablist">
+          {(["sheet", "gaps"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              data-testid={`attendance-tab-${key}`}
+              onClick={() => setTab(key)}
+              className={`flex-1 rounded-xl px-3 py-2 text-sm font-medium transition ${
+                tab === key ? "bg-[var(--brand-primary)] text-white" : "text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {t(key === "sheet" ? "attendance.tab.sheet" : "attendance.tab.gaps")}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {viewAll && tab === "gaps" ? (
+        <AttendanceGapReport businessId={businessId} today={today} employees={data.employees} sessions={data.sessions} />
+      ) : (
+      <>
       <AttendanceCard
         businessId={business.id}
         employeeId={myEmployeeId}
@@ -224,6 +251,7 @@ export function AttendanceView() {
               <th className="px-3 py-2 text-start">{t("attendance.out")}</th>
               <th className="px-3 py-2 text-start">{t("attendance.total")}</th>
               <th className="px-3 py-2 text-start">{t("attendance.status")}</th>
+              <th className="px-3 py-2 text-start">{t("attendance.workplace.label")}</th>
               <th className="px-3 py-2 text-start">{t("attendance.note")}</th>
               {canManage ? <th className="px-3 py-2" /> : null}
             </tr>
@@ -237,6 +265,12 @@ export function AttendanceView() {
                 <td className="px-3 py-2 tabular-nums">{session.endTime ?? "—"}</td>
                 <td className="px-3 py-2">{formatMinutes(sessionMinutes(session))}</td>
                 <td className="px-3 py-2">{attendanceStatusLabel(session.status, wordsLocale)}</td>
+                <td className="px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <WorkplaceBadge workplace={session.workplace} clientName={session.workplaceClientName} />
+                    <MapLink geo={session.geo} />
+                  </div>
+                </td>
                 <td className="px-3 py-2">{session.note ?? "—"}</td>
                 {canManage ? (
                   <td className="px-3 py-2">
@@ -289,6 +323,9 @@ export function AttendanceView() {
                 <p className="font-medium tabular-nums">{session.endTime ?? "—"}</p>
               </div>
             </div>
+            {session.workplace ? (
+              <div className="mt-3"><WorkplaceBadge workplace={session.workplace} clientName={session.workplaceClientName} /></div>
+            ) : null}
             <p className="mt-3 text-sm">{t("attendance.total")}: {formatDurationWords(sessionMinutes(session), wordsLocale)}</p>
             <p className="mt-1 text-xs text-emerald-700">
               {session.status === "CLOSED" ? `✓ ${t("attendance.completed")}` : t("attendance.working")}
@@ -296,6 +333,9 @@ export function AttendanceView() {
           </button>
         ))}
       </div>
+
+      </>
+      )}
 
       {edit ? (
         <Modal title={t("attendance.edit")} onClose={() => setEdit(null)}>

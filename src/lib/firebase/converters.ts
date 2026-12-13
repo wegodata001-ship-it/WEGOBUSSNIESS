@@ -34,8 +34,8 @@ import type { TaskTemplate } from "@/types/task-template";
 import { taskLibraryKey } from "@/lib/admin/task-library";
 import { isDoneTaskStatus, TASK_BILLING_MODES, TASK_PRIORITIES, TASK_STATUSES } from "@/types/task";
 import type { AppUser } from "@/types/user";
-import type { WorkSession, WorkSessionKind, WorkSessionStatus } from "@/types/work-hours";
-import { WORK_SESSION_KINDS, WORK_SESSION_STATUSES } from "@/types/work-hours";
+import type { GeoStatus, Workplace, WorkSession, WorkSessionGeo, WorkSessionKind, WorkSessionStatus } from "@/types/work-hours";
+import { GEO_STATUSES, WORK_SESSION_KINDS, WORK_SESSION_STATUSES, WORKPLACES } from "@/types/work-hours";
 import { REQUEST_STATUSES } from "@/types/logistics";
 import { MEETING_STATUSES, MEETING_TYPES } from "@/types/meeting";
 import { dateTimeInZone, toSafeDate, zonedDateTime } from "@/lib/admin/meeting-time";
@@ -459,6 +459,23 @@ function uniqueStrings(values: string[]) {
   return [...new Set(values.filter((item) => item.trim()))];
 }
 
+function toSessionGeo(value: unknown): WorkSessionGeo | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.lat !== "number" || typeof raw.lng !== "number") return null;
+  if (!Number.isFinite(raw.lat) || !Number.isFinite(raw.lng)) return null;
+  return {
+    lat: raw.lat,
+    lng: raw.lng,
+    accuracy: typeof raw.accuracy === "number" && Number.isFinite(raw.accuracy) ? raw.accuracy : null,
+    capturedAt: typeof raw.capturedAt === "string" ? raw.capturedAt : "",
+  };
+}
+
+function asOptionalOneOf<T extends string>(value: unknown, allowed: readonly T[]): T | null {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : null;
+}
+
 export function toWorkSession(id: string, data: DocumentData): WorkSession {
   const taskId = asNullableString(data.taskId);
   return {
@@ -476,6 +493,11 @@ export function toWorkSession(id: string, data: DocumentData): WorkSession {
     durationMinutes: asNumber(data.durationMinutes),
     status: asOneOf<WorkSessionStatus>(data.status, WORK_SESSION_STATUSES, "OPEN"),
     note: asNullableString(data.note),
+    workplace: asOptionalOneOf<Workplace>(data.workplace, WORKPLACES),
+    workplaceClientId: asNullableString(data.workplaceClientId),
+    workplaceClientName: asNullableString(data.workplaceClientName),
+    geo: toSessionGeo(data.geo),
+    geoStatus: asOptionalOneOf<GeoStatus>(data.geoStatus, GEO_STATUSES),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };

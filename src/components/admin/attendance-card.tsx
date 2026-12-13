@@ -2,7 +2,9 @@
 
 import { Clock3, LogIn, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ClockInModal, type ClockInChoice } from "@/components/admin/clock-in-modal";
 import { GhostButton, Modal, PrimaryButton } from "@/components/admin/ui";
+import { WorkplaceBadge } from "@/components/admin/workplace-badge";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { postAttendance } from "@/lib/admin/api";
 import {
@@ -32,6 +34,7 @@ export function AttendanceCard({
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -40,15 +43,17 @@ export function AttendanceCard({
     return () => window.clearInterval(timer);
   }, [open?.startedAt]);
 
-  async function clockIn() {
+  async function clockIn(choice: ClockInChoice) {
     if (!employeeId || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await postAttendance("clock-in", { businessId });
+      await postAttendance("clock-in", { businessId, ...choice });
+      setChoosing(false);
       await onChanged();
     } catch (caught) {
       const code = caught instanceof Error ? caught.message : "";
+      setChoosing(false);
       setError(code === "ALREADY_OPEN" ? t("attendance.workingNow") : t("attendance.noEmployee"));
     } finally {
       setBusy(false);
@@ -90,6 +95,7 @@ export function AttendanceCard({
               {t("work.start")}: <span className="tabular-nums font-medium text-[#0F172A]">{open.startTime || "—"}</span>
               <span className="mx-2 text-slate-300">·</span>
               {t("work.duration")}: <span className="tabular-nums font-medium text-[#0F172A]">{formatLiveDuration(open.startedAt, now)}</span>
+              {open.workplace ? <span className="ms-2 inline-block align-middle"><WorkplaceBadge workplace={open.workplace} clientName={open.workplaceClientName} /></span> : null}
             </p>
           ) : (
             <p className="mt-1 text-sm text-[#64748B]">{t("attendance.notStarted")}</p>
@@ -109,13 +115,16 @@ export function AttendanceCard({
           <button
             type="button"
             disabled={busy}
-            onClick={() => void clockIn()}
+            onClick={() => setChoosing(true)}
             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-medium text-white disabled:opacity-60"
           >
             <LogIn className="h-3.5 w-3.5" />
             {t("attendance.clockIn")}
           </button>
         )}
+        {choosing && !open ? (
+          <ClockInModal businessId={businessId} busy={busy} onCancel={() => setChoosing(false)} onConfirm={clockIn} />
+        ) : null}
         {confirm && open ? (
           <Modal title={t("attendance.confirmTitle")} onClose={() => setConfirm(false)}>
             <p className="text-sm text-slate-600">{t("attendance.confirmIn", { time: open.startTime || "—" })}</p>
@@ -145,6 +154,9 @@ export function AttendanceCard({
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
             {t("attendance.workingNow")}
           </p>
+          {open.workplace ? (
+            <div className="mt-2"><WorkplaceBadge workplace={open.workplace} clientName={open.workplaceClientName} /></div>
+          ) : null}
           <div className="mt-4 grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-[#F5F7FB] px-3 py-3">
               <p className="text-xs text-[#64748B]">{t("attendance.clockInAt")}</p>
@@ -173,7 +185,7 @@ export function AttendanceCard({
           <button
             type="button"
             disabled={busy}
-            onClick={() => void clockIn()}
+            onClick={() => setChoosing(true)}
             className="mt-4 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] text-sm font-semibold text-white transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-60"
           >
             <LogIn className="h-4 w-4" />
@@ -182,6 +194,10 @@ export function AttendanceCard({
           </button>
         </div>
       )}
+
+      {choosing && !open ? (
+        <ClockInModal businessId={businessId} busy={busy} onCancel={() => setChoosing(false)} onConfirm={clockIn} />
+      ) : null}
 
       {confirm && open ? (
         <Modal title={t("attendance.confirmTitle")} onClose={() => setConfirm(false)}>

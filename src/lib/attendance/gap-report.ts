@@ -1,0 +1,72 @@
+import { attendanceGap } from "@/lib/work-log/rules";
+import { dayShifts, dayWorkplaces } from "@/lib/attendance/workplace";
+import type { Workplace, WorkSession, WorkSessionGeo } from "@/types/work-hours";
+
+export type GapRow = {
+  key: string;
+  employeeId: string;
+  date: string;
+  attendanceMinutes: number;
+  reportedMinutes: number;
+  hasLog: boolean;
+  open: boolean;
+  gap: number;
+  flagged: boolean;
+  places: Array<{ workplace: Workplace; clientName: string | null }>;
+  geo: WorkSessionGeo | null;
+};
+
+type LogLike = { employeeId: string; date: string; totalMinutes: number };
+type AttendanceLike = { minutes: number; open: boolean };
+
+/**
+ * One row per employee and day that has attendance or a work log.
+ * Gap = attendance − reported (as in the work log); flagged above GAP_ALERT_MINUTES.
+ */
+export function buildGapRows(input: {
+  logs: LogLike[];
+  attendance: Record<string, AttendanceLike>;
+  sessions: WorkSession[];
+  employeeId?: string;
+}): GapRow[] {
+  const keys = new Set<string>(Object.keys(input.attendance));
+  const logs = new Map<string, LogLike>();
+  for (const log of input.logs) {
+    const key = `${log.employeeId}_${log.date}`;
+    logs.set(key, log);
+    keys.add(key);
+  }
+  const rows: GapRow[] = [];
+  for (const key of keys) {
+    const split = key.lastIndexOf("_");
+    const employeeId = key.slice(0, split);
+    const date = key.slice(split + 1);
+    if (input.employeeId && employeeId !== input.employeeId) continue;
+    const log = logs.get(key);
+    const day = input.attendance[key];
+    const attendanceMinutes = day?.minutes ?? 0;
+    const reportedMinutes = log?.totalMinutes ?? 0;
+    const { gap, flagged } = attendanceGap(reportedMinutes, attendanceMinutes);
+    const { places, geo } = dayWorkplaces(dayShifts(input.sessions, employeeId, date));
+    rows.push({
+      key,
+      employeeId,
+      date,
+      attendanceMinutes,
+      reportedMinutes,
+      hasLog: Boolean(log),
+      open: Boolean(day?.open),
+      gap,
+      flagged,
+      places,
+      geo,
+    });
+  }
+  return rows.sort((left, right) => right.date.localeCompare(left.date) || left.employeeId.localeCompare(right.employeeId));
+}
+
+/** "7:05" — hours:minutes, for tables and CSV. */
+export function clockMinutes(minutes: number) {
+  const absolute = Math.max(0, Math.round(minutes));
+  return `${Math.floor(absolute / 60)}:${String(absolute % 60).padStart(2, "0")}`;
+}
