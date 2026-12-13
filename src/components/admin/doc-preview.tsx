@@ -32,7 +32,7 @@ export function DocPreview({
   const about = businessAboutForDocument(lang, settings);
 
   return (
-    <article dir="rtl" lang={lang} className="mx-auto max-w-[800px] bg-white p-6 text-slate-900 shadow-sm print:shadow-none md:p-10" style={{ fontFamily: lang === "ar" ? "Noto Sans Arabic, Arial, sans-serif" : "Assistant, David, Arial, sans-serif" }}>
+    <article dir="rtl" lang={lang} className="paper mx-auto max-w-[800px] bg-white p-6 text-slate-900 shadow-sm print:shadow-none md:p-10" style={{ fontFamily: lang === "ar" ? "Noto Sans Arabic, Arial, sans-serif" : "Assistant, David, Arial, sans-serif" }}>
       <header className="flex items-start justify-between gap-4 border-b pb-4" style={{ borderColor: color }}>
         <div>
           <p className="text-xs font-semibold tracking-wide" style={{ color }}>{kindLabel}</p>

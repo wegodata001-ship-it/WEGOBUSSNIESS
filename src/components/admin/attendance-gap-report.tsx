@@ -2,7 +2,9 @@
 
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { DatePicker, GhostButton, inputClass } from "@/components/admin/ui";
+import { GhostButton, inputClass } from "@/components/admin/ui";
+import { DateRangeField } from "@/components/ui/date-fields";
+import { FilterBar, FilterField } from "@/components/ui/filter-bar";
 import { MapLink, WorkplaceBadge } from "@/components/admin/workplace-badge";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Spinner } from "@/components/ui/spinner";
@@ -33,7 +35,8 @@ export function AttendanceGapReport({
   sessions: WorkSession[];
 }) {
   const { t } = useI18n();
-  const [from, setFrom] = useState(shiftDateOnly(today, -6));
+  const defaultFrom = shiftDateOnly(today, -6);
+  const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(today);
   const [employeeId, setEmployeeId] = useState("");
   const [data, setData] = useState<{ logs: WorkLog[]; attendance: Record<string, DayAttendance> } | null>(null);
@@ -105,26 +108,41 @@ export function AttendanceGapReport({
 
   return (
     <div className="space-y-4" data-testid="attendance-gap-report">
-      <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">{t("attendance.gaps.from")}</span>
-          <DatePicker value={from} onChange={setFrom} />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">{t("attendance.gaps.to")}</span>
-          <DatePicker value={to} onChange={setTo} />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">{t("attendance.employee")}</span>
-          <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
-            <option value="">{t("attendance.gaps.allEmployees")}</option>
-            {employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-          </select>
-        </label>
+      <div className="flex justify-end">
         <GhostButton disabled={!rows.length} onClick={exportCsv}>
           <span className="inline-flex items-center gap-1.5"><Download className="h-4 w-4" />{t("attendance.gaps.export")}</span>
         </GhostButton>
       </div>
+      <FilterBar
+        testId="gap-filters"
+        activeCount={[from !== defaultFrom || to !== today, employeeId].filter(Boolean).length}
+        onClear={() => {
+          setFrom(defaultFrom);
+          setTo(today);
+          setEmployeeId("");
+        }}
+      >
+        <FilterField label={`${t("attendance.gaps.from")} – ${t("attendance.gaps.to")}`}>
+          <DateRangeField
+            today={today}
+            max={today}
+            from={from}
+            to={to}
+            testId="gap-range"
+            onChange={(range) => {
+              if (!range.from || !range.to) return;
+              setFrom(range.from);
+              setTo(range.to);
+            }}
+          />
+        </FilterField>
+        <FilterField label={t("attendance.employee")}>
+          <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
+            <option value="">{t("attendance.gaps.allEmployees")}</option>
+            {employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+          </select>
+        </FilterField>
+      </FilterBar>
 
       <p className="text-xs text-slate-500">{t("attendance.gaps.hint")}</p>
 

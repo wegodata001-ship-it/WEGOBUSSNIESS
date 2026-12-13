@@ -7,6 +7,7 @@ import { MeetingFormModal, MeetingQuickView, draftFromMeeting, emptyMeetingDraft
 import { MeetingTimeGrid } from "@/components/admin/meeting-time-grid";
 import { TaskFormModal, emptyTaskDraft, draftFromTask, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { GhostButton, Modal, PrimaryButton } from "@/components/admin/ui";
+import { DateField } from "@/components/ui/date-fields";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Spinner } from "@/components/ui/spinner";
@@ -347,7 +348,16 @@ export function MeetingsView() {
           <button type="button" className="rounded-lg p-2 hover:bg-slate-50" onClick={() => setAnchor(shiftMeetingRange(view, anchor, 1))} aria-label={t("meetings.next")}>
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <p className="min-w-40 text-sm font-semibold text-slate-900">{localeRangeTitle(view, anchor, locale)}</p>
+          <DateField
+            variant="chip"
+            today={today}
+            value={anchor}
+            onChange={(next) => {
+              if (next) setAnchor(next);
+            }}
+            displayText={localeRangeTitle(view, anchor, locale)}
+            testId="meetings-jump-date"
+          />
         </div>
         <div className="flex flex-wrap gap-1">
           {(isMobile ? mobileViews : desktopViews).map((item) => (
@@ -411,8 +421,8 @@ export function MeetingsView() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <div className="flex flex-wrap gap-2 lg:hidden">
-            <select className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" value={myOnly ? "mine" : employeeFilter} onChange={(event) => {
+          <div className="flex flex-wrap items-center gap-2" data-testid="meetings-filters">
+            <select aria-label={t("work.employee")} className="app-field h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm sm:flex-none sm:w-52" value={myOnly ? "mine" : employeeFilter} onChange={(event) => {
               const value = event.target.value;
               setMyOnly(value === "mine");
               setEmployeeFilter(value === "mine" ? "" : value);
@@ -421,25 +431,23 @@ export function MeetingsView() {
               <option value="mine">{t("meetings.myCalendar")}</option>
               {data.employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
             </select>
-            <select className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+            <select aria-label={t("nav.projects")} className="app-field h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm sm:flex-none sm:w-52" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
               <option value="">{t("meetings.allProjects")}</option>
               {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-          </div>
-          <div className="hidden flex-wrap gap-2 lg:flex">
-            <select className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" value={myOnly ? "mine" : employeeFilter} onChange={(event) => {
-              const value = event.target.value;
-              setMyOnly(value === "mine");
-              setEmployeeFilter(value === "mine" ? "" : value);
-            }}>
-              <option value="">{t("meetings.allEmployees")}</option>
-              <option value="mine">{t("meetings.myCalendar")}</option>
-              {data.employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
-            </select>
-            <select className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
-              <option value="">{t("meetings.allProjects")}</option>
-              {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
+            {myOnly || employeeFilter || projectFilter ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setMyOnly(false);
+                  setEmployeeFilter("");
+                  setProjectFilter("");
+                }}
+                className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] hover:bg-amber-50"
+              >
+                × {t("filters.clear")}
+              </button>
+            ) : null}
           </div>
 
           {view === "month" ? (

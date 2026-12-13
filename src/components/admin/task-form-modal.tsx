@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, ClipboardList, SlidersHorizontal, StickyNote, Users, Wallet } from "lucide-react";
 import { CategoryPicker } from "@/components/admin/category-picker";
 import { ActionSelect, MiniModal } from "@/components/admin/action-select";
 import { ColorPicker, PriorityPicker, TaskTypePicker } from "@/components/admin/form-chips";
 import { EmployeeMultiSelect } from "@/components/admin/employee-multi-select";
 import { TaskLibraryPicker } from "@/components/admin/task-library-picker";
 import { loadTaskFormAssets, persistTaskFormAssets, TaskFormAssets, type FormFileItem, type FormLinkItem } from "@/components/admin/task-form-assets";
-import { DatePicker, Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { DatePicker, Field, GhostButton, Modal, ModalSection, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { mutateBusiness } from "@/lib/admin/api";
 import { managedProjectCategories } from "@/lib/admin/department-categories";
 import { mergeTaskLibrary, type TaskLibraryItem } from "@/lib/admin/task-library";
@@ -446,7 +447,8 @@ export function TaskFormModal({
           </div>
         }
       >
-        <div className="grid gap-4">
+        <div className="grid gap-3">
+          <ModalSection title={t("taskForm.section.task")} icon={<ClipboardList className="h-3.5 w-3.5" />}>
           {!replacing ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-slate-600">{t("work.currentTask")}: <span className="font-medium text-slate-900">{draft.title || "—"}</span></p>
@@ -470,6 +472,18 @@ export function TaskFormModal({
               })}
             />
           </Field>
+          {draft.freeText ? (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input
+                type="checkbox"
+                checked={draft.saveToLibrary}
+                onChange={(event) => patchDraft({ saveToLibrary: event.target.checked })}
+              />
+              {t("work.saveToLibrary")}
+            </label>
+          ) : null}
+          </ModalSection>
+          <ModalSection title={t("taskForm.section.schedule")} icon={<CalendarDays className="h-3.5 w-3.5" />}>
           <Field label={t("common.date")}>
             <DatePicker
               value={draft.startDate}
@@ -487,6 +501,8 @@ export function TaskFormModal({
               <input className={inputClass} dir="ltr" value={draft.endTime} onChange={(event) => patchDraft({ endTime: event.target.value })} />
             </Field>
           </div>
+          </ModalSection>
+          <ModalSection title={t("taskForm.section.assign")} icon={<Users className="h-3.5 w-3.5" />}>
           <Field label={t("work.participants")}>
             <EmployeeMultiSelect
               employees={employees}
@@ -520,6 +536,8 @@ export function TaskFormModal({
               <p className="mt-1 text-sm text-slate-500">{t("work.noProjectsAvailable")}</p>
             ) : null}
           </Field>
+          </ModalSection>
+          <ModalSection title={t("taskForm.section.details")} icon={<SlidersHorizontal className="h-3.5 w-3.5" />}>
           <Field label={t("work.taskType")}>
             <TaskTypePicker value={draft.taskType} onChange={(taskType: TaskKind) => patchDraft({ taskType })} />
           </Field>
@@ -558,9 +576,9 @@ export function TaskFormModal({
               </select>
             </Field>
           ) : null}
+          </ModalSection>
           {canSetPrice ? (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="mb-2 text-sm font-medium text-slate-800">{t("finance.taskBilling")}</p>
+            <ModalSection title={t("finance.taskBilling")} icon={<Wallet className="h-3.5 w-3.5" />}>
               <div className="flex flex-col gap-2 text-sm">
                 <label className="inline-flex items-center gap-2">
                   <input
@@ -628,8 +646,9 @@ export function TaskFormModal({
               ) : (
                 <p className="mt-2 text-xs text-slate-500">{t("finance.billingIncludedHint")}</p>
               )}
-            </div>
+            </ModalSection>
           ) : null}
+          <ModalSection title={t("taskForm.section.notes")} icon={<StickyNote className="h-3.5 w-3.5" />}>
           <Field label={t("common.notes")}>
             <textarea className={`${inputClass} h-24 py-2`} value={draft.description} onChange={(event) => patchDraft({ description: event.target.value })} />
           </Field>
@@ -642,16 +661,7 @@ export function TaskFormModal({
             onFilesChange={setFiles}
             onLinksChange={setLinks}
           />
-          {draft.freeText ? (
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <input
-                type="checkbox"
-                checked={draft.saveToLibrary}
-                onChange={(event) => patchDraft({ saveToLibrary: event.target.checked })}
-              />
-              {t("work.saveToLibrary")}
-            </label>
-          ) : null}
+          </ModalSection>
         </div>
         {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
         {assetError ? <p className="mt-2 text-sm text-rose-600">{assetError}</p> : null}

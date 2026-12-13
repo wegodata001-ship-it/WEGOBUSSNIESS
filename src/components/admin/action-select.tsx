@@ -101,8 +101,8 @@ export function MiniModal({
   return (
     <div className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-900/40 px-4 py-16">
       <button type="button" className="absolute inset-0" aria-label="סגירה" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="modal-shell relative w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-2xl">
+        <div className="modal-head -mx-5 -mt-5 mb-4 flex items-center justify-between gap-3 border-b border-slate-100 px-5 pb-3 pt-5">
           <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
           <button type="button" onClick={onClose} className="text-sm text-slate-500 hover:text-slate-800">סגירה</button>
         </div>

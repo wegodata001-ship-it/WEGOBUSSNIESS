@@ -10,6 +10,7 @@ import { labelOf } from "@/lib/admin/labels";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/types/payment";
 import type { Project } from "@/types/department";
 import type { Task } from "@/types/task";
+import { DateField } from "@/components/ui/date-fields";
 
 export function PaymentModal({
   tasks,
@@ -116,7 +117,7 @@ export function PaymentModal({
           </select>
         </Field>
         <Field label={t("pay.date")}>
-          <input className={inputClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <DateField value={date} onChange={setDate} />
         </Field>
         <Field label={t("pay.reference")}>
           <input className={inputClass} value={reference} onChange={(event) => setReference(event.target.value)} />

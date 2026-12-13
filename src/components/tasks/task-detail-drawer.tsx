@@ -271,7 +271,7 @@ export function TaskDetailDrawer({
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
       <button type="button" className="hidden h-full flex-1 sm:block" aria-label={t("common.close")} onClick={onClose} />
       <aside className="flex h-full w-full max-w-full flex-col bg-white shadow-2xl sm:max-w-3xl">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
+        <div className="modal-head flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="whitespace-pre-wrap text-lg font-semibold text-[#0F172A]">{task.title}</h2>

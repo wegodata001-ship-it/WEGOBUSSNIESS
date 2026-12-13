@@ -1,7 +1,7 @@
 "use client";
 
 import { toWorkLog, toWorkLogHistoryItem } from "@/lib/work-log/rules";
-import type { WorkLog, WorkLogEntry } from "@/types/work-log";
+import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 
 export type DayAttendance = { minutes: number; open: boolean; firstStart: string | null; lastEnd: string | null };
 
@@ -42,6 +42,7 @@ export type OwnLogState = {
   attendance: DayAttendance;
   timers: TimerSuggestion[];
   reminderDate: string | null;
+  days: Array<{ date: string; status: WorkLogStatus }>;
 };
 
 type FailureBody = { log?: Record<string, unknown>; problems?: Array<{ id: string; problem: string }> };
@@ -79,7 +80,7 @@ export async function fetchOwnLog(businessId: string, date: string | null) {
   if (date) params.set("date", date);
   const result = await call<Omit<OwnLogState, "log"> & { log: Record<string, unknown> | null }>(`/api/business/work-logs/me?${params}`);
   if (!result.ok) return { ok: false as const, error: result.error };
-  return { ok: true as const, state: { ...result.data, log: readLog(result.data.log), timers: result.data.timers ?? [] } as OwnLogState };
+  return { ok: true as const, state: { ...result.data, log: readLog(result.data.log), timers: result.data.timers ?? [], days: result.data.days ?? [] } as OwnLogState };
 }
 
 export type SavePayload = {

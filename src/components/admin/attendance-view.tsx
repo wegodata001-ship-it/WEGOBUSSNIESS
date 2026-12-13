@@ -4,7 +4,9 @@ import { useMemo, useState } from "react";
 import { AttendanceCard } from "@/components/admin/attendance-card";
 import { AttendanceGapReport } from "@/components/admin/attendance-gap-report";
 import { MapLink, WorkplaceBadge } from "@/components/admin/workplace-badge";
-import { DatePicker, Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { DateRangeField } from "@/components/ui/date-fields";
+import { FilterBar, FilterField } from "@/components/ui/filter-bar";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { postAttendance } from "@/lib/admin/api";
@@ -222,24 +224,50 @@ export function AttendanceView() {
         <GhostButton onClick={() => applyQuick("month")}>{t("attendance.month")}</GhostButton>
       </div>
 
-      <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 md:grid-cols-4">
-        <DatePicker value={from} onChange={setFrom} />
-        <DatePicker value={to} onChange={setTo} />
+      <FilterBar
+        testId="attendance-filters"
+        activeCount={[from !== today || to !== today, viewAll && employeeId, status, search].filter(Boolean).length}
+        onClear={() => {
+          setFrom(today);
+          setTo(today);
+          if (viewAll) setEmployeeId("");
+          setStatus("");
+          setSearch("");
+        }}
+      >
+        <FilterField label={t("filters.dates")}>
+          <DateRangeField
+            today={today}
+            max={today}
+            from={from}
+            to={to}
+            onChange={(range) => {
+              setFrom(range.from);
+              setTo(range.to);
+            }}
+          />
+        </FilterField>
         {viewAll ? (
-          <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
-            <option value="">{t("attendance.employee")}</option>
-            {data.employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+          <FilterField label={t("attendance.employee")}>
+            <select className={inputClass} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
+              <option value="">{t("common.all")}</option>
+              {data.employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
+            </select>
+          </FilterField>
+        ) : null}
+        <FilterField label={t("attendance.status")}>
+          <select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">{t("common.all")}</option>
+            <option value="OPEN">{t("attendance.working")}</option>
+            <option value="CLOSED">{t("attendance.completed")}</option>
           </select>
-        ) : null}
-        <select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">{t("attendance.status")}</option>
-          <option value="OPEN">{t("attendance.working")}</option>
-          <option value="CLOSED">{t("attendance.completed")}</option>
-        </select>
+        </FilterField>
         {viewAll ? (
-          <input className={inputClass} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("attendance.search")} />
+          <FilterField label={t("filters.search")}>
+            <input className={inputClass} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("attendance.search")} />
+          </FilterField>
         ) : null}
-      </div>
+      </FilterBar>
 
       <div className="hidden overflow-x-auto rounded-2xl border border-[#E2E8F0] bg-white md:block">
         <table className="min-w-full text-sm">

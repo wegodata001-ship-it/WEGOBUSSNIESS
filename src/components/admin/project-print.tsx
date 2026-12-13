@@ -22,7 +22,7 @@ export function ProjectPrint() {
   if (!project) return <p>הפרויקט לא נמצא</p>;
 
   return (
-    <div className="mx-auto max-w-[210mm] bg-white p-8 text-slate-900 print:p-0">
+    <div className="paper mx-auto max-w-[210mm] bg-white p-8 text-slate-900 print:p-0">
       <div className="mb-6 flex items-center justify-between border-b border-slate-200 pb-4">
         <div>
           <p className="text-xs tracking-[0.2em] text-slate-400">{APP_NAME.toUpperCase()}</p>
