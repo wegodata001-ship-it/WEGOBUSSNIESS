@@ -1477,4 +1477,16 @@ export type MessageKey =
   | "calendar.pickStart"
   | "calendar.pickEnd"
   | "calendar.legendDone"
-  | "calendar.legendDraft";
+  | "calendar.legendDraft"
+  | "calendar.clear"
+  | "calendar.pickDate"
+  | "calendar.range"
+  | "calendar.pickMonth"
+  | "calendar.prevYear"
+  | "calendar.nextYear"
+  | "calendar.time"
+  | "filters.toggle"
+  | "filters.clear"
+  | "filters.title"
+  | "filters.search"
+  | "filters.dates";

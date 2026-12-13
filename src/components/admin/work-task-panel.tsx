@@ -9,6 +9,7 @@ import { labelOf } from "@/lib/admin/labels";
 import { displayTaskStatus, TASK_WRITE_STATUSES, type Task, type TaskWriteStatus } from "@/types/task";
 import type { Employee } from "@/types/employee";
 import type { Project } from "@/types/department";
+import { DateField } from "@/components/ui/date-fields";
 
 function progressFromStatus(status: string) {
   if (status === "DONE" || status === "COMPLETED") return 100;
@@ -148,7 +149,7 @@ export function WorkTaskPanel({
             </Field>
           </div>
           <Field label={t("common.deadline")}>
-            <input type="date" className={inputClass} value={draft.dueDate} disabled={!canManage} onChange={(event) => onChange({ ...draft, dueDate: event.target.value })} />
+            <DateField clearable value={draft.dueDate} disabled={!canManage} onChange={(next) => onChange({ ...draft, dueDate: next })} />
           </Field>
           <Field label={t("common.notes")}>
             <textarea

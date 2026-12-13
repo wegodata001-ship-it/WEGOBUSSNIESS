@@ -539,6 +539,19 @@ html:not(.dark) :where(input, textarea).bg-transparent {
   background-color: transparent;
 }
 
+/* Date fields (components/ui/date-fields.tsx) look like the inputs next to them. */
+html:not(.dark) .date-field-trigger {
+  background-color: var(--input-bg);
+  border-color: var(--line);
+}
+html:not(.dark) .date-field-trigger[aria-expanded="true"] {
+  border-color: var(--brand-gold);
+}
+html:not(.dark) .date-panel {
+  background-color: var(--surface);
+  border-color: var(--line);
+}
+
 /* Modal header band (see Modal in components/admin/ui.tsx). */
 html:not(.dark) .modal-head {
   background-image: var(--modal-head);
@@ -625,4 +638,42 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   .sidebar-scroll {
     scrollbar-color: rgb(240 197 110 / 0.3) transparent;
   }
+}
+
+/* ------------------------------------------------------------------
+   Selects that use the shared input style get one chevron in both modes,
+   so dropdowns match the text and date fields beside them.
+   ------------------------------------------------------------------ */
+select.app-field {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 1rem;
+  background-position: left 0.75rem center;
+  padding-inline-end: 2.25rem;
+}
+[dir="ltr"] select.app-field {
+  background-position: right 0.75rem center;
+}
+/* Calendar panel accents, both modes. */
+.date-cell-inside {
+  background-color: rgb(229 169 60 / 0.2);
+}
+html.dark .date-cell-inside {
+  background-color: rgb(229 169 60 / 0.16);
+}
+.date-today-btn {
+  background-color: rgb(229 169 60 / 0.16);
+  color: #8a4b12;
+}
+.date-today-btn:hover {
+  background-color: rgb(229 169 60 / 0.26);
+}
+html.dark .date-today-btn {
+  background-color: rgb(229 169 60 / 0.14);
+  color: #f3c77a;
+}
+html.dark .date-field-trigger[aria-expanded="true"] {
+  border-color: var(--brand-gold);
 }

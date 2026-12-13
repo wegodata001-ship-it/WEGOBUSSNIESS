@@ -24,7 +24,7 @@ import {
   validateForSave,
   workLogDocId,
 } from "@/lib/work-log/rules";
-import { monthGrid, shiftMonth } from "@/lib/work-log/calendar";
+import { monthGrid, shiftMonth } from "@/lib/dates/calendar";
 import type { WorkLogEntry } from "@/types/work-log";
 
 function entry(id: string, patch: Partial<WorkLogEntry> = {}): WorkLogEntry {

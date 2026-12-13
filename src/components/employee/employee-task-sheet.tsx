@@ -11,6 +11,7 @@ import { labelOf } from "@/lib/admin/labels";
 import { displayTaskStatus, TASK_WRITE_STATUSES, type Task, type TaskWriteStatus } from "@/types/task";
 import type { Employee } from "@/types/employee";
 import type { Project } from "@/types/department";
+import { DateField } from "@/components/ui/date-fields";
 
 export function EmployeeTaskSheet({
   task,
@@ -89,14 +90,13 @@ export function EmployeeTaskSheet({
           </div>
 
           <Field label={t("work.moveDay")}>
-            <input
-              type="date"
-              className={inputClass}
+            <DateField
+              clearable
               value={scheduledDate}
               disabled={!canWork}
-              onChange={(event) => {
-                setScheduledDate(event.target.value);
-                onSaveWork({ scheduledDate: event.target.value || null });
+              onChange={(next) => {
+                setScheduledDate(next);
+                onSaveWork({ scheduledDate: next || null });
               }}
             />
           </Field>

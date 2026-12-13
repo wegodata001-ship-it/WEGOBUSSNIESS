@@ -12,7 +12,7 @@ async function assertNoHorizontalOverflow(page: import("@playwright/test").Page)
 }
 
 test.describe("mobile responsive harness", () => {
-  test("modal sticky footer, tabs scroll, date picker, no page overflow", async ({ page }, testInfo) => {
+  test("modal sticky footer, tabs scroll, date picker, no page overflow", async ({ page }) => {
     await page.goto("/dev/mobile-harness");
     await expect(page.getByTestId("mobile-harness")).toBeVisible();
     await assertNoHorizontalOverflow(page);
@@ -37,14 +37,13 @@ test.describe("mobile responsive harness", () => {
       expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(viewport.height + 2);
     }
 
-    const isMobileProject = /iphone|android|ipad/i.test(testInfo.project.name);
-    if (isMobileProject || (viewport?.width ?? 1200) < 768) {
-      await expect(page.getByTestId("native-date-input")).toBeVisible();
-      await page.getByTestId("native-date-input").fill("2026-12-01");
-      await expect(page.getByTestId("selected-date")).toHaveText("2026-12-01");
-    } else {
-      await expect(page.getByTestId("custom-date-trigger")).toBeVisible();
-    }
+    // Same calendar everywhere: a dropdown on desktop, a bottom sheet on phones.
+    await page.getByTestId("custom-date-trigger").click();
+    const panel = page.getByRole("dialog", { name: "בחירת תאריך" });
+    await expect(panel).toBeVisible();
+    await panel.locator("[data-date=\"2026-11-20\"]").click();
+    await expect(panel).toBeHidden();
+    await expect(page.getByTestId("selected-date")).toHaveText("2026-11-20");
 
     await page.getByTestId("task-title-input").fill("בדיקת מובייל");
     await page.getByRole("button", { name: "שמירת משימה" }).click();

@@ -1,18 +1,12 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
-  Component,
   useEffect,
-  useState,
-  type ErrorInfo,
+  type ComponentProps,
   type ReactNode,
 } from "react";
-import {
-  buildDatePickerCells,
-  normalizeDatePickerValue,
-  shiftDatePickerMonth,
-} from "@/lib/dates/date-picker-model";
+import { DateField } from "@/components/ui/date-fields";
+import { normalizeDatePickerValue } from "@/lib/dates/date-picker-model";
 import { isDateOnly, shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
 import { statusTone } from "@/lib/admin/labels";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -110,7 +104,7 @@ export function Field({
 }
 
 export const inputClass =
-  "h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[var(--brand-gold)] focus:ring-2 focus:ring-[var(--brand-gold)]/25";
+  "app-field h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[var(--brand-gold)] focus:ring-2 focus:ring-[var(--brand-gold)]/25";
 
 export function Modal({
   title,
@@ -174,136 +168,6 @@ export function Modal({
   );
 }
 
-class DatePickerBoundary extends Component<
-  { children: ReactNode; fallback: ReactNode },
-  { failed: boolean }
-> {
-  state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("DatePicker crashed", error.message, info.componentStack);
-  }
-
-  render() {
-    if (this.state.failed) return this.props.fallback;
-    return this.props.children;
-  }
-}
-
-function usePreferNativeDate() {
-  const [native, setNative] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 767px), (pointer: coarse)");
-    const sync = () => setNative(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
-  return native;
-}
-
-function NativeDateInput({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (next: string) => void;
-}) {
-  const safe = normalizeDatePickerValue(value);
-  return (
-    <input
-      type="date"
-      className={inputClass}
-      value={safe}
-      data-testid="native-date-input"
-      onChange={(event) => onChange(normalizeDatePickerValue(event.target.value))}
-    />
-  );
-}
-
-function DatePickerInner({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (next: string) => void;
-}) {
-  const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const model = buildDatePickerCells(value);
-  const safeValue = model.value;
-
-  function shiftMonth(delta: number) {
-    onChange(shiftDatePickerMonth(safeValue, delta));
-  }
-
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((state) => !state)}
-        className={`${inputClass} text-start`}
-        data-testid="custom-date-trigger"
-      >
-        {safeValue}
-      </button>
-      {open ? (
-        <div className="absolute z-30 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-          <div className="mb-2 flex items-center justify-between">
-            <button type="button" onClick={() => shiftMonth(-1)} className="rounded-lg p-2 hover:bg-slate-50">
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <p className="text-sm font-medium">{`${model.year}-${String(model.month).padStart(2, "0")}`}</p>
-            <button type="button" onClick={() => shiftMonth(1)} className="rounded-lg p-2 hover:bg-slate-50">
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="grid grid-cols-7 gap-1 text-center text-xs text-slate-400">
-            {["ב", "ג", "ד", "ה", "ו", "ש", "א"].map((day) => (
-              <span key={day}>{day}</span>
-            ))}
-            {model.cells.map((cell, index) => (
-              <button
-                key={cell ?? `e-${index}`}
-                type="button"
-                disabled={!cell}
-                onClick={() => {
-                  if (!cell) return;
-                  onChange(cell);
-                  setOpen(false);
-                }}
-                className={`h-9 rounded-lg text-sm ${
-                  cell === safeValue
-                    ? "bg-[var(--brand-primary)] text-white"
-                    : cell === model.today
-                      ? "bg-amber-50 text-amber-700"
-                      : "text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {cell ? Number(cell.slice(8)) : ""}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="mt-2 w-full rounded-xl bg-slate-50 py-2.5 text-sm"
-            onClick={() => {
-              onChange(model.today);
-              setOpen(false);
-            }}
-          >
-            {t("common.today")}
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 /**
  * A titled inner area of a modal: a slightly deeper cream card, so a window
  * reads as a few clear groups instead of one flat sheet.
@@ -339,23 +203,19 @@ export function ModalSection({
   );
 }
 
+/**
+ * The app-wide date field ("YYYY-MM-DD"): the shared cream calendar — a dropdown on
+ * desktop, a bottom sheet on phones. Stored values keep the same format as before.
+ */
 export function DatePicker({
   value,
   onChange,
+  ...rest
 }: {
   value: string;
   onChange: (next: string) => void;
-}) {
-  const preferNative = usePreferNativeDate();
-  const safeFallback = normalizeDatePickerValue(value);
-  if (preferNative) {
-    return <NativeDateInput value={safeFallback} onChange={onChange} />;
-  }
-  return (
-    <DatePickerBoundary fallback={<NativeDateInput value={safeFallback} onChange={onChange} />}>
-      <DatePickerInner value={value} onChange={onChange} />
-    </DatePickerBoundary>
-  );
+} & Omit<ComponentProps<typeof DateField>, "value" | "onChange">) {
+  return <DateField testId="custom-date-trigger" {...rest} value={normalizeDatePickerValue(value)} onChange={onChange} />;
 }
 
 export function DateNav({

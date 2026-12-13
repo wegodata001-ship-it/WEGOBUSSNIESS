@@ -261,6 +261,20 @@ export function LeadsView() {
                 {employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
               </select>
             ) : null}
+            {query || source || assignee ? (
+              <button
+                type="button"
+                data-testid="leads-filters-clear"
+                onClick={() => {
+                  setQuery("");
+                  setSource("");
+                  setAssignee("");
+                }}
+                className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] hover:bg-amber-50"
+              >
+                × {t("filters.clear")}
+              </button>
+            ) : null}
           </div>
         </div>
 

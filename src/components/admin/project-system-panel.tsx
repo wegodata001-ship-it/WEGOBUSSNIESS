@@ -25,6 +25,7 @@ import {
   type ProjectSystemFile,
 } from "@/types/project-system";
 import { Copy, Eye, EyeOff, FileArchive, Wrench } from "lucide-react";
+import { DateField } from "@/components/ui/date-fields";
 
 type Props = {
   businessId: string;
@@ -551,7 +552,7 @@ export function ProjectSystemPanel({
           <input className={inputClass} disabled={!canManage} value={form.domain} onChange={(e) => patch("domain", e.target.value)} />
         </Field>
         <Field label={t("projects.system.domainRenewal")}>
-          <input type="date" className={inputClass} disabled={!canManage} value={form.domainRenewalDate ?? ""} onChange={(e) => patch("domainRenewalDate", e.target.value || null)} />
+          <DateField clearable disabled={!canManage} value={form.domainRenewalDate ?? ""} onChange={(next) => patch("domainRenewalDate", next || null)} />
         </Field>
         <Field label={t("projects.system.database")}>
           <select className={inputClass} disabled={!canManage} value={form.databaseKind ?? ""} onChange={(e) => patch("databaseKind", (e.target.value || null) as ProjectSystemDetails["databaseKind"])}>
