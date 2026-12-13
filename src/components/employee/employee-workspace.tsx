@@ -91,6 +91,17 @@ function weekdayTitle(date: string, locale: string) {
     .format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
+/** "יום ב׳ 14.12" in Hebrew, "الاثنين 14.12" in Arabic. */
+function dayLabel(date: string, locale: string, letters: string[]) {
+  const [year, month, day] = date.split("-").map(Number);
+  const at = new Date(Date.UTC(year, month - 1, day, 12));
+  const short = `${day}.${month}`;
+  if (locale === "ar") {
+    return `${new Intl.DateTimeFormat("ar", { weekday: "long", timeZone: "UTC" }).format(at)} ${short}`;
+  }
+  return `יום ${letters[at.getUTCDay()]}׳ ${short}`;
+}
+
 export function EmployeeWorkspace() {
   const { t, locale } = useI18n();
   const weekLetters = [t("cal.sun"), t("cal.mon"), t("cal.tue"), t("cal.wed"), t("cal.thu"), t("cal.fri"), t("cal.sat")];
@@ -135,6 +146,19 @@ export function EmployeeWorkspace() {
       window.clearInterval(refreshLog);
     };
   }, [businessId, logAllowed]);
+
+  // The log card follows the day picked in the week: a past day loads that day's log once.
+  const [pickedLog, setPickedLog] = useState<{ date: string; state: OwnLogState | null } | null>(null);
+  useEffect(() => {
+    if (!logAllowed || !businessId || selectedDate >= today) return;
+    let active = true;
+    void fetchOwnLog(businessId, selectedDate).then((result) => {
+      if (active) setPickedLog({ date: selectedDate, state: result.ok ? result.state : null });
+    });
+    return () => {
+      active = false;
+    };
+  }, [businessId, logAllowed, selectedDate, today]);
 
   useEffect(() => {
     try {
@@ -206,8 +230,21 @@ export function EmployeeWorkspace() {
     ? todayLog.state.attendance.minutes + (todayLog.state.attendance.open ? Math.max(0, Math.round((nowTick - todayLog.loadedAt) / 60_000)) : 0)
     : 0;
   const reportedMinutes = (todayLog?.state.log?.entries ?? []).reduce((sum, entry) => sum + entryMinutes(entry), 0);
-  const logGap = attendanceGap(reportedMinutes, attendanceMinutes);
-  const logProgress = attendanceMinutes ? Math.min(100, Math.round((reportedMinutes / attendanceMinutes) * 100)) : reportedMinutes ? 100 : 0;
+
+  // The log card shows the selected day: live numbers for today, saved numbers for a past day, nothing for the future.
+  const logIsToday = selectedDate === today;
+  const showLogCard = logAllowed && selectedDate <= today;
+  const pastLog = !logIsToday && pickedLog?.date === selectedDate ? pickedLog : null;
+  const logLoading = logIsToday ? !todayLog : !pastLog;
+  const logFailed = Boolean(pastLog && !pastLog.state);
+  const cardAttendance = logIsToday ? attendanceMinutes : pastLog?.state?.attendance.minutes ?? 0;
+  const cardReported = logIsToday
+    ? reportedMinutes
+    : (pastLog?.state?.log?.entries ?? []).reduce((sum, entry) => sum + entryMinutes(entry), 0);
+  const notAtWork = !logIsToday && Boolean(pastLog?.state) && !cardAttendance && !cardReported;
+  const logGap = attendanceGap(cardReported, cardAttendance);
+  const logProgress = cardAttendance ? Math.min(100, Math.round((cardReported / cardAttendance) * 100)) : cardReported ? 100 : 0;
+  const logCardTitle = logIsToday ? t("dash.logCardToday") : t("dash.logCardDay", { day: dayLabel(selectedDate, locale, weekLetters) });
 
   function dayCount(date: string) {
     return mine.filter((task) => taskOnDate(task, date)).length + meetings.filter((item) => item.date === date).length;
@@ -457,9 +494,9 @@ export function EmployeeWorkspace() {
       </div>
 
       {mode === "board" ? (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
+        <div className="grid gap-5 xl:grid-cols-2">
           <DashCard
-            className="xl:col-start-1 xl:row-start-1"
+            className={showLogCard ? "" : "xl:col-span-2"}
             title={range === "month" ? t("work.myMonth") : range === "today" ? t("work.myDay") : t("work.myWeek")}
             subtitle={range === "month" ? `${shortDay(monthMeta.first)} - ${shortDay(monthMeta.last)}` : range === "today" ? shortDay(selectedDate) : `${shortDay(week[0])} - ${shortDay(week[6])}`}
             action={
@@ -489,7 +526,7 @@ export function EmployeeWorkspace() {
                 ))}
               </div>
             ) : (
-              <div className={`grid gap-1.5 ${range === "today" ? "grid-cols-1" : "grid-cols-7"}`}>
+              <div className={`grid h-full gap-1.5 ${range === "today" ? "grid-cols-1" : "grid-cols-7"}`}>
                 {(range === "today" ? [selectedDate] : week).map((date, index) => (
                   <DayCell
                     key={date}
@@ -509,8 +546,53 @@ export function EmployeeWorkspace() {
             )}
           </DashCard>
 
+          {showLogCard ? (
+            <DashCard
+              title={logCardTitle}
+              subtitle={logLoading ? t("common.loading") : logFailed ? t("common.failed") : undefined}
+              bodyClassName="flex flex-col justify-between gap-4"
+            >
+              {notAtWork ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center" data-testid="dash-log-card">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+                    <CalendarDays className="h-5 w-5" />
+                  </span>
+                  <p className="text-sm font-medium text-slate-600">{t("dash.notAtWork")}</p>
+                </div>
+              ) : (
+                <div data-testid="dash-log-card">
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <LogStat label={t("dash.logReported")} value={formatHoursMinutes(cardReported)} tone="text-slate-900" />
+                    <LogStat label={t("dash.logAtWork")} value={formatHoursMinutes(cardAttendance)} tone="text-slate-900" />
+                    <LogStat
+                      label={logGap.gap < 0 ? t("workLog.card.overReported") : logIsToday ? t("dash.logMissing") : t("dash.logNotReported")}
+                      value={logGap.gap < 0 ? gapLabel(logGap.gap) : formatHoursMinutes(Math.max(0, logGap.gap))}
+                      tone={logGap.flagged ? "text-[var(--brand-primary)]" : "text-[var(--brand-secondary)]"}
+                    />
+                  </div>
+                  <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={logProgress}>
+                    <div className="h-full rounded-full bg-[linear-gradient(90deg,#e5a93c,var(--brand-primary))] transition-all" style={{ width: `${logProgress}%` }} />
+                  </div>
+                </div>
+              )}
+              {notAtWork ? null : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-500">{t("dash.logProgress", { percent: String(logProgress) })}</p>
+                <Link
+                  href={logIsToday ? WORK_LOG_HREF : `${WORK_LOG_HREF}&date=${selectedDate}`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-semibold text-white hover:brightness-105"
+                  data-testid="dash-log-link"
+                >
+                  <NotebookPen className="h-4 w-4" /> {logIsToday ? t("dash.toLog") : t("dash.completeLog")}
+                </Link>
+              </div>
+              )}
+            </DashCard>
+          ) : null}
+
           <DayDetails
-            className="xl:col-start-2 xl:row-span-2 xl:row-start-1"
+            key={selectedDate}
+            className="xl:col-span-2"
             date={selectedDate}
             locale={locale}
             today={today}
@@ -525,29 +607,6 @@ export function EmployeeWorkspace() {
             onNewTask={canCreateTask ? () => setDraft(emptyTaskDraft(selectedDate)) : null}
             showLogLink={logAllowed}
           />
-
-          {logAllowed ? (
-            <DashCard className="xl:col-start-1 xl:row-start-2" title={t("dash.logCard")} subtitle={todayLog ? undefined : t("common.loading")}>
-              <div className="grid grid-cols-3 gap-3 text-center" data-testid="dash-log-card">
-                <LogStat label={t("dash.logReported")} value={formatHoursMinutes(reportedMinutes)} tone="text-slate-900" />
-                <LogStat label={t("dash.logAtWork")} value={formatHoursMinutes(attendanceMinutes)} tone="text-slate-900" />
-                <LogStat
-                  label={logGap.gap < 0 ? t("workLog.card.overReported") : t("dash.logMissing")}
-                  value={logGap.gap < 0 ? gapLabel(logGap.gap) : formatHoursMinutes(Math.max(0, logGap.gap))}
-                  tone={logGap.flagged ? "text-[var(--brand-primary)]" : "text-[var(--brand-secondary)]"}
-                />
-              </div>
-              <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={logProgress}>
-                <div className="h-full rounded-full bg-[linear-gradient(90deg,#e5a93c,var(--brand-primary))] transition-all" style={{ width: `${logProgress}%` }} />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-slate-500">{t("dash.logProgress", { percent: String(logProgress) })}</p>
-                <Link href={WORK_LOG_HREF} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-semibold text-white hover:brightness-105">
-                  <NotebookPen className="h-4 w-4" /> {t("dash.toLog")}
-                </Link>
-              </div>
-            </DashCard>
-          ) : null}
         </div>
       ) : (
         <PersonalList
@@ -692,15 +751,17 @@ function DashCard({
   action,
   children,
   className = "",
+  bodyClassName = "",
 }: {
   title: string;
   subtitle?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  bodyClassName?: string;
 }) {
   return (
-    <section className={`overflow-hidden rounded-2xl border border-[var(--line)] bg-white ${className}`}>
+    <section className={`flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-white ${className}`}>
       <div className="modal-head flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
         <div className="min-w-0">
           <h2 className="relative ps-3 text-base font-semibold text-slate-900">
@@ -711,7 +772,7 @@ function DashCard({
         </div>
         {action}
       </div>
-      <div className="p-4">{children}</div>
+      <div className={`flex-1 p-4 ${bodyClassName}`}>{children}</div>
     </section>
   );
 }
@@ -765,7 +826,7 @@ function DayCell({
       }}
       aria-pressed={isSelected}
       aria-current={isToday ? "date" : undefined}
-      className={`flex flex-col items-center gap-1 rounded-xl border px-1 py-2 text-center transition ${tall ? "min-h-[4.5rem] md:min-h-20" : "min-h-12"} ${
+      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center transition ${tall ? "min-h-[4.5rem] md:min-h-20" : "min-h-12"} ${
         isSelected ? "border-[var(--brand-primary)] bg-[rgb(var(--brand-primary-rgb)/0.07)]" : "border-transparent bg-slate-50 hover:bg-slate-100"
       } ${muted ? "opacity-40" : ""}`}
     >
@@ -818,9 +879,15 @@ function DayDetails({
   className?: string;
 }) {
   const { t } = useI18n();
-  const taskCount = timed.filter((item) => item.kind === "task").length + untimed.length;
-  const meetingCount = timed.filter((item) => item.kind === "meeting").length;
-  const empty = !timed.length && !untimed.length;
+  // Tasks (timed by hour, then the rest) and meetings are two lists, each folded after a few rows.
+  const taskRows = [
+    ...timed.filter((entry) => entry.kind === "task").map((entry) => ({ task: entry.item as Task, time: entry.time as string | undefined })),
+    ...untimed.map((task) => ({ task, time: undefined as string | undefined })),
+  ];
+  const meetingRows = timed.filter((entry) => entry.kind === "meeting").map((entry) => ({ meeting: entry.item as Meeting, time: entry.time }));
+  const taskCount = taskRows.length;
+  const meetingCount = meetingRows.length;
+  const empty = !taskCount && !meetingCount;
   const card = (task: Task, time?: string) => (
     <TaskCard
       key={task.id}
@@ -843,28 +910,35 @@ function DayDetails({
       subtitle={t("work.dayTasksMeetings", { tasks: String(taskCount), meetings: String(meetingCount) })}
     >
       <div className="space-y-2" data-testid="dash-day">
-        {timed.map((entry) => {
-          if (entry.kind === "meeting") {
-            const meeting = entry.item as Meeting;
-            return (
-              <article key={`m-${meeting.id}`} className="flex items-start gap-3 rounded-xl border border-[var(--line)] bg-slate-50 px-3 py-2.5">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[rgb(30_43_69/0.08)] text-[#1E2B45] dark:bg-white/10 dark:text-[var(--text)]">
-                  <CalendarDays className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold tabular-nums text-slate-500">{entry.time || t("schedule.meeting")}</p>
-                  <p className="truncate text-sm font-medium text-slate-900">{meeting.title}</p>
-                  {meeting.location ? <p className="truncate text-xs text-slate-500">{meeting.location}</p> : null}
-                </div>
-              </article>
-            );
-          }
-          return card(entry.item as Task, entry.time);
-        })}
-        {untimed.length ? (
-          <div className={timed.length ? "pt-2" : ""}>
-            {timed.length ? <p className="mb-2 text-xs font-medium text-slate-500">{t("work.untimed")}</p> : null}
-            <div className="space-y-2">{untimed.map((task) => card(task))}</div>
+        {!empty ? (
+          <div className={`grid gap-4 ${taskRows.length && meetingRows.length ? "lg:grid-cols-2" : ""}`}>
+            {taskRows.length ? (
+              <ShowMoreList
+                heading={meetingRows.length ? t("dash.tasksHeading") : undefined}
+                limit={5}
+                items={taskRows.map((row) => card(row.task, row.time))}
+                testId="dash-day-tasks"
+              />
+            ) : null}
+            {meetingRows.length ? (
+              <ShowMoreList
+                heading={taskRows.length ? t("dash.meetingsHeading") : undefined}
+                limit={3}
+                testId="dash-day-meetings"
+                items={meetingRows.map(({ meeting, time }) => (
+                  <article key={`m-${meeting.id}`} className="flex items-start gap-3 rounded-xl border border-[var(--line)] bg-slate-50 px-3 py-2.5">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[rgb(30_43_69/0.08)] text-[#1E2B45] dark:bg-white/10 dark:text-[var(--text)]">
+                      <CalendarDays className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold tabular-nums text-slate-500">{time || t("schedule.meeting")}</p>
+                      <p className="truncate text-sm font-medium text-slate-900">{meeting.title}</p>
+                      {meeting.location ? <p className="truncate text-xs text-slate-500">{meeting.location}</p> : null}
+                    </div>
+                  </article>
+                ))}
+              />
+            ) : null}
           </div>
         ) : null}
         {empty ? (
@@ -890,6 +964,31 @@ function DayDetails({
         ) : null}
       </div>
     </DashCard>
+  );
+}
+
+/** A list that shows the first rows and opens the rest in place. */
+function ShowMoreList({ heading, items, limit, testId }: { heading?: string; items: ReactNode[]; limit: number; testId: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const hidden = items.length - limit;
+  const shown = open || hidden <= 0 ? items : items.slice(0, limit);
+  return (
+    <div data-testid={testId}>
+      {heading ? <p className="mb-2 text-xs font-semibold text-slate-500">{heading}</p> : null}
+      <div className="space-y-2">{shown}</div>
+      {hidden > 0 ? (
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="mt-2 text-sm font-semibold text-[var(--brand-primary)] hover:underline"
+          data-testid={`${testId}-more`}
+        >
+          {open ? t("dash.showLess") : t("dash.showMore", { count: String(hidden) })}
+        </button>
+      ) : null}
+    </div>
   );
 }
 

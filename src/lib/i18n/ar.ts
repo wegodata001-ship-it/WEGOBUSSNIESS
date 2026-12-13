@@ -1458,4 +1458,13 @@ export const ar: Record<MessageKey, string> = {
   "dash.markDone": "تحديد كمنجز",
   "dash.prev": "السابق",
   "dash.next": "التالي",
+  "dash.logCardToday": "اليوم في اليومية",
+  "dash.logCardDay": "{day} في اليومية",
+  "dash.logNotReported": "لم يُبلَّغ",
+  "dash.completeLog": "لإكمال اليومية",
+  "dash.notAtWork": "لم تكن في العمل في هذا اليوم",
+  "dash.tasksHeading": "مهام",
+  "dash.meetingsHeading": "اجتماعات",
+  "dash.showMore": "عرض المزيد ({count})",
+  "dash.showLess": "عرض أقل",
 };

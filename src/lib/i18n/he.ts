@@ -1458,4 +1458,13 @@ export const he: Record<MessageKey, string> = {
   "dash.markDone": "סימון כבוצע",
   "dash.prev": "הקודם",
   "dash.next": "הבא",
+  "dash.logCardToday": "היום ביומן",
+  "dash.logCardDay": "{day} ביומן",
+  "dash.logNotReported": "לא דווח",
+  "dash.completeLog": "להשלמת היומן",
+  "dash.notAtWork": "לא היית בעבודה ביום הזה",
+  "dash.tasksHeading": "משימות",
+  "dash.meetingsHeading": "פגישות",
+  "dash.showMore": "הצג עוד ({count})",
+  "dash.showLess": "הצג פחות",
 };

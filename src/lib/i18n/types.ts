@@ -1611,4 +1611,13 @@ export type MessageKey =
   | "dash.reportLog"
   | "dash.markDone"
   | "dash.prev"
-  | "dash.next";
+  | "dash.next"
+  | "dash.logCardToday"
+  | "dash.logCardDay"
+  | "dash.logNotReported"
+  | "dash.completeLog"
+  | "dash.notAtWork"
+  | "dash.tasksHeading"
+  | "dash.meetingsHeading"
+  | "dash.showMore"
+  | "dash.showLess";
