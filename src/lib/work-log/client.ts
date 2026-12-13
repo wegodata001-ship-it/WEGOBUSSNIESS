@@ -32,6 +32,8 @@ export type OwnLogState = {
   timers: TimerSuggestion[];
   reminderDate: string | null;
   days: Array<{ date: string; status: WorkLogStatus }>;
+  /** First day with a work session or log entry; null when there is none yet. */
+  firstActivityDate?: string | null;
 };
 
 type FailureBody = { log?: Record<string, unknown>; problems?: Array<{ id: string; problem: string }> };

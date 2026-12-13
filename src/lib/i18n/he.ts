@@ -1462,9 +1462,10 @@ export const he: Record<MessageKey, string> = {
   "dash.logCardDay": "{day} ביומן",
   "dash.logNotReported": "לא דווח",
   "dash.completeLog": "להשלמת היומן",
-  "dash.notAtWork": "לא היית בעבודה ביום הזה",
+  "dash.notAtWork": "אין נוכחות או דיווח ליום הזה",
   "dash.tasksHeading": "משימות",
   "dash.meetingsHeading": "פגישות",
   "dash.showMore": "הצג עוד ({count})",
   "dash.showLess": "הצג פחות",
+  "dash.beforeStart": "אין נתונים – לפני תחילת השימוש במערכת",
 };

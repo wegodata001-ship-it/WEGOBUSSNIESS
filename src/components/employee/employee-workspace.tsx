@@ -241,7 +241,19 @@ export function EmployeeWorkspace() {
   const cardReported = logIsToday
     ? reportedMinutes
     : (pastLog?.state?.log?.entries ?? []).reduce((sum, entry) => sum + entryMinutes(entry), 0);
+  // First day with any session or log. Unknown (undefined) until today's log loads; null = no records yet.
+  const firstDay = todayLog ? todayLog.state.firstActivityDate ?? null : undefined;
+  const isBeforeStart = (date: string) => date < today && firstDay !== undefined && (firstDay === null || date < firstDay);
   const notAtWork = !logIsToday && Boolean(pastLog?.state) && !cardAttendance && !cardReported;
+  const logView: "loading" | "failed" | "beforeStart" | "empty" | "stats" = isBeforeStart(selectedDate)
+    ? "beforeStart"
+    : logLoading || (!logIsToday && firstDay === undefined)
+      ? "loading"
+      : logFailed
+        ? "failed"
+        : notAtWork
+          ? "empty"
+          : "stats";
   const logGap = attendanceGap(cardReported, cardAttendance);
   const logProgress = cardAttendance ? Math.min(100, Math.round((cardReported / cardAttendance) * 100)) : cardReported ? 100 : 0;
   const logCardTitle = logIsToday ? t("dash.logCardToday") : t("dash.logCardDay", { day: dayLabel(selectedDate, locale, weekLetters) });
@@ -517,7 +529,7 @@ export function EmployeeWorkspace() {
                     today={today}
                     selected={selectedDate}
                     muted={date < monthMeta.first || date > monthMeta.last}
-                    load={dayLoad(date, today, mine, meetings)}
+                    load={isBeforeStart(date) && dayLoad(date, today, mine, meetings) === "overdue" ? "some" : dayLoad(date, today, mine, meetings)}
                     count={dayCount(date)}
                     onSelect={setSelectedDate}
                     onDrop={moveTask}
@@ -534,7 +546,7 @@ export function EmployeeWorkspace() {
                     today={today}
                     selected={selectedDate}
                     letter={weekLetters[index] ?? weekLetters[new Date(`${date}T12:00:00Z`).getUTCDay()]}
-                    load={dayLoad(date, today, mine, meetings)}
+                    load={isBeforeStart(date) && dayLoad(date, today, mine, meetings) === "overdue" ? "some" : dayLoad(date, today, mine, meetings)}
                     count={dayCount(date)}
                     onSelect={setSelectedDate}
                     onDrop={moveTask}
@@ -549,43 +561,57 @@ export function EmployeeWorkspace() {
           {showLogCard ? (
             <DashCard
               title={logCardTitle}
-              subtitle={logLoading ? t("common.loading") : logFailed ? t("common.failed") : undefined}
               bodyClassName="flex flex-col justify-between gap-4"
             >
-              {notAtWork ? (
+              {logView === "loading" ? (
+                <div className="flex flex-1 flex-col justify-between gap-4" data-testid="dash-log-skeleton" aria-busy="true" aria-label={t("common.loading")}>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[0, 1, 2].map((index) => (
+                      <div key={index} className="flex flex-col items-center gap-2 rounded-xl bg-slate-50 px-2 py-3">
+                        <span className="h-6 w-12 animate-pulse rounded-md bg-[rgb(229_169_60/0.14)]" />
+                        <span className="h-3 w-14 animate-pulse rounded bg-slate-100" />
+                      </div>
+                    ))}
+                  </div>
+                  <span className="h-2.5 w-full animate-pulse rounded-full bg-slate-100" />
+                  <span className="h-3 w-32 animate-pulse rounded bg-slate-100" />
+                </div>
+              ) : logView === "stats" ? (
+                <>
+                  <div data-testid="dash-log-card">
+                    <div className="grid grid-cols-3 gap-3 text-center">
+                      <LogStat label={t("dash.logReported")} value={formatHoursMinutes(cardReported)} tone="text-slate-900" />
+                      <LogStat label={t("dash.logAtWork")} value={formatHoursMinutes(cardAttendance)} tone="text-slate-900" />
+                      <LogStat
+                        label={logGap.gap < 0 ? t("workLog.card.overReported") : logIsToday ? t("dash.logMissing") : t("dash.logNotReported")}
+                        value={logGap.gap < 0 ? gapLabel(logGap.gap) : formatHoursMinutes(Math.max(0, logGap.gap))}
+                        tone={logGap.flagged ? "text-[var(--brand-primary)]" : "text-[var(--brand-secondary)]"}
+                      />
+                    </div>
+                    <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={logProgress}>
+                      <div className="h-full rounded-full bg-[linear-gradient(90deg,#e5a93c,var(--brand-primary))] transition-all" style={{ width: `${logProgress}%` }} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-slate-500">{t("dash.logProgress", { percent: String(logProgress) })}</p>
+                    <Link
+                      href={logIsToday ? WORK_LOG_HREF : `${WORK_LOG_HREF}&date=${selectedDate}`}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-semibold text-white hover:brightness-105"
+                      data-testid="dash-log-link"
+                    >
+                      <NotebookPen className="h-4 w-4" /> {logIsToday ? t("dash.toLog") : t("dash.completeLog")}
+                    </Link>
+                  </div>
+                </>
+              ) : (
                 <div className="flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center" data-testid="dash-log-card">
                   <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
                     <CalendarDays className="h-5 w-5" />
                   </span>
-                  <p className="text-sm font-medium text-slate-600">{t("dash.notAtWork")}</p>
+                  <p className="text-sm font-medium text-slate-600">
+                    {logView === "beforeStart" ? t("dash.beforeStart") : logView === "failed" ? t("common.failed") : t("dash.notAtWork")}
+                  </p>
                 </div>
-              ) : (
-                <div data-testid="dash-log-card">
-                  <div className="grid grid-cols-3 gap-3 text-center">
-                    <LogStat label={t("dash.logReported")} value={formatHoursMinutes(cardReported)} tone="text-slate-900" />
-                    <LogStat label={t("dash.logAtWork")} value={formatHoursMinutes(cardAttendance)} tone="text-slate-900" />
-                    <LogStat
-                      label={logGap.gap < 0 ? t("workLog.card.overReported") : logIsToday ? t("dash.logMissing") : t("dash.logNotReported")}
-                      value={logGap.gap < 0 ? gapLabel(logGap.gap) : formatHoursMinutes(Math.max(0, logGap.gap))}
-                      tone={logGap.flagged ? "text-[var(--brand-primary)]" : "text-[var(--brand-secondary)]"}
-                    />
-                  </div>
-                  <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={logProgress}>
-                    <div className="h-full rounded-full bg-[linear-gradient(90deg,#e5a93c,var(--brand-primary))] transition-all" style={{ width: `${logProgress}%` }} />
-                  </div>
-                </div>
-              )}
-              {notAtWork ? null : (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-slate-500">{t("dash.logProgress", { percent: String(logProgress) })}</p>
-                <Link
-                  href={logIsToday ? WORK_LOG_HREF : `${WORK_LOG_HREF}&date=${selectedDate}`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-semibold text-white hover:brightness-105"
-                  data-testid="dash-log-link"
-                >
-                  <NotebookPen className="h-4 w-4" /> {logIsToday ? t("dash.toLog") : t("dash.completeLog")}
-                </Link>
-              </div>
               )}
             </DashCard>
           ) : null}

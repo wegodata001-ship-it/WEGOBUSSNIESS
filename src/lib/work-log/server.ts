@@ -159,11 +159,15 @@ export function attendanceFromSessions(sessions: ReturnType<typeof toWorkSession
   };
 }
 
-async function sessionsForDay(db: Firestore, businessId: string, employeeId: string, date: string) {
+async function employeeSessions(db: Firestore, businessId: string, employeeId: string) {
   const snap = await db.collection(workSessionsPath(businessId)).where("employeeId", "==", employeeId).get();
-  return snap.docs
-    .map((docSnap) => toWorkSession(docSnap.id, docSnap.data()))
-    .filter((session) => session.date === date);
+  return snap.docs.map((docSnap) => toWorkSession(docSnap.id, docSnap.data()));
+}
+
+/** The first day this employee has any record (a work session or a log); days before it have no data at all. */
+export function firstActivityDate(sessionDates: string[], logDates: string[]): string | null {
+  const dates = [...sessionDates, ...logDates].filter(isDateOnlyValue).sort();
+  return dates[0] ?? null;
 }
 
 export type TimerSuggestion = {
@@ -228,7 +232,8 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
   const logs = await closeFinishedDrafts(db, snap.docs, today);
   const log = logs.find((item) => item.date === date) ?? null;
   const reminder = pendingReminder(logs, today);
-  const sessions = await sessionsForDay(db, actor.businessId, actor.employeeId!, date);
+  const allSessions = await employeeSessions(db, actor.businessId, actor.employeeId!);
+  const sessions = allSessions.filter((session) => session.date === date);
   const editable = canEditDate(date, today);
   return {
     ok: true as const,
@@ -241,6 +246,8 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
     reminderDate: reminder?.date ?? null,
     // For the calendar dots: every day this employee has a log, with its status.
     days: logs.map((item) => ({ date: item.date, status: item.status })),
+    // Read-only: days before this have no attendance or log, so they are "before the system", not "missing".
+    firstActivityDate: firstActivityDate(allSessions.map((session) => session.date), logs.map((item) => item.date)),
   };
 }
 

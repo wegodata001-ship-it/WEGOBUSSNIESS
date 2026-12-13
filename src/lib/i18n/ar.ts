@@ -1462,9 +1462,10 @@ export const ar: Record<MessageKey, string> = {
   "dash.logCardDay": "{day} في اليومية",
   "dash.logNotReported": "لم يُبلَّغ",
   "dash.completeLog": "لإكمال اليومية",
-  "dash.notAtWork": "لم تكن في العمل في هذا اليوم",
+  "dash.notAtWork": "لا يوجد حضور أو تقرير لهذا اليوم",
   "dash.tasksHeading": "مهام",
   "dash.meetingsHeading": "اجتماعات",
   "dash.showMore": "عرض المزيد ({count})",
   "dash.showLess": "عرض أقل",
+  "dash.beforeStart": "لا توجد بيانات – قبل بدء استخدام النظام",
 };

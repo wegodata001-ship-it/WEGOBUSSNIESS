@@ -1620,4 +1620,5 @@ export type MessageKey =
   | "dash.tasksHeading"
   | "dash.meetingsHeading"
   | "dash.showMore"
-  | "dash.showLess";
+  | "dash.showLess"
+  | "dash.beforeStart";
