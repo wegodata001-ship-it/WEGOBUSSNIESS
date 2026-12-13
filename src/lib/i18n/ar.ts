@@ -1366,7 +1366,7 @@ export const ar: Record<MessageKey, string> = {
   "filters.search": "بحث",
   "filters.dates": "التواريخ",
   "clientType.SYSTEMS": "أنظمة",
-  "clientType.BOOKKEEPING": "مسك دفاتر",
+  "clientType.BOOKKEEPING": "محاسبة",
   "taskForm.pickClient": "اختر زبونًا",
   "taskForm.searchClient": "بحث عن زبون…",
   "taskForm.noClients": "لم يتم العثور على زبائن",

@@ -1366,7 +1366,7 @@ export const he: Record<MessageKey, string> = {
   "filters.search": "חיפוש",
   "filters.dates": "תאריכים",
   "clientType.SYSTEMS": "מערכות",
-  "clientType.BOOKKEEPING": "הנה\"ח",
+  "clientType.BOOKKEEPING": "הנהלת חשבונות",
   "taskForm.pickClient": "בחרו לקוח",
   "taskForm.searchClient": "חיפוש לקוח…",
   "taskForm.noClients": "לא נמצאו לקוחות",

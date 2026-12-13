@@ -16,16 +16,16 @@ const TYPE_KEYS: Record<ClientType, MessageKey> = {
   BOOKKEEPING: "clientType.BOOKKEEPING",
 };
 
-/** "מערכות" / "הנה״ח" tags next to a client's name. */
+/** "מערכות" / "הנהלת חשבונות" tags next to a client's name; they never shrink (the name truncates instead). */
 export function ClientTypeTags({ types, className = "" }: { types: ClientType[] | undefined; className?: string }) {
   const { t } = useI18n();
   if (!types?.length) return null;
   return (
-    <span className={`inline-flex flex-wrap gap-1 ${className}`}>
+    <span className={`inline-flex shrink-0 flex-wrap gap-1 ${className}`}>
       {types.map((type) => (
         <span
           key={type}
-          className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+          className={`whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
             type === "SYSTEMS" ? "bg-sky-100 text-sky-800" : "bg-emerald-100 text-emerald-800"
           }`}
         >
@@ -307,7 +307,7 @@ export function ClientPicker({
                 disabled={!current || busy || disabled}
                 aria-pressed={on}
                 onClick={() => void toggleType(type)}
-                className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`inline-flex h-11 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
                   on
                     ? "border-[var(--brand-primary)] bg-[rgb(var(--brand-primary-rgb)/0.1)] text-[var(--brand-primary)]"
                     : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
