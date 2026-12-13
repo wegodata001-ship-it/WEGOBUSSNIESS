@@ -12,6 +12,7 @@ import { deleteMeetingDoc, upsertMeeting } from "@/lib/admin/meeting-write";
 import { syncProjectProgressFromTasks } from "@/lib/admin/project-progress-sync";
 import { addProjectMaintenanceLog, updateProjectSystemDetails } from "@/lib/admin/project-system-write";
 import { taskCompletionPatch } from "@/lib/admin/task-completion";
+import { repeatingStatusPatch } from "@/lib/tasks/occurrence-server";
 import { upsertTask } from "@/lib/admin/task-write";
 import { restoreTask, softDeleteTask, softDeleteTasks } from "@/lib/admin/task-delete";
 import { notifyEmployees, notifyManagers, notifyUsers } from "@/lib/admin/notify";
@@ -168,7 +169,14 @@ export async function POST(request: Request) {
       const patch: Record<string, unknown> = { updatedAt: now };
       if (action === "archiveTask") patch.status = "ARCHIVED";
       if (action === "changeTaskStatus") {
-        Object.assign(patch, taskCompletionPatch({
+        Object.assign(patch, await repeatingStatusPatch({
+          db,
+          businessId,
+          existing: existingData,
+          nextStatus: text(data.status) || "TODO",
+          actorUserId: actor.uid,
+          now,
+        }) ?? taskCompletionPatch({
           previousStatus: text(existingData.status),
           nextStatus: text(data.status) || "TODO",
           actorUserId: actor.uid,

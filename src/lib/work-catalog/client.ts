@@ -1,0 +1,69 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { ClientType } from "@/lib/clients/client-types";
+import { fetchPickers, type PickerClient, type PickerTask } from "@/lib/work-log/client";
+
+type Outcome<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+async function post<T>(businessId: string, action: string, data: Record<string, unknown>): Promise<Outcome<T>> {
+  try {
+    const response = await fetch("/api/business/work-catalog", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ businessId, action, data }),
+    });
+    const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
+    if (!response.ok || payload.error) return { ok: false, error: payload.error || "SAVE_FAILED" };
+    return { ok: true, ...payload };
+  } catch {
+    return { ok: false, error: "NETWORK" };
+  }
+}
+
+export function createClientRequest(businessId: string, name: string, clientTypes: ClientType[] = []) {
+  return post<{ id: string; name: string }>(businessId, "createClient", { name, clientTypes });
+}
+
+export function setClientTypesRequest(businessId: string, clientId: string, clientTypes: ClientType[]) {
+  return post<{ id: string }>(businessId, "setClientTypes", { clientId, clientTypes });
+}
+
+export function createProjectRequest(businessId: string, input: { name: string; clientId: string | null; clientName: string }) {
+  return post<{ id: string; name: string; needsManagerReview: boolean }>(businessId, "createProject", input);
+}
+
+export function approveProjectRequest(businessId: string, projectId: string) {
+  return post<{ id: string }>(businessId, "approveProject", { projectId });
+}
+
+export function approveTaskRequest(businessId: string, taskId: string) {
+  return post<{ id: string }>(businessId, "approveTask", { taskId });
+}
+
+/**
+ * Clients (with types), their projects and the signed-in employee's open tasks —
+ * the same list in the work log and in the task window.
+ */
+export function useWorkCatalog(businessId: string | null) {
+  const [clients, setClients] = useState<PickerClient[]>([]);
+  const [tasks, setTasks] = useState<PickerTask[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  const reload = useCallback(async () => {
+    if (!businessId) return;
+    const result = await fetchPickers(businessId);
+    if (result.ok) {
+      setClients(result.clients);
+      setTasks(result.tasks);
+    }
+    setLoaded(true);
+  }, [businessId]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  return { clients, tasks, loaded, reload, setClients };
+}

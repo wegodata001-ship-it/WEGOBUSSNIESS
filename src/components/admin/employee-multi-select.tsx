@@ -111,7 +111,7 @@ export function EmployeeMultiSelect({
 
   return (
     <div className="relative" ref={rootRef} data-testid="employee-multi-select">
-      <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-2 py-2">
+      <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-2 py-[3px]">
         {selected.map((employee) => (
           <span
             key={employee.id}
@@ -142,7 +142,7 @@ export function EmployeeMultiSelect({
           disabled={disabled}
           data-testid="employee-multi-select-open"
           onClick={() => setOpen((state) => !state)}
-          className="inline-flex min-h-10 items-center gap-1 rounded-full px-3 py-2 text-xs text-slate-500 hover:bg-slate-50 disabled:opacity-50 touch-manipulation"
+          className="inline-flex min-h-9 items-center gap-1 rounded-full px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-50 disabled:opacity-50 touch-manipulation"
         >
           <Plus className="h-3 w-3" />
           {selected.length ? "הוסף עובד" : placeholder}

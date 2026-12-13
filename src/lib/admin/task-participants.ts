@@ -27,6 +27,9 @@ export type TaskDraftSyncFields = {
   billingMode: string;
   priceBeforeVat: string;
   priceVatMode: string;
+  clientId?: string;
+  clientName?: string;
+  repeat?: unknown;
 };
 
 export function taskDraftSyncKey(draft: TaskDraftSyncFields) {
@@ -53,6 +56,9 @@ export function taskDraftSyncKey(draft: TaskDraftSyncFields) {
     draft.billingMode,
     draft.priceBeforeVat,
     draft.priceVatMode,
+    draft.clientId ?? "",
+    draft.clientName ?? "",
+    draft.repeat ? JSON.stringify(draft.repeat) : "",
   ].join("\u0001");
 }
 

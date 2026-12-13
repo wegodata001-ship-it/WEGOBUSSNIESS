@@ -9,6 +9,7 @@ import { shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
 import { DEFAULT_TIMEZONE } from "@/lib/env";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { toWorkSession } from "@/lib/firebase/converters";
+import type { Workplace } from "@/types/work-hours";
 import {
   businessDocPath,
   clientsPath,
@@ -43,6 +44,9 @@ import {
   type EntryProblem,
 } from "@/lib/work-log/rules";
 import { ACTIVE_TASK_STATUSES, type TaskStatus } from "@/types/task";
+import { canCreateTask } from "@/lib/admin/task-write-rules";
+import { sanitizeClientTypes, type ClientType } from "@/lib/clients/client-types";
+import { isDoneOn, isRepeating, occursOn, sanitizeOccurrenceDone, sanitizeRepeat } from "@/lib/tasks/recurrence";
 import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 
 type Failure = { ok: false; error: string; status: number; log?: WorkLog | null; problems?: Array<{ id: string; problem: EntryProblem }> };
@@ -130,7 +134,15 @@ async function closeFinishedDrafts(db: Firestore, docs: QueryDocumentSnapshot<Do
   return logs;
 }
 
-export type DayAttendance = { minutes: number; open: boolean; firstStart: string | null; lastEnd: string | null };
+export type DayAttendance = {
+  minutes: number;
+  open: boolean;
+  firstStart: string | null;
+  lastEnd: string | null;
+  /** Where the day was worked (from the clock-in); null on older shifts. */
+  workplace: Workplace | null;
+  workplaceClientName: string | null;
+};
 
 export function attendanceFromSessions(sessions: ReturnType<typeof toWorkSession>[], now = Date.now()): DayAttendance {
   const attendance = sessions.filter(isAttendanceSession);
@@ -142,14 +154,20 @@ export function attendanceFromSessions(sessions: ReturnType<typeof toWorkSession
     lastEnd: sorted.length && sorted.every((session) => session.status === "CLOSED")
       ? sorted.map((session) => session.endTime ?? "").sort().at(-1) || null
       : null,
+    workplace: sorted.find((session) => session.workplace)?.workplace ?? null,
+    workplaceClientName: sorted.find((session) => session.workplace)?.workplaceClientName ?? null,
   };
 }
 
-async function sessionsForDay(db: Firestore, businessId: string, employeeId: string, date: string) {
+async function employeeSessions(db: Firestore, businessId: string, employeeId: string) {
   const snap = await db.collection(workSessionsPath(businessId)).where("employeeId", "==", employeeId).get();
-  return snap.docs
-    .map((docSnap) => toWorkSession(docSnap.id, docSnap.data()))
-    .filter((session) => session.date === date);
+  return snap.docs.map((docSnap) => toWorkSession(docSnap.id, docSnap.data()));
+}
+
+/** The first day this employee has any record (a work session or a log); days before it have no data at all. */
+export function firstActivityDate(sessionDates: string[], logDates: string[]): string | null {
+  const dates = [...sessionDates, ...logDates].filter(isDateOnlyValue).sort();
+  return dates[0] ?? null;
 }
 
 export type TimerSuggestion = {
@@ -214,7 +232,8 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
   const logs = await closeFinishedDrafts(db, snap.docs, today);
   const log = logs.find((item) => item.date === date) ?? null;
   const reminder = pendingReminder(logs, today);
-  const sessions = await sessionsForDay(db, actor.businessId, actor.employeeId!, date);
+  const allSessions = await employeeSessions(db, actor.businessId, actor.employeeId!);
+  const sessions = allSessions.filter((session) => session.date === date);
   const editable = canEditDate(date, today);
   return {
     ok: true as const,
@@ -227,6 +246,8 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
     reminderDate: reminder?.date ?? null,
     // For the calendar dots: every day this employee has a log, with its status.
     days: logs.map((item) => ({ date: item.date, status: item.status })),
+    // Read-only: days before this have no attendance or log, so they are "before the system", not "missing".
+    firstActivityDate: firstActivityDate(allSessions.map((session) => session.date), logs.map((item) => item.date)),
   };
 }
 
@@ -410,11 +431,14 @@ export async function dismissOwnReminder(actor: ServerActor, date: unknown) {
 
 // ---------------------------------------------------------------- pickers
 
+export type PickerProject = { id: string; name: string; needsManagerReview: boolean };
+
 export type PickerClient = {
   key: string;
   clientId: string | null;
   name: string;
-  projects: Array<{ id: string; name: string }>;
+  clientTypes: ClientType[];
+  projects: PickerProject[];
 };
 
 export type PickerTask = {
@@ -422,46 +446,66 @@ export type PickerTask = {
   title: string;
   projectId: string | null;
   projectName: string;
+  clientId: string | null;
   clientName: string;
   scheduledDate: string | null;
   dueDate: string | null;
+  /** Repeats (daily / weekly / chosen days / chosen dates). */
+  repeating: boolean;
+  /** Comes up today: scheduled for today, or a repeating task whose day is today. */
+  today: boolean;
+  /** Already marked done for today (repeating) or completed today. */
+  doneToday: boolean;
+  estimatedHours: number | null;
 };
 
 function normalizeName(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** One list for the row picker: projects grouped under their client (linked by client name today). */
+/**
+ * The one list behind "על מה עבדת?" and the task window's client/project fields:
+ * clients (with their types) and their projects, plus the employee's open tasks.
+ * Projects are linked to clients by id when set, otherwise by client name.
+ */
 export async function getPickers(actor: ServerActor) {
-  if (!canUseOwnWorkLog(actor) && !canViewAllWorkLogs(actor)) return fail("FORBIDDEN", 403);
+  if (!canUseOwnWorkLog(actor) && !canViewAllWorkLogs(actor) && !canCreateTask(actor)) return fail("FORBIDDEN", 403);
   const db = getAdminDb();
   const [clientsSnap, projectsSnap] = await Promise.all([
-    db.collection(clientsPath(actor.businessId)).select("name").get(),
-    db.collection(projectsPath(actor.businessId)).select("name", "clientName", "isActive", "status").get(),
+    db.collection(clientsPath(actor.businessId)).select("name", "clientTypes").get(),
+    db.collection(projectsPath(actor.businessId)).select("name", "clientName", "clientId", "isActive", "status", "needsManagerReview").get(),
   ]);
 
   const groups = new Map<string, PickerClient>();
+  const byId = new Map<string, PickerClient>();
   for (const docSnap of clientsSnap.docs) {
     const name = String(docSnap.get("name") ?? "").trim();
     if (!name) continue;
-    groups.set(normalizeName(name), { key: `c:${docSnap.id}`, clientId: docSnap.id, name, projects: [] });
+    const group: PickerClient = { key: `c:${docSnap.id}`, clientId: docSnap.id, name, clientTypes: sanitizeClientTypes(docSnap.get("clientTypes")), projects: [] };
+    groups.set(normalizeName(name), group);
+    byId.set(docSnap.id, group);
   }
-  const projectNames = new Map<string, { name: string; clientName: string }>();
+  const projectNames = new Map<string, { name: string; clientName: string; clientId: string | null }>();
   for (const docSnap of projectsSnap.docs) {
     const name = String(docSnap.get("name") ?? "").trim();
     if (!name) continue;
-    const clientName = String(docSnap.get("clientName") ?? "").trim();
-    projectNames.set(docSnap.id, { name, clientName });
-    if (docSnap.get("isActive") === false || docSnap.get("status") === "COMPLETED") continue;
+    const linkedId = typeof docSnap.get("clientId") === "string" ? String(docSnap.get("clientId")) : "";
+    const linked = linkedId ? byId.get(linkedId) : undefined;
+    const clientName = linked?.name ?? String(docSnap.get("clientName") ?? "").trim();
+    if (docSnap.get("isActive") === false || docSnap.get("status") === "COMPLETED") {
+      projectNames.set(docSnap.id, { name, clientName, clientId: linked?.clientId ?? null });
+      continue;
+    }
     const groupKey = clientName ? normalizeName(clientName) : "";
-    let group = groups.get(groupKey);
+    let group = linked ?? groups.get(groupKey);
     if (!group) {
       group = clientName
-        ? { key: `n:${clientName}`, clientId: null, name: clientName, projects: [] }
-        : { key: "none", clientId: null, name: "", projects: [] };
+        ? { key: `n:${clientName}`, clientId: null, name: clientName, clientTypes: [], projects: [] }
+        : { key: "none", clientId: null, name: "", clientTypes: [], projects: [] };
       groups.set(groupKey, group);
     }
-    group.projects.push({ id: docSnap.id, name });
+    projectNames.set(docSnap.id, { name, clientName, clientId: group.clientId });
+    group.projects.push({ id: docSnap.id, name, needsManagerReview: docSnap.get("needsManagerReview") === true });
   }
   const clients = [...groups.values()]
     .map((group) => ({ ...group, projects: group.projects.sort((left, right) => left.name.localeCompare(right.name, "he")) }))
@@ -477,6 +521,8 @@ export async function getPickers(actor: ServerActor) {
       "title",
       "status",
       "projectId",
+      "clientId",
+      "clientName",
       "assigneeId",
       "assigneeEmployeeId",
       "collaboratorIds",
@@ -487,25 +533,40 @@ export async function getPickers(actor: ServerActor) {
       "startDate",
       "dueDate",
       "completedDate",
+      "repeat",
+      "occurrenceDone",
+      "estimatedHours",
     ).get();
-    const todayLimit = shiftDateOnly(todayInTimeZone(await businessTimeZone(db, actor.businessId)), -1);
+    const today = todayInTimeZone(await businessTimeZone(db, actor.businessId));
+    const todayLimit = shiftDateOnly(today, -1);
     for (const docSnap of tasksSnap.docs) {
       const data = docSnap.data();
       if (data.deletedAt) continue;
       if (!isEmployeeOnTask(data, actor.employeeId)) continue;
       const status = String(data.status ?? "") as TaskStatus;
+      const repeat = sanitizeRepeat(data.repeat);
+      const repeating = isRepeating(repeat);
       const recentlyDone = typeof data.completedDate === "string" && data.completedDate >= todayLimit;
-      if (!ACTIVE_TASK_STATUSES.includes(status) && !recentlyDone) continue;
+      if (!ACTIVE_TASK_STATUSES.includes(status) && !recentlyDone && !repeating) continue;
+      if (repeating && (status === "ARCHIVED" || status === "CANCELLED")) continue;
       const projectId = typeof data.projectId === "string" && data.projectId ? data.projectId : null;
       const project = projectId ? projectNames.get(projectId) : undefined;
+      const scheduledDate = typeof data.scheduledDate === "string" ? data.scheduledDate : typeof data.startDate === "string" ? data.startDate : null;
+      const clientName = (typeof data.clientName === "string" && data.clientName) || project?.clientName || "";
+      const clientId = (typeof data.clientId === "string" && data.clientId) || project?.clientId || groups.get(normalizeName(clientName))?.clientId || null;
       tasks.push({
         id: docSnap.id,
         title: String(data.title ?? "").trim() || "—",
         projectId,
         projectName: project?.name ?? "",
-        clientName: project?.clientName ?? "",
-        scheduledDate: typeof data.scheduledDate === "string" ? data.scheduledDate : typeof data.startDate === "string" ? data.startDate : null,
+        clientId,
+        clientName,
+        scheduledDate,
         dueDate: typeof data.dueDate === "string" ? data.dueDate : null,
+        repeating,
+        today: repeating ? occursOn(repeat, scheduledDate, today) : scheduledDate === today || data.dueDate === today,
+        doneToday: repeating ? isDoneOn(sanitizeOccurrenceDone(data.occurrenceDone), today) : data.completedDate === today,
+        estimatedHours: typeof data.estimatedHours === "number" ? data.estimatedHours : null,
       });
     }
     tasks.sort((left, right) => (left.scheduledDate ?? "9999").localeCompare(right.scheduledDate ?? "9999"));
@@ -544,6 +605,10 @@ export async function listLogs(actor: ServerActor, params: URLSearchParams) {
   const attendance: Record<string, DayAttendance> = {};
   for (const [key, sessions] of byDay) attendance[key] = attendanceFromSessions(sessions);
 
+  // Tasks opened by employees that a manager has not looked at yet (review only, never blocking).
+  const reviewSnap = await db.collection(tasksPath(actor.businessId)).where("needsManagerReview", "==", true).select("status").get();
+  const reviewCount = reviewSnap.docs.filter((docSnap) => !["ARCHIVED", "CANCELLED"].includes(String(docSnap.data().status ?? ""))).length;
+
   return {
     ok: true as const,
     today,
@@ -551,6 +616,7 @@ export async function listLogs(actor: ServerActor, params: URLSearchParams) {
     to,
     logs: logs.sort((left, right) => right.date.localeCompare(left.date)),
     attendance,
+    reviewCount,
   };
 }
 

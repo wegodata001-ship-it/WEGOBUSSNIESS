@@ -1,12 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Hourglass,
+  ListTodo,
+  LogIn,
+  NotebookPen,
+  Plus,
+  Repeat,
+  Sun,
+} from "lucide-react";
 import { EmployeeTaskSheet } from "@/components/employee/employee-task-sheet";
 import { TaskFormModal, draftFromTask, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { PrimaryButton } from "@/components/admin/ui";
-import { WorkLogShortcut } from "@/components/work-log/work-log-shortcut";
+import { WORK_LOG_HREF, WorkLogShortcut } from "@/components/work-log/work-log-shortcut";
+import { formatHoursMinutes } from "@/lib/admin/work-duration";
+import { hebrewCalendarDate } from "@/lib/dates/hebrew-date";
+import { isRepeating } from "@/lib/tasks/recurrence";
+import { fetchOwnLog, type OwnLogState } from "@/lib/work-log/client";
+import { attendanceGap, entryMinutes, gapLabel } from "@/lib/work-log/rules";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { changeBusinessTaskStatus, mutateBusiness, saveBusinessTask, saveTaskWork, taskMutationMessage } from "@/lib/admin/api";
@@ -24,6 +44,8 @@ import {
   shortDay,
   weekDays,
   workDate,
+  taskOnDate,
+  taskForDate,
   type DayLoad,
 } from "@/lib/admin/work-date";
 import { shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
@@ -33,17 +55,15 @@ import { isPendingApproval, type Task, type TaskWriteStatus } from "@/types/task
 import type { Meeting } from "@/types/meeting";
 
 const STORE_KEY = "wego.employeeWorkspace";
-const LOAD_MARK: Record<DayLoad, { text: string; className: string }> = {
-  empty: { text: "", className: "text-transparent" },
-  some: { text: "•", className: "text-slate-400" },
-  many: { text: "•••", className: "text-slate-500" },
-  overdue: { text: "•", className: "text-red-500" },
-  done: { text: "✓", className: "text-emerald-600" },
-};
-
 type Mode = "board" | "list";
 type Range = "today" | "week" | "month";
-type ListChip = "all" | "today" | "overdue" | "done";
+type ListChip = "all" | "open" | "today" | "overdue" | "pending" | "doneToday" | "done";
+
+/** Done today: finished today, or a repeating task whose today's occurrence is marked done. */
+function isDoneToday(task: Task, today: string) {
+  if (isRepeating(task.repeat)) return Boolean(task.occurrenceDone?.[today]);
+  return isDoneTaskStatus(task.status) && (task.completedDate === today || workDate(task) === today);
+}
 
 function isMineTask(task: Task, employeeId: string | null, userId: string) {
   if (employeeId && isEmployeeOnTask(task, employeeId)) return true;
@@ -55,10 +75,31 @@ function isMineMeeting(meeting: Meeting, employeeId: string | null, userId: stri
   return meeting.createdByUserId === userId;
 }
 
+/** "יום ראשון, 13 בדצמבר 2026 · כ״ב בכסלו תשפ״ז" */
+function headerDate(date: string, locale: string) {
+  const [year, month, day] = date.split("-").map(Number);
+  const at = new Date(Date.UTC(year, month - 1, day, 12));
+  const base = locale === "ar" ? "ar" : "he-IL";
+  const gregorian = new Intl.DateTimeFormat(base, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(at);
+  const hebrew = hebrewCalendarDate(date);
+  return hebrew ? `${gregorian} · ${hebrew}` : gregorian;
+}
+
 function weekdayTitle(date: string, locale: string) {
   const [year, month, day] = date.split("-").map(Number);
   return new Intl.DateTimeFormat(locale === "ar" ? "ar-IL" : "he-IL", { weekday: "long", day: "2-digit", month: "2-digit", timeZone: "UTC" })
     .format(new Date(Date.UTC(year, month - 1, day, 12)));
+}
+
+/** "יום ב׳ 14.12" in Hebrew, "الاثنين 14.12" in Arabic. */
+function dayLabel(date: string, locale: string, letters: string[]) {
+  const [year, month, day] = date.split("-").map(Number);
+  const at = new Date(Date.UTC(year, month - 1, day, 12));
+  const short = `${day}.${month}`;
+  if (locale === "ar") {
+    return `${new Intl.DateTimeFormat("ar", { weekday: "long", timeZone: "UTC" }).format(at)} ${short}`;
+  }
+  return `יום ${letters[at.getUTCDay()]}׳ ${short}`;
 }
 
 export function EmployeeWorkspace() {
@@ -81,6 +122,43 @@ export function EmployeeWorkspace() {
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [localTasks, setLocalTasks] = useState<Task[] | null>(null);
+  const [todayLog, setTodayLog] = useState<{ state: OwnLogState; loadedAt: number } | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const logAllowed = Boolean(membership?.employeeId)
+    && (membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER" || permissions.includes("workHours.viewOwn"));
+  const businessId = business?.id ?? null;
+
+  // Today's attendance + work log: the same numbers the work log shows.
+  useEffect(() => {
+    if (!logAllowed || !businessId) return;
+    let active = true;
+    const load = () => fetchOwnLog(businessId, null).then((result) => {
+      if (!active || !result.ok) return;
+      setTodayLog({ state: result.state, loadedAt: Date.now() });
+      setNowTick(Date.now());
+    });
+    void load();
+    const tick = window.setInterval(() => setNowTick(Date.now()), 60_000);
+    const refreshLog = window.setInterval(() => void load(), 5 * 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(tick);
+      window.clearInterval(refreshLog);
+    };
+  }, [businessId, logAllowed]);
+
+  // The log card follows the day picked in the week: a past day loads that day's log once.
+  const [pickedLog, setPickedLog] = useState<{ date: string; state: OwnLogState | null } | null>(null);
+  useEffect(() => {
+    if (!logAllowed || !businessId || selectedDate >= today) return;
+    let active = true;
+    void fetchOwnLog(businessId, selectedDate).then((result) => {
+      if (active) setPickedLog({ date: selectedDate, state: result.ok ? result.state : null });
+    });
+    return () => {
+      active = false;
+    };
+  }, [businessId, logAllowed, selectedDate, today]);
 
   useEffect(() => {
     try {
@@ -140,19 +218,55 @@ export function EmployeeWorkspace() {
   );
 
   const overdue = mine.filter((task) => isOverdue(task, today));
-  const kpis = [
-    { label: t("work.kpiOpen"), value: mine.filter(taskIsActive).length },
-    { label: t("work.kpiOverdue"), value: overdue.length },
-    { label: t("work.kpiToday"), value: mine.filter((task) => workDate(task) === today && taskIsActive(task)).length },
-    { label: t("work.kpiPending"), value: mine.filter((task) => isPendingApproval(task.status)).length },
-    { label: t("work.kpiDoneToday"), value: mine.filter((task) => isDoneTaskStatus(task.status) && (task.completedDate === today || workDate(task) === today)).length },
-  ];
+  const kpiValues = {
+    open: mine.filter(taskIsActive).length,
+    overdue: overdue.length,
+    today: mine.filter((task) => taskOnDate(task, today) && taskIsActive(taskForDate(task, today))).length,
+    pending: mine.filter((task) => isPendingApproval(task.status)).length,
+    doneToday: mine.filter((task) => isDoneToday(task, today)).length,
+  };
+
+  const attendanceMinutes = todayLog
+    ? todayLog.state.attendance.minutes + (todayLog.state.attendance.open ? Math.max(0, Math.round((nowTick - todayLog.loadedAt) / 60_000)) : 0)
+    : 0;
+  const reportedMinutes = (todayLog?.state.log?.entries ?? []).reduce((sum, entry) => sum + entryMinutes(entry), 0);
+
+  // The log card shows the selected day: live numbers for today, saved numbers for a past day, nothing for the future.
+  const logIsToday = selectedDate === today;
+  const showLogCard = logAllowed && selectedDate <= today;
+  const pastLog = !logIsToday && pickedLog?.date === selectedDate ? pickedLog : null;
+  const logLoading = logIsToday ? !todayLog : !pastLog;
+  const logFailed = Boolean(pastLog && !pastLog.state);
+  const cardAttendance = logIsToday ? attendanceMinutes : pastLog?.state?.attendance.minutes ?? 0;
+  const cardReported = logIsToday
+    ? reportedMinutes
+    : (pastLog?.state?.log?.entries ?? []).reduce((sum, entry) => sum + entryMinutes(entry), 0);
+  // First day with any session or log. Unknown (undefined) until today's log loads; null = no records yet.
+  const firstDay = todayLog ? todayLog.state.firstActivityDate ?? null : undefined;
+  const isBeforeStart = (date: string) => date < today && firstDay !== undefined && (firstDay === null || date < firstDay);
+  const notAtWork = !logIsToday && Boolean(pastLog?.state) && !cardAttendance && !cardReported;
+  const logView: "loading" | "failed" | "beforeStart" | "empty" | "stats" = isBeforeStart(selectedDate)
+    ? "beforeStart"
+    : logLoading || (!logIsToday && firstDay === undefined)
+      ? "loading"
+      : logFailed
+        ? "failed"
+        : notAtWork
+          ? "empty"
+          : "stats";
+  const logGap = attendanceGap(cardReported, cardAttendance);
+  const logProgress = cardAttendance ? Math.min(100, Math.round((cardReported / cardAttendance) * 100)) : cardReported ? 100 : 0;
+  const logCardTitle = logIsToday ? t("dash.logCardToday") : t("dash.logCardDay", { day: dayLabel(selectedDate, locale, weekLetters) });
+
+  function dayCount(date: string) {
+    return mine.filter((task) => taskOnDate(task, date)).length + meetings.filter((item) => item.date === date).length;
+  }
 
   const days = range === "month" ? monthDays(selectedDate).days : range === "today" ? [selectedDate] : weekDays(selectedDate);
   const week = weekDays(selectedDate);
   const monthMeta = monthDays(selectedDate);
 
-  const dayTasks = mine.filter((task) => workDate(task) === selectedDate);
+  const dayTasks = mine.filter((task) => taskOnDate(task, selectedDate)).map((task) => taskForDate(task, selectedDate));
   const dayMeetings = meetings.filter((item) => item.date === selectedDate);
   const timed = [
     ...dayMeetings.map((item) => ({ kind: "meeting" as const, time: item.startTime || "", item })),
@@ -163,7 +277,10 @@ export function EmployeeWorkspace() {
   const listRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return mine.filter((task) => {
-      if (listChip === "today" && workDate(task) !== today) return false;
+      if (listChip === "today" && !taskOnDate(task, today)) return false;
+      if (listChip === "open" && !taskIsActive(task)) return false;
+      if (listChip === "pending" && !isPendingApproval(task.status)) return false;
+      if (listChip === "doneToday" && !isDoneToday(task, today)) return false;
       if (listChip === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (listChip === "done" && !isTaskWorkDone(task, data.taskStatuses)) return false;
       if (!q) return true;
@@ -215,7 +332,11 @@ export function EmployeeWorkspace() {
 
   async function complete(task: Task) {
     if (!business?.id) return;
-    patchLocal(task.id, { status: "COMPLETED" });
+    if (isRepeating(task.repeat)) {
+      patchLocal(task.id, { occurrenceDone: { ...(task.occurrenceDone ?? {}), [today]: { at: new Date().toISOString(), byUserId: user.id } } });
+    } else {
+      patchLocal(task.id, { status: "COMPLETED" });
+    }
     try {
       await finishTask(business.id, task.id);
       await refresh();
@@ -286,57 +407,97 @@ export function EmployeeWorkspace() {
     );
   }
 
+  const statusLine = (() => {
+    if (!todayLog) return null;
+    const attendance = todayLog.state.attendance;
+    if (attendance.open && attendance.firstStart) {
+      return { text: t("dash.statusWorking", { time: attendance.firstStart, hours: formatHoursMinutes(attendanceMinutes) }), live: true };
+    }
+    if (attendance.firstStart) {
+      return { text: t("dash.statusDone", { from: attendance.firstStart, to: attendance.lastEnd ?? "", hours: formatHoursMinutes(attendanceMinutes) }), live: false };
+    }
+    return null;
+  })();
+
+  const tiles: Array<{ id: ListChip; label: string; value: number; icon: typeof ListTodo; tone: TileTone }> = [
+    { id: "open", label: t("work.kpiOpen"), value: kpiValues.open, icon: ListTodo, tone: "navy" },
+    { id: "overdue", label: t("work.kpiOverdue"), value: kpiValues.overdue, icon: AlertTriangle, tone: "terracotta" },
+    { id: "today", label: t("work.kpiToday"), value: kpiValues.today, icon: Sun, tone: "amber" },
+    { id: "pending", label: t("work.kpiPending"), value: kpiValues.pending, icon: Hourglass, tone: "slate" },
+    { id: "doneToday", label: t("work.kpiDoneToday"), value: kpiValues.doneToday, icon: CheckCircle2, tone: "sage" },
+  ];
+
+  function openList(chip: ListChip) {
+    setListChip(chip);
+    setMode("list");
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-[28px] font-bold leading-tight text-[#0F172A]">{t("work.hello", { name: user.displayName || user.email })}</h1>
-        <div className="flex flex-wrap gap-2">
-          <WorkLogShortcut />
+    <div className="flex flex-col gap-5" data-testid="employee-workspace">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-[28px] font-bold leading-tight text-slate-900">{t("work.hello", { name: user.displayName || user.email })}</h1>
+          <p className="mt-1 text-sm text-slate-500">{headerDate(today, locale)}</p>
+          {logAllowed && todayLog ? (
+            statusLine ? (
+              <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-[rgb(var(--brand-primary-rgb)/0.08)] px-3 py-1 text-sm font-medium text-slate-800" data-testid="dash-status">
+                <span className="relative flex h-2.5 w-2.5">
+                  {statusLine.live ? <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--brand-secondary)] opacity-50" /> : null}
+                  <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${statusLine.live ? "bg-[var(--brand-secondary)]" : "bg-slate-400"}`} />
+                </span>
+                <span className="tabular-nums">{statusLine.text}</span>
+              </p>
+            ) : (
+              <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="dash-status">
+                <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">
+                  <Clock3 className="h-4 w-4" /> {t("dash.statusNotIn")}
+                </span>
+                <Link href="/attendance" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white hover:brightness-105">
+                  <LogIn className="h-3.5 w-3.5" /> {t("attendance.clockIn")}
+                </Link>
+              </div>
+            )
+          ) : null}
+        </div>
+        <div className="flex flex-wrap gap-2 sm:justify-end">
           {canCreateTask ? (
             <PrimaryButton onClick={() => setDraft(emptyTaskDraft(selectedDate))}>
               <span className="inline-flex items-center gap-1"><Plus className="h-3.5 w-3.5" /> {t("work.newTask")}</span>
             </PrimaryButton>
           ) : null}
+          <WorkLogShortcut />
           {canCreateMeeting ? (
-            <Link href="/meetings?new=1" className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700">
+            <Link href="/meetings?new=1" className="inline-flex h-10 items-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
               {t("quick.meeting")}
             </Link>
           ) : null}
         </div>
-      </div>
+      </header>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-[#E2E8F0] bg-white px-3 py-2.5">
-        {kpis.map((item, index) => (
-          <span key={item.label} className="inline-flex items-baseline gap-1.5 text-sm">
-            <span className="text-slate-500">{item.label}</span>
-            <span className={`tabular-nums font-semibold ${item.label === t("work.kpiOverdue") && item.value ? "text-red-600" : "text-[#0F172A]"}`}>{item.value}</span>
-            {index < kpis.length - 1 ? <span className="ms-1 hidden text-slate-200 sm:inline">|</span> : null}
-          </span>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" data-testid="dash-kpis">
+        {tiles.map((tile, index) => (
+          <KpiTile
+            key={tile.id}
+            label={tile.label}
+            value={tile.value}
+            icon={tile.icon}
+            tone={tile.tone}
+            active={mode === "list" && listChip === tile.id}
+            wide={index === tiles.length - 1}
+            onClick={() => openList(tile.id)}
+          />
         ))}
       </div>
 
-      {overdue.length ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-red-100 bg-red-50/80 px-3 py-2 text-sm text-red-700">
-          <p>⚠ {t("work.overdueStrip", { count: String(overdue.length) })}</p>
-          <button
-            type="button"
-            onClick={() => { setMode("list"); setListChip("overdue"); }}
-            className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-red-700"
-          >
-            {t("common.show")}
-          </button>
-        </div>
-      ) : null}
-
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-1 rounded-xl bg-white p-1 ring-1 ring-slate-200">
-          <button type="button" onClick={() => setMode("board")} className={`h-8 rounded-lg px-3 text-sm font-medium ${mode === "board" ? "bg-[#0F172A] text-white" : "text-slate-600"}`}>{t("work.board")}</button>
-          <button type="button" onClick={() => setMode("list")} className={`h-8 rounded-lg px-3 text-sm font-medium ${mode === "list" ? "bg-[#0F172A] text-white" : "text-slate-600"}`}>{t("work.list")}</button>
+          <button type="button" onClick={() => setMode("board")} className={`h-8 rounded-lg px-3 text-sm font-medium ${mode === "board" ? "bg-[var(--brand-primary)] text-white" : "text-slate-600"}`}>{t("work.board")}</button>
+          <button type="button" onClick={() => setMode("list")} className={`h-8 rounded-lg px-3 text-sm font-medium ${mode === "list" ? "bg-[var(--brand-primary)] text-white" : "text-slate-600"}`}>{t("work.list")}</button>
         </div>
         {mode === "board" ? (
           <div className="flex gap-1 rounded-xl bg-white p-1 ring-1 ring-slate-200">
             {(["today", "week", "month"] as Range[]).map((item) => (
-              <button key={item} type="button" onClick={() => setRange(item)} className={`h-8 rounded-lg px-3 text-sm font-medium ${range === item ? "bg-[var(--brand-primary)] text-white" : "text-slate-600"}`}>
+              <button key={item} type="button" onClick={() => setRange(item)} className={`h-8 rounded-lg px-3 text-sm font-medium ${range === item ? "bg-slate-900 text-white" : "text-slate-600"}`}>
                 {item === "today" ? t("common.today") : item === "week" ? t("common.week") : t("common.month")}
               </button>
             ))}
@@ -345,22 +506,19 @@ export function EmployeeWorkspace() {
       </div>
 
       {mode === "board" ? (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]">
-          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-semibold text-[#0F172A]">{range === "month" ? t("work.myMonth") : range === "today" ? t("work.myDay") : t("work.myWeek")}</h2>
-                <p className="text-sm text-slate-500">
-                  {range === "month" ? `${shortDay(monthMeta.first)} - ${shortDay(monthMeta.last)}` : range === "today" ? shortDay(selectedDate) : `${shortDay(week[0])} - ${shortDay(week[6])}`}
-                </p>
-              </div>
+        <div className="grid gap-5 xl:grid-cols-2">
+          <DashCard
+            className={showLogCard ? "" : "xl:col-span-2"}
+            title={range === "month" ? t("work.myMonth") : range === "today" ? t("work.myDay") : t("work.myWeek")}
+            subtitle={range === "month" ? `${shortDay(monthMeta.first)} - ${shortDay(monthMeta.last)}` : range === "today" ? shortDay(selectedDate) : `${shortDay(week[0])} - ${shortDay(week[6])}`}
+            action={
               <div className="flex items-center gap-1">
-                <button type="button" onClick={() => jump(-1)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200"><ChevronRight className="h-4 w-4" /></button>
-                <button type="button" onClick={goToday} className="h-8 rounded-lg border border-slate-200 px-2 text-xs font-medium">{t("common.today")}</button>
-                <button type="button" onClick={() => jump(1)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200"><ChevronLeft className="h-4 w-4" /></button>
+                <button type="button" aria-label={t("dash.prev")} onClick={() => jump(-1)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50"><ChevronRight className="h-4 w-4" /></button>
+                <button type="button" onClick={goToday} className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium hover:bg-slate-50">{t("common.today")}</button>
+                <button type="button" aria-label={t("dash.next")} onClick={() => jump(1)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-slate-50"><ChevronLeft className="h-4 w-4" /></button>
               </div>
-            </div>
-
+            }
+          >
             {range === "month" ? (
               <div className="grid grid-cols-7 gap-1">
                 {weekLetters.map((letter) => <p key={letter} className="text-center text-[11px] text-slate-400">{letter}</p>)}
@@ -371,7 +529,8 @@ export function EmployeeWorkspace() {
                     today={today}
                     selected={selectedDate}
                     muted={date < monthMeta.first || date > monthMeta.last}
-                    load={dayLoad(date, today, mine, meetings)}
+                    load={isBeforeStart(date) && dayLoad(date, today, mine, meetings) === "overdue" ? "some" : dayLoad(date, today, mine, meetings)}
+                    count={dayCount(date)}
                     onSelect={setSelectedDate}
                     onDrop={moveTask}
                     dragId={dragId}
@@ -379,7 +538,7 @@ export function EmployeeWorkspace() {
                 ))}
               </div>
             ) : (
-              <div className={`grid gap-1 ${range === "today" ? "grid-cols-1" : "grid-cols-7"}`}>
+              <div className={`grid h-full gap-1.5 ${range === "today" ? "grid-cols-1" : "grid-cols-7"}`}>
                 {(range === "today" ? [selectedDate] : week).map((date, index) => (
                   <DayCell
                     key={date}
@@ -387,7 +546,8 @@ export function EmployeeWorkspace() {
                     today={today}
                     selected={selectedDate}
                     letter={weekLetters[index] ?? weekLetters[new Date(`${date}T12:00:00Z`).getUTCDay()]}
-                    load={dayLoad(date, today, mine, meetings)}
+                    load={isBeforeStart(date) && dayLoad(date, today, mine, meetings) === "overdue" ? "some" : dayLoad(date, today, mine, meetings)}
+                    count={dayCount(date)}
                     onSelect={setSelectedDate}
                     onDrop={moveTask}
                     dragId={dragId}
@@ -396,9 +556,69 @@ export function EmployeeWorkspace() {
                 ))}
               </div>
             )}
-          </section>
+          </DashCard>
+
+          {showLogCard ? (
+            <DashCard
+              title={logCardTitle}
+              bodyClassName="flex flex-col justify-between gap-4"
+            >
+              {logView === "loading" ? (
+                <div className="flex flex-1 flex-col justify-between gap-4" data-testid="dash-log-skeleton" aria-busy="true" aria-label={t("common.loading")}>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[0, 1, 2].map((index) => (
+                      <div key={index} className="flex flex-col items-center gap-2 rounded-xl bg-slate-50 px-2 py-3">
+                        <span className="h-6 w-12 animate-pulse rounded-md bg-[rgb(229_169_60/0.14)]" />
+                        <span className="h-3 w-14 animate-pulse rounded bg-slate-100" />
+                      </div>
+                    ))}
+                  </div>
+                  <span className="h-2.5 w-full animate-pulse rounded-full bg-slate-100" />
+                  <span className="h-3 w-32 animate-pulse rounded bg-slate-100" />
+                </div>
+              ) : logView === "stats" ? (
+                <>
+                  <div data-testid="dash-log-card">
+                    <div className="grid grid-cols-3 gap-3 text-center">
+                      <LogStat label={t("dash.logReported")} value={formatHoursMinutes(cardReported)} tone="text-slate-900" />
+                      <LogStat label={t("dash.logAtWork")} value={formatHoursMinutes(cardAttendance)} tone="text-slate-900" />
+                      <LogStat
+                        label={logGap.gap < 0 ? t("workLog.card.overReported") : logIsToday ? t("dash.logMissing") : t("dash.logNotReported")}
+                        value={logGap.gap < 0 ? gapLabel(logGap.gap) : formatHoursMinutes(Math.max(0, logGap.gap))}
+                        tone={logGap.flagged ? "text-[var(--brand-primary)]" : "text-[var(--brand-secondary)]"}
+                      />
+                    </div>
+                    <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={logProgress}>
+                      <div className="h-full rounded-full bg-[linear-gradient(90deg,#e5a93c,var(--brand-primary))] transition-all" style={{ width: `${logProgress}%` }} />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-slate-500">{t("dash.logProgress", { percent: String(logProgress) })}</p>
+                    <Link
+                      href={logIsToday ? WORK_LOG_HREF : `${WORK_LOG_HREF}&date=${selectedDate}`}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-3 text-sm font-semibold text-white hover:brightness-105"
+                      data-testid="dash-log-link"
+                    >
+                      <NotebookPen className="h-4 w-4" /> {logIsToday ? t("dash.toLog") : t("dash.completeLog")}
+                    </Link>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-1 flex-col items-center justify-center gap-2 py-4 text-center" data-testid="dash-log-card">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+                    <CalendarDays className="h-5 w-5" />
+                  </span>
+                  <p className="text-sm font-medium text-slate-600">
+                    {logView === "beforeStart" ? t("dash.beforeStart") : logView === "failed" ? t("common.failed") : t("dash.notAtWork")}
+                  </p>
+                </div>
+              )}
+            </DashCard>
+          ) : null}
 
           <DayDetails
+            key={selectedDate}
+            className="xl:col-span-2"
             date={selectedDate}
             locale={locale}
             today={today}
@@ -408,6 +628,10 @@ export function EmployeeWorkspace() {
             onOpenTask={setOpenTask}
             onDragStart={setDragId}
             canDrag={canWork}
+            canFinish={(task) => canWork && !isPendingApproval(task.status) && employeeCanChangeWorkStatus(task, user.id, employeeId)}
+            onFinish={(task) => void complete(task)}
+            onNewTask={canCreateTask ? () => setDraft(emptyTaskDraft(selectedDate)) : null}
+            showLogLink={logAllowed}
           />
         </div>
       ) : (
@@ -496,11 +720,104 @@ export function EmployeeWorkspace() {
   );
 }
 
+type TileTone = "navy" | "terracotta" | "amber" | "slate" | "sage";
+
+const TILE_TONES: Record<TileTone, { icon: string; ring: string }> = {
+  navy: { icon: "bg-[rgb(30_43_69/0.08)] text-[#1E2B45] dark:bg-white/10 dark:text-[var(--text)]", ring: "ring-[#1E2B45]/30 dark:ring-white/30" },
+  terracotta: { icon: "bg-[rgb(var(--brand-primary-rgb)/0.12)] text-[var(--brand-primary)]", ring: "ring-[var(--brand-primary)]/40" },
+  amber: { icon: "bg-[rgb(229_169_60/0.18)] text-[#a86f12] dark:text-[#f0c56e]", ring: "ring-[#e5a93c]/50" },
+  slate: { icon: "bg-slate-100 text-slate-600", ring: "ring-slate-300" },
+  sage: { icon: "bg-[rgb(94_122_104/0.14)] text-[#4c6a57] dark:text-[#9cc0a8]", ring: "ring-[#5e7a68]/40" },
+};
+
+/** One of the five numbers on top: icon, big number, label. Opens the filtered list. */
+function KpiTile({
+  label,
+  value,
+  icon: Icon,
+  tone,
+  active,
+  wide,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  icon: typeof ListTodo;
+  tone: TileTone;
+  active: boolean;
+  wide?: boolean;
+  onClick: () => void;
+}) {
+  const style = TILE_TONES[tone];
+  const alert = tone === "terracotta" && value > 0;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`group flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-white p-3 text-start transition hover:-translate-y-0.5 hover:border-[var(--line-strong)] ${
+        active ? `ring-2 ${style.ring}` : ""
+      } ${wide ? "col-span-2 sm:col-span-1" : ""}`}
+    >
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${style.icon}`}>
+        <Icon className="h-5 w-5" />
+      </span>
+      <span className="min-w-0">
+        <span className={`block text-2xl font-bold leading-none tabular-nums ${alert ? "text-[var(--brand-primary)]" : "text-slate-900"}`}>{value}</span>
+        <span className="mt-1 block truncate text-xs font-medium text-slate-500">{label}</span>
+      </span>
+    </button>
+  );
+}
+
+/** A dashboard card with the same soft amber title band as the windows. */
+function DashCard({
+  title,
+  subtitle,
+  action,
+  children,
+  className = "",
+  bodyClassName = "",
+}: {
+  title: string;
+  subtitle?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  bodyClassName?: string;
+}) {
+  return (
+    <section className={`flex flex-col overflow-hidden rounded-2xl border border-[var(--line)] bg-white ${className}`}>
+      <div className="modal-head flex items-center justify-between gap-3 border-b border-[var(--line)] px-4 py-3">
+        <div className="min-w-0">
+          <h2 className="relative ps-3 text-base font-semibold text-slate-900">
+            <span aria-hidden className="absolute inset-y-0.5 start-0 w-1 rounded-full brand-gold-bg" />
+            {title}
+          </h2>
+          {subtitle ? <p className="mt-0.5 ps-3 text-xs text-slate-500">{subtitle}</p> : null}
+        </div>
+        {action}
+      </div>
+      <div className={`flex-1 p-4 ${bodyClassName}`}>{children}</div>
+    </section>
+  );
+}
+
+function LogStat({ label, value, tone }: { label: string; value: string; tone: string }) {
+  return (
+    <div className="rounded-xl bg-slate-50 px-2 py-3">
+      <p dir="ltr" className={`text-xl font-bold tabular-nums ${tone}`}>{value}</p>
+      <p className="mt-1 text-xs text-slate-500">{label}</p>
+    </div>
+  );
+}
+
 function DayCell({
   date,
   today,
   selected,
   load,
+  count,
   onSelect,
   onDrop,
   dragId,
@@ -512,6 +829,7 @@ function DayCell({
   today: string;
   selected: string;
   load: DayLoad;
+  count: number;
   onSelect: (date: string) => void;
   onDrop: (taskId: string, date: string) => void;
   dragId: string | null;
@@ -519,7 +837,9 @@ function DayCell({
   muted?: boolean;
   tall?: boolean;
 }) {
-  const mark = LOAD_MARK[load];
+  const isToday = date === today;
+  const isSelected = selected === date;
+  const dot = load === "overdue" ? "bg-[var(--brand-primary)]" : load === "done" ? "bg-[var(--brand-secondary)]" : "bg-slate-400";
   return (
     <button
       type="button"
@@ -530,13 +850,25 @@ function DayCell({
         const id = dragId || event.dataTransfer.getData("text/plain");
         if (id) onDrop(id, date);
       }}
-      className={`rounded-xl border px-1 py-2 text-center ${tall ? "min-h-16 md:min-h-20" : "min-h-12"} ${
-        selected === date ? "border-[var(--brand-primary)] bg-sky-50" : "border-transparent bg-slate-50"
-      } ${date === today ? "ring-1 ring-[var(--brand-primary)]/30" : ""} ${muted ? "opacity-40" : ""}`}
+      aria-pressed={isSelected}
+      aria-current={isToday ? "date" : undefined}
+      className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center transition ${tall ? "min-h-[4.5rem] md:min-h-20" : "min-h-12"} ${
+        isSelected ? "border-[var(--brand-primary)] bg-[rgb(var(--brand-primary-rgb)/0.07)]" : "border-transparent bg-slate-50 hover:bg-slate-100"
+      } ${muted ? "opacity-40" : ""}`}
     >
-      {letter ? <p className="text-[11px] text-slate-400">{letter}</p> : null}
-      <p className="text-sm font-semibold tabular-nums text-[#0F172A]">{date.slice(8)}</p>
-      <p className={`h-3 text-[11px] leading-none ${mark.className}`}>{mark.text}</p>
+      {letter ? <span className={`text-[11px] ${isToday ? "font-semibold text-[var(--brand-primary)]" : "text-slate-400"}`}>{letter}</span> : null}
+      <span
+        className={`flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold tabular-nums ${
+          isToday ? "bg-[var(--brand-primary)] text-white" : "text-slate-900"
+        }`}
+      >
+        {Number(date.slice(8))}
+      </span>
+      <span className="flex h-1.5 items-center gap-0.5" aria-hidden>
+        {Array.from({ length: Math.min(count, 4) }, (_, index) => (
+          <span key={index} className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+        ))}
+      </span>
     </button>
   );
 }
@@ -551,6 +883,11 @@ function DayDetails({
   onOpenTask,
   onDragStart,
   canDrag,
+  canFinish,
+  onFinish,
+  onNewTask,
+  showLogLink,
+  className = "",
 }: {
   date: string;
   locale: string;
@@ -561,61 +898,123 @@ function DayDetails({
   onOpenTask: (task: Task) => void;
   onDragStart: (id: string) => void;
   canDrag: boolean;
+  canFinish: (task: Task) => boolean;
+  onFinish: (task: Task) => void;
+  onNewTask: (() => void) | null;
+  showLogLink: boolean;
+  className?: string;
 }) {
   const { t } = useI18n();
-  const taskCount = timed.filter((item) => item.kind === "task").length + untimed.length;
-  const meetingCount = timed.filter((item) => item.kind === "meeting").length;
+  // Tasks (timed by hour, then the rest) and meetings are two lists, each folded after a few rows.
+  const taskRows = [
+    ...timed.filter((entry) => entry.kind === "task").map((entry) => ({ task: entry.item as Task, time: entry.time as string | undefined })),
+    ...untimed.map((task) => ({ task, time: undefined as string | undefined })),
+  ];
+  const meetingRows = timed.filter((entry) => entry.kind === "meeting").map((entry) => ({ meeting: entry.item as Meeting, time: entry.time }));
+  const taskCount = taskRows.length;
+  const meetingCount = meetingRows.length;
+  const empty = !taskCount && !meetingCount;
+  const card = (task: Task, time?: string) => (
+    <TaskCard
+      key={task.id}
+      task={task}
+      today={today}
+      time={time}
+      project={projectName(projects, task.projectId)}
+      canDrag={canDrag}
+      // Quick "done" marks today's occurrence, so it is offered on today's card only for repeating tasks.
+      canFinish={canFinish(task) && !isTaskWorkDone(task) && (date === today || !isRepeating(task.repeat))}
+      onFinish={() => onFinish(task)}
+      onOpen={() => onOpenTask(task)}
+      onDragStart={() => onDragStart(task.id)}
+    />
+  );
   return (
-    <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
-      <h2 className="text-lg font-semibold text-[#0F172A]">{weekdayTitle(date, locale)}</h2>
-      <p className="mt-1 text-sm text-slate-500">{t("work.dayTasksMeetings", { tasks: String(taskCount), meetings: String(meetingCount) })}</p>
-      <div className="mt-4 space-y-2">
-        {timed.map((entry) => {
-          if (entry.kind === "meeting") {
-            const meeting = entry.item as Meeting;
-            return (
-              <article key={`m-${meeting.id}`} className="rounded-xl border border-violet-100 bg-violet-50/50 px-3 py-2.5">
-                <p className="text-xs font-semibold tabular-nums text-violet-700">{entry.time || t("schedule.meeting")}</p>
-                <p className="text-sm font-medium text-[#0F172A]">📅 {meeting.title}</p>
-                <p className="text-xs text-slate-500">{meeting.location || t("schedule.meeting")}</p>
-              </article>
-            );
-          }
-          const task = entry.item as Task;
-          return (
-            <TaskCard
-              key={task.id}
-              task={task}
-              today={today}
-              time={entry.time}
-              project={projectName(projects, task.projectId)}
-              canDrag={canDrag}
-              onOpen={() => onOpenTask(task)}
-              onDragStart={() => onDragStart(task.id)}
-            />
-          );
-        })}
-        {untimed.length ? (
-          <div className="pt-2">
-            <p className="mb-2 text-xs font-medium text-slate-500">{t("work.untimed")}</p>
-            <div className="space-y-2">
-              {untimed.map((task) => (
-                <TaskCard
-                  key={task.id}
-                  task={task}
-                  today={today}
-                  project={projectName(projects, task.projectId)}
-                  canDrag={canDrag}
-                  onOpen={() => onOpenTask(task)}
-                  onDragStart={() => onDragStart(task.id)}
-                />
-              ))}
+    <DashCard
+      className={className}
+      title={date === today ? `${t("common.today")} · ${weekdayTitle(date, locale)}` : weekdayTitle(date, locale)}
+      subtitle={t("work.dayTasksMeetings", { tasks: String(taskCount), meetings: String(meetingCount) })}
+    >
+      <div className="space-y-2" data-testid="dash-day">
+        {!empty ? (
+          <div className={`grid gap-4 ${taskRows.length && meetingRows.length ? "lg:grid-cols-2" : ""}`}>
+            {taskRows.length ? (
+              <ShowMoreList
+                heading={meetingRows.length ? t("dash.tasksHeading") : undefined}
+                limit={5}
+                items={taskRows.map((row) => card(row.task, row.time))}
+                testId="dash-day-tasks"
+              />
+            ) : null}
+            {meetingRows.length ? (
+              <ShowMoreList
+                heading={taskRows.length ? t("dash.meetingsHeading") : undefined}
+                limit={3}
+                testId="dash-day-meetings"
+                items={meetingRows.map(({ meeting, time }) => (
+                  <article key={`m-${meeting.id}`} className="flex items-start gap-3 rounded-xl border border-[var(--line)] bg-slate-50 px-3 py-2.5">
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[rgb(30_43_69/0.08)] text-[#1E2B45] dark:bg-white/10 dark:text-[var(--text)]">
+                      <CalendarDays className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold tabular-nums text-slate-500">{time || t("schedule.meeting")}</p>
+                      <p className="truncate text-sm font-medium text-slate-900">{meeting.title}</p>
+                      {meeting.location ? <p className="truncate text-xs text-slate-500">{meeting.location}</p> : null}
+                    </div>
+                  </article>
+                ))}
+              />
+            ) : null}
+          </div>
+        ) : null}
+        {empty ? (
+          <div className="flex flex-col items-center px-2 py-8 text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[rgb(229_169_60/0.16)] text-[#a86f12] dark:text-[#f0c56e]">
+              <Sun className="h-7 w-7" />
+            </span>
+            <p className="mt-3 text-base font-semibold text-slate-900">{date === today ? t("dash.noTasksToday") : t("dash.noTasksDay")}</p>
+            <p className="mt-1 text-sm text-slate-500">{t("dash.emptyHint")}</p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {onNewTask ? (
+                <button type="button" onClick={onNewTask} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-white hover:brightness-105">
+                  <Plus className="h-4 w-4" /> {t("dash.newTask")}
+                </button>
+              ) : null}
+              {showLogLink ? (
+                <Link href={WORK_LOG_HREF} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  <NotebookPen className="h-4 w-4" /> {t("dash.reportLog")}
+                </Link>
+              ) : null}
             </div>
           </div>
         ) : null}
-        {!timed.length && !untimed.length ? <p className="py-6 text-sm text-slate-500">{t("work.noWork")}</p> : null}
       </div>
-    </section>
+    </DashCard>
+  );
+}
+
+/** A list that shows the first rows and opens the rest in place. */
+function ShowMoreList({ heading, items, limit, testId }: { heading?: string; items: ReactNode[]; limit: number; testId: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const hidden = items.length - limit;
+  const shown = open || hidden <= 0 ? items : items.slice(0, limit);
+  return (
+    <div data-testid={testId}>
+      {heading ? <p className="mb-2 text-xs font-semibold text-slate-500">{heading}</p> : null}
+      <div className="space-y-2">{shown}</div>
+      {hidden > 0 ? (
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="mt-2 text-sm font-semibold text-[var(--brand-primary)] hover:underline"
+          data-testid={`${testId}-more`}
+        >
+          {open ? t("dash.showLess") : t("dash.showMore", { count: String(hidden) })}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -625,6 +1024,8 @@ function TaskCard({
   time,
   project,
   canDrag,
+  canFinish,
+  onFinish,
   onOpen,
   onDragStart,
 }: {
@@ -633,29 +1034,54 @@ function TaskCard({
   time?: string;
   project: string;
   canDrag: boolean;
+  canFinish: boolean;
+  onFinish: () => void;
   onOpen: () => void;
   onDragStart: () => void;
 }) {
+  const { t } = useI18n();
+  const done = isTaskWorkDone(task);
+  const late = !done && isOverdue(task, today);
   return (
-    <button
-      type="button"
-      draggable={canDrag}
-      onDragStart={(event) => {
-        onDragStart();
-        event.dataTransfer.setData("text/plain", task.id);
-      }}
-      onClick={onOpen}
-      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-start hover:bg-slate-50"
-    >
-      {time ? <p className="text-xs font-semibold tabular-nums text-slate-500">{time}</p> : null}
-      <p className="text-sm font-medium text-[#0F172A]">{isTaskWorkDone(task) ? "✓ " : ""}{task.title}</p>
-      <p className="text-xs text-slate-500">{project}</p>
-      <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
-        isTaskWorkDone(task) ? "bg-emerald-50 text-emerald-700" : isOverdue(task, today) ? "bg-red-50 text-red-700" : task.status === "IN_PROGRESS" ? "bg-sky-50 text-sky-700" : "bg-slate-100 text-slate-600"
-      }`}>
-        {isTaskWorkDone(task) ? labelOf("COMPLETED") : isOverdue(task, today) ? labelOf("OVERDUE") : labelOf(task.status)}
-      </span>
-    </button>
+    <div className={`flex items-start gap-3 rounded-xl border bg-white px-3 py-2.5 transition hover:border-[var(--line-strong)] ${late ? "border-[rgb(var(--brand-primary-rgb)/0.35)]" : "border-[var(--line)]"}`}>
+      {canFinish ? (
+        <button
+          type="button"
+          onClick={onFinish}
+          aria-label={t("dash.markDone")}
+          title={t("dash.markDone")}
+          className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 text-transparent transition hover:border-[var(--brand-secondary)] hover:text-[var(--brand-secondary)]"
+          data-testid="dash-task-done"
+        >
+          <Check className="h-3.5 w-3.5" />
+        </button>
+      ) : (
+        <span className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${done ? "bg-[var(--brand-secondary)] text-white" : "border-2 border-slate-200"}`}>
+          {done ? <Check className="h-3.5 w-3.5" /> : null}
+        </span>
+      )}
+      <button
+        type="button"
+        draggable={canDrag}
+        onDragStart={(event) => {
+          onDragStart();
+          event.dataTransfer.setData("text/plain", task.id);
+        }}
+        onClick={onOpen}
+        className="min-w-0 flex-1 text-start"
+      >
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {time ? <span className="text-xs font-semibold tabular-nums text-slate-500">{time}</span> : null}
+          <span className={`text-sm font-medium ${done ? "text-slate-500 line-through" : "text-slate-900"}`}>{task.title}</span>
+          {isRepeating(task.repeat) ? <Repeat className="h-3.5 w-3.5 text-[#a86f12] dark:text-[#f0c56e]" aria-label={t("repeat.title")} /> : null}
+        </span>
+        <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+          {task.clientName || project ? <span className="truncate">{task.clientName || project}</span> : null}
+          {late ? <span className="rounded-full bg-[rgb(var(--brand-primary-rgb)/0.1)] px-2 py-0.5 font-medium text-[var(--brand-primary)]">{labelOf("OVERDUE")}</span> : null}
+          {!done && !late && task.status === "IN_PROGRESS" ? <span className="rounded-full bg-[rgb(229_169_60/0.16)] px-2 py-0.5 font-medium text-[#a86f12] dark:text-[#f0c56e]">{labelOf("IN_PROGRESS")}</span> : null}
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -690,8 +1116,11 @@ function PersonalList({
   const options = workStatusOptions(statuses, false);
   const chips: Array<{ id: ListChip; label: string }> = [
     { id: "all", label: t("common.all") },
+    { id: "open", label: t("work.kpiOpen") },
     { id: "today", label: t("common.today") },
     { id: "overdue", label: t("status.OVERDUE") },
+    { id: "pending", label: t("work.kpiPending") },
+    { id: "doneToday", label: t("work.kpiDoneToday") },
     { id: "done", label: t("work.filterDone") },
   ];
 

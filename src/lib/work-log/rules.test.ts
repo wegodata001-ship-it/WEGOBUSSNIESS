@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { weekStartOf, workTeamRows } from "./team";
 import {
   attendanceGap,
   emptyEntry,
@@ -22,6 +23,8 @@ import {
   totalsByTarget,
   unusedTimerSessions,
   validateForSave,
+  parseDurationInput,
+  entryProblem,
   workLogDocId,
 } from "@/lib/work-log/rules";
 import { monthGrid, shiftMonth } from "@/lib/dates/calendar";
@@ -200,5 +203,43 @@ assert.equal(monthGrid("2026-11")[0], "2026-11-01", "1 Nov 2026 is a Sunday → 
 assert.equal(monthGrid("2026-02").filter(Boolean).length, 28);
 assert.equal(shiftMonth("2026-12", 1), "2027-01");
 assert.equal(shiftMonth("2026-01", -1), "2025-12");
+
+// Typed durations
+assert.equal(parseDurationInput("1:30"), 90);
+assert.equal(parseDurationInput("1.5"), 90);
+assert.equal(parseDurationInput("2"), 120);
+assert.equal(parseDurationInput("45"), 45);
+assert.equal(parseDurationInput("0:15"), 15);
+assert.equal(parseDurationInput("1:75"), null);
+assert.equal(parseDurationInput("abc"), null);
+assert.equal(parseDurationInput("0"), null);
+
+// A task alone answers "what did you work on"
+const taskOnly = { ...emptyEntry("task01"), taskId: "t1", taskTitle: "דוח חודשי", minutes: 30 };
+assert.equal(entryProblem(taskOnly), null);
+assert.equal(entryProblem({ ...taskOnly, taskId: null, taskTitle: "" }), "TARGET");
+assert.equal(entryProblem({ ...taskOnly, clientName: "לקוח", taskId: null, taskTitle: "" }), "DESCRIPTION");
+
+// Team table
+assert.equal(weekStartOf("2026-12-13"), "2026-12-13"); // Sunday
+assert.equal(weekStartOf("2026-12-17"), "2026-12-13");
+assert.equal(weekStartOf("2027-01-01"), "2026-12-27");
+const teamDay = (minutes: number, workplace: "OFFICE" | "HOME" | "CLIENT" | null = null) => ({ minutes, open: false, workplace, workplaceClientName: null });
+const teamRows = workTeamRows({
+  logs: [{ log: { employeeId: "e1", date: "2026-12-13" }, entries: [{ ...taskOnly, minutes: 240 }, { ...taskOnly, id: "x2", taskTitle: "", taskId: null, clientName: "לקוח א", minutes: 60 }] }],
+  attendance: { "e1_2026-12-13": teamDay(360, "OFFICE"), "e2_2026-12-13": teamDay(120, "HOME"), "e3_2026-12-01": teamDay(60) },
+  from: "2026-12-13",
+  to: "2026-12-13",
+});
+assert.equal(teamRows.length, 2);
+const e1 = teamRows.find((row) => row.employeeId === "e1")!;
+assert.equal(e1.reported, 300);
+assert.equal(e1.attendance, 360);
+assert.equal(e1.gap?.gap, 60);
+assert.deepEqual(e1.places.map((item) => item.workplace), ["OFFICE"]);
+assert.equal(e1.topWork[0].label, "דוח חודשי");
+const e2 = teamRows.find((row) => row.employeeId === "e2")!;
+assert.equal(e2.reported, 0);
+assert.equal(e2.gap?.flagged, true);
 
 console.log("work-log rules: ok");

@@ -1,3 +1,4 @@
+import type { OccurrenceMark, TaskRepeat } from "@/lib/tasks/recurrence";
 import type { ProjectBaseVatMode } from "@/types/department";
 import type { TaskPaymentStatus } from "@/types/payment";
 
@@ -122,6 +123,17 @@ export type Task = {
   completedAt: Date | null;
   completedByUserId: string | null;
   recurrence: string | null;
+  /** Repeat rule (Dec 2026). Missing on older tasks = one-time. */
+  repeat?: TaskRepeat;
+  /** Per-day "done" for repeating tasks: date → who/when. */
+  occurrenceDone?: Record<string, OccurrenceMark>;
+  /** Created by an employee: active right away, shown to managers "for review". */
+  needsManagerReview?: boolean;
+  reviewedByUserId?: string | null;
+  reviewedAt?: Date | null;
+  /** Client the task is for ("למי?"). The project, when set, belongs to the same client. */
+  clientId?: string | null;
+  clientName?: string | null;
   isSent: boolean | null;
   /** Soft-delete timestamp. Null/undefined = active task. */
   deletedAt: Date | null;

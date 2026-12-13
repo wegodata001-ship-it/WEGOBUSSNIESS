@@ -103,6 +103,13 @@ export function Field({
   );
 }
 
+/** Label above a form field (task window and the fields inside it). */
+export const formLabelClass = "mb-1.5 block text-xs font-semibold text-slate-600";
+
+/** A small text link under a field, e.g. "+ לקוח חדש". */
+export const linkButtonClass =
+  "inline-flex min-h-8 items-center gap-1 rounded-lg text-xs font-semibold text-[var(--brand-primary)] hover:underline underline-offset-2";
+
 export const inputClass =
   "app-field h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-[var(--brand-gold)] focus:ring-2 focus:ring-[var(--brand-gold)]/25";
 

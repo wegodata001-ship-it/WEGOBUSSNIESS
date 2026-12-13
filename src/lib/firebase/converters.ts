@@ -6,6 +6,8 @@ import { normalizeBusinessServices } from "@/lib/data/business-profile";
 import type { Business } from "@/types/business";
 import type { Department, DepartmentCategory, Project, ProjectStatus } from "@/types/department";
 import type { BusinessClient } from "@/types/client";
+import { sanitizeClientTypes } from "@/lib/clients/client-types";
+import { sanitizeOccurrenceDone, sanitizeRepeat } from "@/lib/tasks/recurrence";
 import type { BusinessDocKind, BusinessDocLine, BusinessDocStatus, BusinessDocumentRecord, DocPriceMode, ServiceItem, TermsTemplate } from "@/types/business-doc";
 import { BUSINESS_DOC_KINDS, BUSINESS_DOC_STATUSES, DOC_PRICE_MODES } from "@/types/business-doc";
 import type { BusinessDocument, DocumentCategory } from "@/types/document";
@@ -229,6 +231,9 @@ export function toProject(id: string, data: DocumentData): Project {
     isActive: data.isActive !== false,
     color: asCalendarColor(data.color),
     systemDetails: toProjectSystemDetails(data.systemDetails),
+    clientId: asNullableString(data.clientId),
+    needsManagerReview: data.needsManagerReview === true,
+    createdByEmployeeId: asNullableString(data.createdByEmployeeId),
     basePriceBeforeVat: asNumber(data.basePriceBeforeVat),
     baseVatRate: asNumber(data.baseVatRate),
     baseVatAmount: asNumber(data.baseVatAmount),
@@ -320,6 +325,13 @@ export function toTask(id: string, data: DocumentData): Task {
     completedAt: toDate(data.completedAt),
     completedByUserId: asNullableString(data.completedByUserId),
     recurrence: asNullableString(data.recurrence),
+    repeat: sanitizeRepeat(data.repeat),
+    occurrenceDone: sanitizeOccurrenceDone(data.occurrenceDone),
+    needsManagerReview: data.needsManagerReview === true,
+    reviewedByUserId: asNullableString(data.reviewedByUserId),
+    reviewedAt: toDate(data.reviewedAt),
+    clientId: asNullableString(data.clientId),
+    clientName: asNullableString(data.clientName),
     isSent: data.isSent == null ? null : data.isSent === true,
     deletedAt: toDate(data.deletedAt),
     deletedByUserId: asNullableString(data.deletedByUserId),
@@ -665,6 +677,8 @@ export function toBusinessClient(id: string, data: DocumentData): BusinessClient
     email: asNullableString(data.email),
     taxId: asNullableString(data.taxId),
     address: asNullableString(data.address),
+    clientTypes: sanitizeClientTypes(data.clientTypes),
+    createdByEmployee: data.createdByEmployee === true,
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };

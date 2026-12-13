@@ -166,11 +166,33 @@ export function isBlankEntry(entry: WorkLogEntry) {
 
 export type EntryProblem = "TARGET" | "DESCRIPTION" | "TIME";
 
+/** A task is a full answer to "what did you work on": it stands for the target and the description. */
 export function entryProblem(entry: WorkLogEntry): EntryProblem | null {
-  if (!entry.clientName && !entry.projectName) return "TARGET";
-  if (!entry.description) return "DESCRIPTION";
+  if (!entry.clientName && !entry.projectName && !entry.taskId) return "TARGET";
+  if (!entry.description && !entry.taskTitle) return "DESCRIPTION";
   if (entryMinutes(entry) <= 0) return "TIME";
   return null;
+}
+
+/**
+ * Typed duration: "1:30" → 90, "1.5" → 90, "45" → 45 minutes, "2" → 2 hours.
+ * Whole numbers up to 12 read as hours, larger ones as minutes. Null while the text is not a duration yet.
+ */
+export function parseDurationInput(raw: string): number | null {
+  const text = raw.trim().replace(",", ".");
+  if (!text) return null;
+  let minutes: number;
+  const clock = text.match(/^(\d{1,2}):(\d{1,2})$/);
+  if (clock) {
+    if (Number(clock[2]) > 59) return null;
+    minutes = Number(clock[1]) * 60 + Number(clock[2]);
+  } else if (/^\d+(\.\d+)?$/.test(text)) {
+    const value = Number(text);
+    minutes = text.includes(".") || value <= 12 ? Math.round(value * 60) : Math.round(value);
+  } else {
+    return null;
+  }
+  return minutes > 0 && minutes <= MAX_ENTRY_MINUTES ? minutes : null;
 }
 
 /** Final "save the log" check: blank rows are dropped, every other row must be complete. */

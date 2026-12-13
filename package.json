@@ -57,6 +57,8 @@
     "test:firestore-rules": "npx tsx src/lib/security/firestore-rules.regression.test.ts",
     "test:crm": "npx tsx src/lib/crm/lead-rules.test.ts && npx tsx src/lib/crm/meta.test.ts",
     "test:work-log": "npx tsx src/lib/work-log/rules.test.ts",
+    "test:hebrew-date": "npx tsx src/lib/dates/hebrew-date.test.ts",
+    "test:task-recurrence": "npx tsx src/lib/tasks/recurrence.test.ts",
     "test:attendance-workplace": "npx tsx src/lib/attendance/workplace.test.ts",
     "test:phase1-security": "npm run test:cron-auth && npm run test:meeting-access && npm run test:project-access && npm run test:task-status-read && npm run test:records-access && npm run test:employee-directory && npm run test:task-access && npm run test:task-edit-own && npm run test:task-delete && npm run test:permissions && npm run test:firestore-rules",
     "inventory:reset-dry-run": "npx tsx scripts/inventory-reset-dry-run.ts",
