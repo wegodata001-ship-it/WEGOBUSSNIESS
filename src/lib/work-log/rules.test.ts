@@ -24,6 +24,7 @@ import {
   validateForSave,
   workLogDocId,
 } from "@/lib/work-log/rules";
+import { monthGrid, shiftMonth } from "@/lib/work-log/calendar";
 import type { WorkLogEntry } from "@/types/work-log";
 
 function entry(id: string, patch: Partial<WorkLogEntry> = {}): WorkLogEntry {
@@ -190,5 +191,14 @@ assert.equal(log.savedAt?.toISOString(), "2026-12-13T15:00:00.000Z");
 const csv = toCsv([["שם", "תיאור"], ["סיהאם", 'אמר "שלום", והלך']]);
 assert.ok(csv.startsWith("﻿"));
 assert.ok(csv.includes('"אמר ""שלום"", והלך"'));
+
+// ---------------------------------------------------------------- calendar (Sunday-first)
+const december = monthGrid("2026-12");
+assert.equal(december.filter(Boolean).length, 31);
+assert.equal(december.indexOf("2026-12-01"), 2, "1 Dec 2026 is a Tuesday → two leading blanks");
+assert.equal(monthGrid("2026-11")[0], "2026-11-01", "1 Nov 2026 is a Sunday → no blanks");
+assert.equal(monthGrid("2026-02").filter(Boolean).length, 28);
+assert.equal(shiftMonth("2026-12", 1), "2027-01");
+assert.equal(shiftMonth("2026-01", -1), "2025-12");
 
 console.log("work-log rules: ok");

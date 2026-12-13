@@ -2,7 +2,7 @@
 
 import { EmployeeMultiSelect } from "@/components/admin/employee-multi-select";
 import { ColorPicker } from "@/components/admin/form-chips";
-import { DatePicker, Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { DatePicker, Field, GhostButton, Modal, ModalSection, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { employeeName, projectName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
@@ -122,6 +122,8 @@ export function MeetingFormModal({
 
   return (
     <Modal title={draft.id ? t("common.edit") : t("create.meeting")} onClose={onClose}>
+      <div className="grid gap-3">
+      <ModalSection title={t("modalSection.when")}>
       <div className="grid gap-3 md:grid-cols-2">
         <div className="md:col-span-2">
           <Field label={t("meetings.titleRequired")}>
@@ -140,6 +142,10 @@ export function MeetingFormModal({
             <input className={inputClass} dir="ltr" value={draft.endTime} onChange={(event) => onChange({ ...draft, endTime: event.target.value })} />
           </Field>
         </div>
+      </div>
+      </ModalSection>
+      <ModalSection title={t("modalSection.who")}>
+      <div className="grid gap-3 md:grid-cols-2">
         <div className="md:col-span-2">
           <Field label={t("meetings.participants")}>
             <EmployeeMultiSelect
@@ -161,6 +167,10 @@ export function MeetingFormModal({
             {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </Field>
+      </div>
+      </ModalSection>
+      <ModalSection title={t("modalSection.more")}>
+      <div className="grid gap-3 md:grid-cols-2">
         <div className="md:col-span-2">
           <Field label={t("common.color")}>
             <ColorPicker value={draft.color} onChange={(color) => onChange({ ...draft, color })} />
@@ -178,6 +188,8 @@ export function MeetingFormModal({
             <textarea className={`${inputClass} h-24 py-2`} value={draft.description} onChange={(event) => onChange({ ...draft, description: event.target.value })} />
           </Field>
         </div>
+      </div>
+      </ModalSection>
       </div>
       {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
       <div className="mt-5 flex justify-end gap-2">

@@ -145,14 +145,17 @@ export function Modal({
         onClick={onClose}
       />
       <div
-        className="relative z-10 flex h-dvh w-full max-w-2xl flex-col overflow-hidden rounded-none border-0 bg-white shadow-2xl md:h-auto md:max-h-[min(92dvh,56rem)] md:rounded-3xl md:border md:border-slate-200"
+        className="relative z-10 flex h-dvh w-full max-w-2xl flex-col overflow-hidden rounded-none border-0 modal-shell bg-white shadow-2xl md:h-auto md:max-h-[min(92dvh,56rem)] md:rounded-3xl md:border md:border-slate-200"
         onPointerDown={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
         data-testid="app-modal"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] md:px-6 md:pt-5">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+        <div className="modal-head flex shrink-0 items-center justify-between gap-3 border-b border-slate-100 px-4 pb-3 pt-[max(1rem,env(safe-area-inset-top))] md:px-6 md:pt-5">
+          <h2 className="relative ps-3 text-lg font-semibold text-slate-900">
+            <span aria-hidden className="absolute inset-y-1 start-0 w-1 rounded-full brand-gold-bg" />
+            {title}
+          </h2>
           <button type="button" onClick={onClose} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-sm text-slate-500 hover:bg-slate-50 hover:text-slate-800">
             {t("common.close")}
           </button>
@@ -160,7 +163,7 @@ export function Modal({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6">{children}</div>
         {footer ? (
           <div
-            className="shrink-0 border-t border-slate-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6"
+            className="modal-foot shrink-0 border-t border-slate-100 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6"
             data-testid="app-modal-footer"
           >
             {footer}
@@ -298,6 +301,41 @@ function DatePickerInner({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * A titled inner area of a modal: a slightly deeper cream card, so a window
+ * reads as a few clear groups instead of one flat sheet.
+ */
+export function ModalSection({
+  title,
+  icon,
+  action,
+  children,
+  className = "",
+}: {
+  title?: string;
+  icon?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`rounded-2xl border border-slate-200 bg-slate-50 p-3 md:p-4 ${className}`}>
+      {title || action ? (
+        <div className="mb-3 flex items-center justify-between gap-2">
+          {title ? (
+            <h3 className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-600">
+              {icon ? <span className="text-[var(--brand-primary)]">{icon}</span> : null}
+              {title}
+            </h3>
+          ) : <span />}
+          {action}
+        </div>
+      ) : null}
+      <div className="space-y-3">{children}</div>
+    </section>
   );
 }
 

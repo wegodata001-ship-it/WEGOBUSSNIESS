@@ -86,7 +86,7 @@ export function WorkTaskPanel({
     <div className="fixed inset-0 z-40 flex justify-end">
       <button type="button" className="absolute inset-0 bg-slate-900/30" aria-label={t("common.close")} onClick={onClose} />
       <aside className={`relative flex h-full w-full max-w-md flex-col bg-white shadow-xl transition ${mounted ? "translate-x-0" : "translate-x-4"}`}>
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+        <div className="modal-head flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div>
             <p className="text-xs text-slate-500">{t("work.quickEdit")}</p>
             <h2 className="text-lg font-semibold text-[#0F172A]">{t("work.task")}</h2>

@@ -70,7 +70,7 @@ export default function PublicSignPage() {
         settings={settings.vatRate ? settings : { ...settings, vatRate: DEFAULT_BUSINESS_VAT_RATE }}
       />
       {doc.requiresSignature && doc.status !== "SIGNED" && !done ? (
-        <div className="mx-auto mt-6 max-w-[800px] rounded-2xl bg-white p-4">
+        <div className="paper mx-auto mt-6 max-w-[800px] rounded-2xl bg-white p-4">
           <h2 className="font-semibold">חתימה ואישור</h2>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
             <Field label="שם החותם *"><input className={inputClass} value={signerName} onChange={(event) => setSignerName(event.target.value)} /></Field>

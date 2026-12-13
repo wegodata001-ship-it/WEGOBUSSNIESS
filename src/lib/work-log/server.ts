@@ -225,6 +225,8 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
     attendance: attendanceFromSessions(sessions),
     timers: editable ? await timerSuggestions(db, actor.businessId, sessions, log?.entries ?? []) : [],
     reminderDate: reminder?.date ?? null,
+    // For the calendar dots: every day this employee has a log, with its status.
+    days: logs.map((item) => ({ date: item.date, status: item.status })),
   };
 }
 
