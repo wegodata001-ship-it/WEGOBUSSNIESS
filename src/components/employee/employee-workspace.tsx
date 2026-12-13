@@ -24,6 +24,8 @@ import {
   shortDay,
   weekDays,
   workDate,
+  taskOnDate,
+  taskForDate,
   type DayLoad,
 } from "@/lib/admin/work-date";
 import { shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
@@ -143,7 +145,7 @@ export function EmployeeWorkspace() {
   const kpis = [
     { label: t("work.kpiOpen"), value: mine.filter(taskIsActive).length },
     { label: t("work.kpiOverdue"), value: overdue.length },
-    { label: t("work.kpiToday"), value: mine.filter((task) => workDate(task) === today && taskIsActive(task)).length },
+    { label: t("work.kpiToday"), value: mine.filter((task) => taskOnDate(task, today) && taskIsActive(taskForDate(task, today))).length },
     { label: t("work.kpiPending"), value: mine.filter((task) => isPendingApproval(task.status)).length },
     { label: t("work.kpiDoneToday"), value: mine.filter((task) => isDoneTaskStatus(task.status) && (task.completedDate === today || workDate(task) === today)).length },
   ];
@@ -152,7 +154,7 @@ export function EmployeeWorkspace() {
   const week = weekDays(selectedDate);
   const monthMeta = monthDays(selectedDate);
 
-  const dayTasks = mine.filter((task) => workDate(task) === selectedDate);
+  const dayTasks = mine.filter((task) => taskOnDate(task, selectedDate)).map((task) => taskForDate(task, selectedDate));
   const dayMeetings = meetings.filter((item) => item.date === selectedDate);
   const timed = [
     ...dayMeetings.map((item) => ({ kind: "meeting" as const, time: item.startTime || "", item })),
@@ -163,7 +165,7 @@ export function EmployeeWorkspace() {
   const listRows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return mine.filter((task) => {
-      if (listChip === "today" && workDate(task) !== today) return false;
+      if (listChip === "today" && !taskOnDate(task, today)) return false;
       if (listChip === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (listChip === "done" && !isTaskWorkDone(task, data.taskStatuses)) return false;
       if (!q) return true;

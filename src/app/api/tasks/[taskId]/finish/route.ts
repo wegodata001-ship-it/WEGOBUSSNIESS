@@ -4,6 +4,7 @@ import { notifyUnpaidOnComplete } from "@/lib/admin/notify";
 import { isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { syncProjectProgressFromTasks } from "@/lib/admin/project-progress-sync";
 import { taskCompletionPatch } from "@/lib/admin/task-completion";
+import { repeatingStatusPatch } from "@/lib/tasks/occurrence-server";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { durationMinutesBetween } from "@/lib/admin/work-duration";
 import { actorCan, requireActor } from "@/lib/auth/server-actor";
@@ -73,7 +74,14 @@ export async function POST(
   }
 
   const wasDone = isCompletedTaskStatus(typeof task.status === "string" ? task.status : "");
-  const completion = taskCompletionPatch({
+  const completion = await repeatingStatusPatch({
+    db,
+    businessId,
+    existing: task,
+    nextStatus: "COMPLETED",
+    actorUserId: actor.uid,
+    now,
+  }) ?? taskCompletionPatch({
     previousStatus: typeof task.status === "string" ? task.status : "",
     nextStatus: "COMPLETED",
     actorUserId: actor.uid,

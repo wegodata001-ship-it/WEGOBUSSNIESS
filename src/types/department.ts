@@ -38,6 +38,11 @@ export type Project = {
   legacyId: string | null;
   name: string;
   clientName: string;
+  /** Linked client doc, when the project was created from one (Dec 2026). */
+  clientId?: string | null;
+  /** Added by an employee: active right away, waits for a manager's OK. */
+  needsManagerReview?: boolean;
+  createdByEmployeeId?: string | null;
   description: string;
   status: ProjectStatus;
   categoryId: string | null;

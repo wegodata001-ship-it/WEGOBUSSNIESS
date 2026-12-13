@@ -8,6 +8,7 @@ import { CategoryPicker } from "@/components/admin/category-picker";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { ReviewBadge } from "@/components/tasks/review-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { mutateBusiness } from "@/lib/admin/api";
@@ -390,6 +391,11 @@ export function ProjectsView() {
                 className={`flex h-full flex-col rounded-2xl border p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition hover:shadow-md ${archived ? "opacity-70" : ""}`}
                 style={{ borderColor: styles.border, background: styles.background }}
               >
+                {project.needsManagerReview && business?.id ? (
+                  <div className="mb-2">
+                    <ReviewBadge businessId={business.id} kind="project" id={project.id} canApprove={canManage || membership?.role === "MANAGER"} onApproved={() => void reload()} />
+                  </div>
+                ) : null}
                 <Link href={`/projects/${project.id}`} className="flex flex-1 flex-col text-start">
                   <div className="flex items-start justify-between gap-2">
                     <span className="inline-flex rounded-full px-2.5 py-1 text-xs font-medium" style={{ background: styles.badge, color: styles.badgeText }}>

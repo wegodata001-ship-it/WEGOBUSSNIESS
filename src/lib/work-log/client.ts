@@ -3,7 +3,8 @@
 import { toWorkLog, toWorkLogHistoryItem } from "@/lib/work-log/rules";
 import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 
-export type DayAttendance = { minutes: number; open: boolean; firstStart: string | null; lastEnd: string | null };
+export type { DayAttendance } from "@/lib/work-log/server";
+import type { DayAttendance } from "@/lib/work-log/server";
 
 export type TimerSuggestion = {
   sessionId: string;
@@ -17,22 +18,10 @@ export type TimerSuggestion = {
   minutes: number;
 };
 
-export type PickerClient = {
-  key: string;
-  clientId: string | null;
-  name: string;
-  projects: Array<{ id: string; name: string }>;
-};
+import type { PickerClient, PickerTask } from "@/lib/work-log/server";
 
-export type PickerTask = {
-  id: string;
-  title: string;
-  projectId: string | null;
-  projectName: string;
-  clientName: string;
-  scheduledDate: string | null;
-  dueDate: string | null;
-};
+// Type-only: the shapes come from the server module, nothing of it is bundled.
+export type { PickerClient, PickerProject, PickerTask } from "@/lib/work-log/server";
 
 export type OwnLogState = {
   today: string;
@@ -137,6 +126,7 @@ export async function fetchTeamLogs(businessId: string, from: string, to: string
     today: string;
     logs: Record<string, unknown>[];
     attendance: Record<string, DayAttendance>;
+    reviewCount?: number;
   }>(`/api/business/work-logs?${params}`);
   if (!result.ok) return { ok: false as const, error: result.error };
   return {
@@ -144,6 +134,7 @@ export async function fetchTeamLogs(businessId: string, from: string, to: string
     today: result.data.today,
     logs: result.data.logs.map((item) => readLog(item)!).filter(Boolean),
     attendance: result.data.attendance,
+    reviewCount: result.data.reviewCount ?? 0,
   };
 }
 

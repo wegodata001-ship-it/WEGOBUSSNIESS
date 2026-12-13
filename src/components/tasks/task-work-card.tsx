@@ -2,6 +2,7 @@
 
 import { CollaboratorAvatars } from "@/components/admin/employee-multi-select";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { RepeatTag } from "@/components/tasks/repeat-tag";
 import { TaskPriorityPicker, TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
@@ -71,6 +72,8 @@ export function TaskWorkCard({
           ) : null}
           <div>
             <p className="text-sm font-semibold text-[#0F172A]">{task.title}</p>
+            {task.clientName ? <p className="text-xs text-slate-500">{task.clientName}</p> : null}
+            <RepeatTag task={task} today={today} />
             <p className="mt-1 text-xs text-slate-500">
               {people.map((id) => employeeName(employees, id)).slice(0, 2).join(", ") || t("common.unassigned")}
             </p>

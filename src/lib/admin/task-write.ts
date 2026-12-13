@@ -16,12 +16,14 @@ import { isWorkStatusBlockedByApproval } from "@/lib/admin/task-status-access";
 import type { ServerActor } from "@/lib/auth/server-actor";
 import { isDateOnly, isTimeOnly } from "@/lib/dates/format";
 import { getAdminDb } from "@/lib/firebase/admin";
+import { repeatingStatusPatch } from "@/lib/tasks/occurrence-server";
 import { ensureTaskTemplate } from "@/lib/admin/task-template-write";
 import { isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { syncProjectProgressFromTasks } from "@/lib/admin/project-progress-sync";
 import { canonicalTaskStatus, taskCompletionPatch } from "@/lib/admin/task-completion";
 import { canCreateTask, canEditTaskDoc, canManageTasks, resolveTaskCreateStatus } from "@/lib/admin/task-write-rules";
-import { departmentDocPath, employeeDocPath, projectDocPath, taskDocPath, tasksPath } from "@/lib/firebase/paths";
+import { clientDocPath, departmentDocPath, employeeDocPath, projectDocPath, taskDocPath, tasksPath } from "@/lib/firebase/paths";
+import { sanitizeRepeat } from "@/lib/tasks/recurrence";
 import { isPendingApproval, type TaskStatus } from "@/types/task";
 
 export type TaskWriteError = "FORBIDDEN" | "TASK_FIELDS" | "MISSING_ID" | "NOT_FOUND" | "INVALID_PROJECT" | "INVALID_DEPARTMENT";
@@ -88,10 +90,32 @@ export async function upsertTask(input: {
   }
 
   const projectId = nullable(data.projectId);
+  let projectData: Record<string, unknown> | null = null;
   if (projectId) {
     const project = await db.doc(projectDocPath(businessId, projectId)).get();
     if (!project.exists) return { ok: false, error: "INVALID_PROJECT", status: 400 };
+    projectData = project.data() ?? {};
   }
+
+  // "למי?" — the client. Sent by the new task window; older callers send none, and then
+  // the stored value is kept (or taken from the project on create).
+  const clientPatch: Record<string, unknown> = {};
+  if (data.clientId !== undefined || data.clientName !== undefined || !isUpdate) {
+    let clientId = nullable(data.clientId);
+    let clientName = nullable(data.clientName);
+    if (clientId) {
+      const client = await db.doc(clientDocPath(businessId, clientId)).get();
+      if (client.exists) clientName = text(client.data()?.name) || clientName;
+      else clientId = null;
+    }
+    if (!clientId && !clientName && projectData) {
+      clientId = nullable(projectData.clientId);
+      clientName = nullable(projectData.clientName);
+    }
+    clientPatch.clientId = clientId;
+    clientPatch.clientName = clientName;
+  }
+  const repeatPatch = data.repeat !== undefined ? { repeat: sanitizeRepeat(data.repeat) } : {};
   const departmentId = nullable(data.departmentId);
   if (departmentId) {
     const department = await db.doc(departmentDocPath(businessId, departmentId)).get();
@@ -249,6 +273,8 @@ export async function upsertTask(input: {
       ? (typeof existing.createdByEmployeeId === "string" ? existing.createdByEmployeeId : actor.employeeId)
       : actor.employeeId,
     updatedAt: now,
+    ...clientPatch,
+    ...repeatPatch,
     ...billingPatch,
   };
 
@@ -269,6 +295,10 @@ export async function upsertTask(input: {
       paidAmount: typeof createExtras.paidAmount === "number" ? createExtras.paidAmount : 0,
       paymentIds: [],
       createdByUserId: actor.uid,
+      // Employees' tasks are active right away; managers just get to look them over.
+      needsManagerReview: !canManageTasks(actor),
+      reviewedByUserId: null,
+      reviewedAt: null,
       approvedByUserId: null,
       approvedAt: null,
       rejectedByUserId: null,
@@ -571,7 +601,14 @@ export async function changeTaskWorkStatus(input: {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
   const now = new Date();
-  const completion = taskCompletionPatch({
+  const completion = await repeatingStatusPatch({
+    db,
+    businessId: input.businessId,
+    existing,
+    nextStatus: next,
+    actorUserId: input.actor.uid,
+    now,
+  }) ?? taskCompletionPatch({
     previousStatus: text(existing.status),
     nextStatus: next,
     actorUserId: input.actor.uid,
@@ -658,11 +695,19 @@ export async function updateTaskWork(input: {
     if (!canManageTasks(input.actor) && !EMPLOYEE_STATUSES.has(next)) {
       return { ok: false, error: "FORBIDDEN", status: 403 };
     }
-    Object.assign(patch, taskCompletionPatch({
+    const now = new Date();
+    Object.assign(patch, await repeatingStatusPatch({
+      db,
+      businessId: input.businessId,
+      existing,
+      nextStatus: next,
+      actorUserId: input.actor.uid,
+      now,
+    }) ?? taskCompletionPatch({
       previousStatus: text(existing.status),
       nextStatus: next,
       actorUserId: input.actor.uid,
-      now: new Date(),
+      now,
     }));
   }
 

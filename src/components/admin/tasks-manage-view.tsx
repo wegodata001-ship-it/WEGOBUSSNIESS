@@ -11,6 +11,8 @@ import { FilterBar, FilterField } from "@/components/ui/filter-bar";
 import { PaymentStatusBadge } from "@/components/tasks/payment-status-badge";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { ReviewBadge } from "@/components/tasks/review-badge";
+import { RepeatTag } from "@/components/tasks/repeat-tag";
 import { PaymentModal } from "@/components/tasks/payment-modal";
 import { PriceModal } from "@/components/tasks/price-modal";
 import { TaskDetailDrawer } from "@/components/tasks/task-detail-drawer";
@@ -38,7 +40,7 @@ import { todayInTimeZone } from "@/lib/dates/format";
 import { startTask, finishTask } from "@/lib/tasks/actions";
 import { displayTaskStatus, isDoneTaskStatus, isPendingApproval, TASK_PRIORITIES, type Task, type TaskPriority, type TaskStatus } from "@/types/task";
 
-type TabId = "all" | "mine" | "shared" | "approval" | "progress" | "overdue" | "done" | "deleted";
+type TabId = "all" | "mine" | "shared" | "approval" | "review" | "progress" | "overdue" | "done" | "deleted";
 
 export function TasksManageView() {
   const { t, locale } = useI18n();
@@ -123,6 +125,7 @@ export function TasksManageView() {
   }, [tab, canRestore, business?.id, data.tasks]);
 
   const pendingCount = data.tasks.filter((task) => isPendingApproval(task.status)).length;
+  const reviewCount = data.tasks.filter((task) => task.needsManagerReview && task.status !== "ARCHIVED").length;
   const tasks = useMemo(
     () => data.tasks.map((task) => (patches[task.id] ? { ...task, ...patches[task.id] } : task)),
     [data.tasks, patches],
@@ -142,6 +145,7 @@ export function TasksManageView() {
       if (tab === "mine" && !mine) return false;
       if (tab === "shared" && !shared) return false;
       if (tab === "approval" && !isPendingApproval(task.status)) return false;
+      if (tab === "review" && !task.needsManagerReview) return false;
       if (tab === "progress" && task.status !== "IN_PROGRESS") return false;
       if (tab === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (tab === "done" && task.status !== "COMPLETED" && task.status !== "DONE") return false;
@@ -408,6 +412,7 @@ export function TasksManageView() {
       { id: "all", label: t("work.allTasksTitle") },
       { id: "mine", label: t("work.myTasks") },
       { id: "approval", label: t("work.kpiPending"), badge: pendingCount },
+      { id: "review", label: t("review.pending"), badge: reviewCount, hidden: !reviewCount && tab !== "review" },
       { id: "progress", label: t("status.IN_PROGRESS") },
       { id: "overdue", label: t("status.OVERDUE") },
       { id: "done", label: t("work.filterDone") },
@@ -429,7 +434,7 @@ export function TasksManageView() {
       />
 
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {tabs.map((item) => (
+        {tabs.filter((item) => !item.hidden).map((item) => (
           <button
             key={item.id}
             type="button"
@@ -614,8 +619,11 @@ export function TasksManageView() {
         <>
           <div className="grid gap-3 md:hidden">
             {rows.map((task) => (
+              <div key={task.id} className="grid gap-1">
+              {task.needsManagerReview && business?.id ? (
+                <ReviewBadge businessId={business.id} kind="task" id={task.id} canApprove={canManage} onApproved={() => patchTask(task.id, { needsManagerReview: false })} />
+              ) : null}
               <TaskWorkCard
-                key={task.id}
                 task={task}
                 employees={data.employees}
                 departments={data.departments}
@@ -637,6 +645,7 @@ export function TasksManageView() {
                 onDecide={(action) => void decideStatus(task, action)}
                 onPriority={(priority) => void changePriority(task, priority)}
               />
+              </div>
             ))}
           </div>
           <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white md:block">
@@ -675,7 +684,14 @@ export function TasksManageView() {
                       <td className="px-3 py-3">
                         <button type="button" className="text-start" onClick={() => { setDetails(task); setOpenChat(false); }}>
                           <p className="font-medium">{task.title}</p>
+                          {task.clientName ? <p className="text-xs text-slate-500">{task.clientName}</p> : null}
                         </button>
+                        <RepeatTag task={task} today={today} />
+                        {task.needsManagerReview && business?.id ? (
+                          <div className="mt-1">
+                            <ReviewBadge businessId={business.id} kind="task" id={task.id} canApprove={canManage} onApproved={() => patchTask(task.id, { needsManagerReview: false })} />
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-3 py-3">{projectName(data.projects, task.projectId)}</td>
                       <td className="px-3 py-3">

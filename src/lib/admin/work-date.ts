@@ -2,6 +2,7 @@ import { shiftDateOnly, type DateOnly } from "@/lib/dates/format";
 import { isArchivedTaskStatus, isOverdue } from "@/lib/admin/time";
 import { isDoneTaskStatus, type Task } from "@/types/task";
 import type { Meeting } from "@/types/meeting";
+import { isDoneOn, isRepeating, occursOn } from "@/lib/tasks/recurrence";
 
 export const WEEK_LETTERS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"] as const;
 
@@ -9,6 +10,21 @@ export type DayLoad = "empty" | "some" | "many" | "overdue" | "done";
 
 export function workDate(task: Pick<Task, "scheduledDate" | "startDate" | "dueDate">) {
   return task.scheduledDate || task.startDate || task.dueDate;
+}
+
+/** Does the task come up on this day? A repeating task comes up on each of its days. */
+export function taskOnDate(task: Pick<Task, "scheduledDate" | "startDate" | "dueDate" | "repeat">, date: string) {
+  if (isRepeating(task.repeat)) return occursOn(task.repeat, workDate(task) ?? null, date);
+  return workDate(task) === date;
+}
+
+/**
+ * The task as it looks on one day: a repeating task shows as done only on the days it was marked
+ * done (its own status stays open so it comes back the next time).
+ */
+export function taskForDate<T extends Task>(task: T, date: string): T {
+  if (!isRepeating(task.repeat)) return task;
+  return isDoneOn(task.occurrenceDone, date) ? { ...task, status: "COMPLETED" } : task;
 }
 
 export function weekStartSunday(date: DateOnly): DateOnly {
@@ -49,7 +65,7 @@ export function dayLoad(
   tasks: Task[],
   meetings: Meeting[],
 ): DayLoad {
-  const dayTasks = tasks.filter((task) => workDate(task) === date);
+  const dayTasks = tasks.filter((task) => taskOnDate(task, date)).map((task) => taskForDate(task, date));
   const dayMeetings = meetings.filter((item) => item.date === date && item.status !== "CANCELLED");
   if (dayTasks.some((task) => isOverdue(task, today))) return "overdue";
   if (!dayTasks.length && !dayMeetings.length) return "empty";

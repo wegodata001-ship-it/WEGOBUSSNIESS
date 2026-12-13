@@ -13,9 +13,11 @@ import {
   NotebookPen,
   Plus,
   RefreshCw,
+  Repeat,
   Scale,
   Timer,
 } from "lucide-react";
+import { TaskFormModal, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { GhostButton, Modal, PageHeader, PrimaryButton } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -25,6 +27,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { LogCalendar, type DayMark } from "@/components/work-log/log-calendar";
 import { WorkLogEntryCard } from "@/components/work-log/work-log-entry-card";
 import { WorkLogHistoryModal, formatStamp } from "@/components/work-log/work-log-history";
+import { subjectFromTask } from "@/components/work-log/work-subject-picker";
+import { saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
+import { useBusinessCatalog } from "@/lib/admin/catalog";
 import { formatDateDisplay } from "@/lib/admin/meeting-time";
 import { formatDurationWords, formatHoursMinutes } from "@/lib/admin/work-duration";
 import { shiftDateOnly } from "@/lib/dates/format";
@@ -93,9 +98,20 @@ function timerToEntry(timer: TimerSuggestion, clients: PickerClient[]): WorkLogE
   };
 }
 
+function taskToEntry(task: PickerTask, clients: PickerClient[]): WorkLogEntry {
+  return {
+    ...emptyEntry(),
+    ...subjectFromTask(task, clients),
+    description: task.title,
+    activityType: "WORK",
+    // The task's estimate is a starting point; the quick buttons change it in one tap.
+    minutes: task.estimatedHours ? Math.min(24 * 60, Math.round(task.estimatedHours * 60)) : 0,
+  };
+}
+
 export function WorkLogView({ initialDate, onDateChange }: { initialDate: string | null; onDateChange?: (date: string | null) => void }) {
   const { t, locale } = useI18n();
-  const { business } = useBusinessContext();
+  const { business, membership, permissions } = useBusinessContext();
   const businessId = business?.id ?? null;
   const wordsLocale = locale === "ar" ? "ar" : "he";
 
@@ -119,6 +135,14 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
   const [finalError, setFinalError] = useState("");
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
+  const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
+  const [taskBusy, setTaskBusy] = useState(false);
+  const [taskError, setTaskError] = useState<string | null>(null);
+  const [newTaskForRow, setNewTaskForRow] = useState<string | null>(null);
+  const savedTaskIdRef = useRef<string | null>(null);
+  // The full catalog is only needed by the task window, so it loads when that opens.
+  const catalog = useBusinessCatalog(taskDraft ? businessId : null);
+  const canEditTeam = permissions.includes("tasks.edit") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
 
   // Refs mirror what the network code needs without re-binding listeners on every keystroke.
   const entriesRef = useRef<WorkLogEntry[]>([]);
@@ -170,14 +194,18 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     void load(date);
   }, [date, load]);
 
-  useEffect(() => {
-    if (!businessId) return;
-    void fetchPickers(businessId).then((result) => {
-      if (!result.ok) return;
-      setClients(result.clients);
-      setTasks(result.tasks);
-    });
+  const loadPickers = useCallback(async () => {
+    if (!businessId) return [] as PickerTask[];
+    const result = await fetchPickers(businessId);
+    if (!result.ok) return [] as PickerTask[];
+    setClients(result.clients);
+    setTasks(result.tasks);
+    return result.tasks;
   }, [businessId]);
+
+  useEffect(() => {
+    void loadPickers();
+  }, [loadPickers]);
 
   // Live attendance while the shift is open.
   useEffect(() => {
@@ -310,10 +338,55 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     setRows([...entriesRef.current, emptyEntry()]);
   }
 
+  function addReady(entry: WorkLogEntry) {
+    // A lone blank row is replaced instead of left above the ready row.
+    const rows = entriesRef.current.filter((item) => !isBlankEntry(item));
+    setRows([...rows, entry]);
+  }
+
   function addTimer(timer: TimerSuggestion) {
-    // A lone blank row is replaced instead of left above the timer row.
-    const rows = entriesRef.current.filter((entry) => !isBlankEntry(entry));
-    setRows([...rows, timerToEntry(timer, clients)]);
+    addReady(timerToEntry(timer, clients));
+  }
+
+  function openNewTask(rowId: string | null) {
+    if (!state) return;
+    setTaskError(null);
+    setNewTaskForRow(rowId);
+    savedTaskIdRef.current = null;
+    setTaskDraft(emptyTaskDraft(state.date));
+  }
+
+  async function saveNewTask(next: TaskDraft) {
+    if (!businessId || !next.title.trim()) return { ok: false as const };
+    setTaskBusy(true);
+    setTaskError(null);
+    setTaskDraft(next);
+    const result = await saveBusinessTask({ businessId, id: next.id, data: taskDraftPayload(next) });
+    setTaskBusy(false);
+    if (!result.ok) {
+      setTaskError(taskMutationMessage(result.error, t));
+      return { ok: false as const };
+    }
+    savedTaskIdRef.current = result.id ?? next.id ?? null;
+    if (!next.id && result.id) setTaskDraft((prev) => (prev ? { ...prev, id: result.id } : prev));
+    return { ok: true as const, id: result.id };
+  }
+
+  async function afterNewTask(taskId: string | undefined) {
+    const rowId = newTaskForRow;
+    setTaskDraft(null);
+    setNewTaskForRow(null);
+    const fresh = await loadPickers();
+    const created = taskId ? fresh.find((task) => task.id === taskId) : undefined;
+    if (!created) return;
+    // The new task goes straight into the row it was opened from (or a new row).
+    const ready = taskToEntry(created, clients);
+    if (rowId && entriesRef.current.some((entry) => entry.id === rowId)) {
+      const current = entriesRef.current.find((entry) => entry.id === rowId)!;
+      updateEntry(rowId, { ...subjectFromTask(created, clients), description: current.description || created.title });
+    } else {
+      addReady(ready);
+    }
   }
 
   async function finalize() {
@@ -380,6 +453,15 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     () => (state && editable ? unusedTimerSessions(state.timers.map((item) => ({ ...item, id: item.sessionId, kind: "TASK" as const, status: "CLOSED" as const })), entries) : []),
     [editable, entries, state],
   );
+
+  // "מה לדווח היום?": today's tasks (repeating ones included) that are not in the log yet.
+  const taskSuggestions = useMemo(() => {
+    if (!state || !editable || state.date !== state.today) return [];
+    const used = new Set(entries.map((entry) => entry.taskId).filter(Boolean));
+    return tasks.filter((task) => task.today && !used.has(task.id)).slice(0, 12);
+  }, [editable, entries, state, tasks]);
+
+  const noOpenTasks = !tasks.some((task) => !task.doneToday);
 
   // Calendar dots: green = finished ("end of day"), amber = draft / auto-saved. The open day uses live state.
   const dayMarks = useMemo(() => {
@@ -489,42 +571,64 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <KpiCard label={t("workLog.reported")} value={formatHoursMinutes(reported)} hint={formatDurationWords(reported, wordsLocale)} icon={NotebookPen} />
         <KpiCard
-          label={t("workLog.attendance")}
-          value={formatHoursMinutes(attendanceMinutes)}
-          hint={state.attendance.open
-            ? t("workLog.attendanceOpen", { time: state.attendance.firstStart ?? "" })
-            : state.attendance.firstStart
-              ? `${state.attendance.firstStart}–${state.attendance.lastEnd ?? ""}`
-              : t("workLog.noAttendance")}
+          label={isToday ? t("workLog.card.reportedToday") : t("workLog.card.reported")}
+          value={formatHoursMinutes(reported)}
+          hint={formatDurationWords(reported, wordsLocale)}
+          icon={NotebookPen}
+        />
+        <KpiCard
+          label={t("workLog.card.workingSince")}
+          value={<span dir="ltr" className="tabular-nums">{state.attendance.firstStart ?? "—"}</span>}
+          hint={state.attendance.firstStart
+            ? [
+              t("workLog.card.attendanceTotal", { time: formatHoursMinutes(attendanceMinutes) }),
+              !state.attendance.open && state.attendance.lastEnd ? t("workLog.card.until", { time: state.attendance.lastEnd }) : "",
+            ].filter(Boolean).join(" · ")
+            : t("workLog.noAttendance")}
           icon={Clock3}
           tone="info"
         />
         <KpiCard
-          label={t("workLog.gap")}
-          value={<GapValue gap={gap.gap} flagged={gap.flagged} />}
+          label={gap.gap < 0 ? t("workLog.card.overReported") : t("workLog.card.notReported")}
+          value={gap.gap < 0 ? <GapValue gap={gap.gap} flagged={gap.flagged} /> : formatHoursMinutes(Math.max(0, gap.gap))}
           hint={gap.gap > 0 ? t("workLog.gapUnreported") : gap.gap < 0 ? t("workLog.gapOver") : t("workLog.gapNone")}
           icon={Scale}
           tone={gap.flagged ? "default" : "success"}
         />
       </div>
 
-      {byTarget.length ? (
-        <div className="flex flex-wrap gap-2">
+      <div className="flex min-h-5 flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {byTarget.map((item) => (
-            <span key={item.key} className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-white px-3 py-1 text-xs text-slate-700">
-              <span className="max-w-[14rem] truncate font-medium">{item.label}</span>
+            <span key={item.key} className="inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-white px-2.5 py-0.5 text-xs text-slate-700">
+              <span className="max-w-[12rem] truncate font-medium">{item.label}</span>
               <span className="tabular-nums text-slate-500">{formatHoursMinutes(item.minutes)}</span>
             </span>
           ))}
         </div>
-      ) : null}
+        {editable ? <SaveIndicator state={saveState} savedAt={savedAt} onRetry={() => void flush()} /> : null}
+      </div>
 
-      {timers.length ? (
-        <section className="rounded-2xl border border-sky-200 bg-sky-50 p-3">
-          <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-sky-700"><Timer className="h-4 w-4" /> {t("workLog.timersTitle")}</p>
+      {editable && (taskSuggestions.length || timers.length || (isToday && noOpenTasks)) ? (
+        <section className="rounded-2xl border border-[var(--line)] bg-slate-50 p-3" data-testid="work-log-suggestions">
+          <p className="mb-2 text-sm font-semibold text-slate-800">{t("workLog.reportToday")}</p>
           <div className="flex flex-wrap gap-2">
+            {taskSuggestions.map((task) => (
+              <button
+                key={task.id}
+                type="button"
+                onClick={() => addReady(taskToEntry(task, clients))}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-start text-xs text-slate-700 hover:bg-slate-50"
+              >
+                {task.repeating
+                  ? <Repeat className="h-3.5 w-3.5 shrink-0 text-violet-500" />
+                  : <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--brand-primary)]" />}
+                <span className="font-medium">{task.title}</span>
+                {task.clientName || task.projectName ? <span className="text-slate-500">{task.clientName || task.projectName}</span> : null}
+                {task.repeating ? <span className="rounded-full bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700">{t("workLog.recurring")}</span> : null}
+              </button>
+            ))}
             {timers.map((timer) => {
               const source = state.timers.find((item) => item.sessionId === timer.id)!;
               return (
@@ -532,14 +636,27 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
                   key={timer.id}
                   type="button"
                   onClick={() => addTimer(source)}
-                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-start text-xs text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-start text-xs text-slate-700 hover:bg-sky-50"
                 >
-                  <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--brand-primary)]" />
+                  <Timer className="h-3.5 w-3.5 shrink-0 text-sky-600" />
                   <span className="font-medium">{source.taskTitle || "—"}</span>
                   <span className="text-slate-500 tabular-nums">{source.startTime}{source.endTime ? `–${source.endTime}` : ""} · {formatHoursMinutes(source.minutes)}</span>
                 </button>
               );
             })}
+            {isToday && noOpenTasks ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                <span>{t("workLog.noOpenTasks")}</span>
+                <button
+                  type="button"
+                  onClick={() => openNewTask(null)}
+                  className="inline-flex h-9 items-center gap-1 rounded-full border border-dashed border-[var(--brand-primary)] bg-white px-3 text-xs font-semibold text-[var(--brand-primary)]"
+                  data-testid="work-log-new-task"
+                >
+                  <Plus className="h-3.5 w-3.5" /> {t("workLog.newTask")}
+                </button>
+              </div>
+            ) : null}
           </div>
         </section>
       ) : null}
@@ -561,16 +678,14 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
             onChange={(patch) => updateEntry(entry.id, patch)}
             onRemove={() => removeEntry(entry.id)}
             onDuplicate={() => duplicateEntry(entry.id)}
+            onNewTask={() => openNewTask(entry.id)}
           />
         )) : <EmptyState icon={NotebookPen} title={t("workLog.emptyDay")} />}
       </div>
 
       {editable ? (
         <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl border border-[var(--line)] bg-white/95 p-3 shadow-[var(--shadow)] backdrop-blur sm:flex-row sm:items-center sm:justify-between lg:bottom-3">
-          <div className="flex items-center gap-2">
-            <GhostButton onClick={addEntry}><Plus className="h-4 w-4" /> {t("workLog.addRow")}</GhostButton>
-            <SaveIndicator state={saveState} savedAt={savedAt} onRetry={() => void flush()} />
-          </div>
+          <GhostButton onClick={addEntry}><Plus className="h-4 w-4" /> {t("workLog.addReport")}</GhostButton>
           <div className="flex flex-col items-stretch gap-1 sm:items-end">
             {finalError ? <p className="text-xs font-medium text-red-600">{finalError}</p> : null}
             <PrimaryButton onClick={() => { void flush(); setConfirming(true); }}>
@@ -578,6 +693,36 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
             </PrimaryButton>
           </div>
         </div>
+      ) : null}
+
+      {taskDraft ? (
+        <TaskFormModal
+          draft={taskDraft}
+          onChange={setTaskDraft}
+          onClose={() => { setTaskDraft(null); setTaskError(null); setNewTaskForRow(null); }}
+          onSave={(next) => saveNewTask(next)}
+          onSaved={() => void afterNewTask(savedTaskIdRef.current ?? undefined)}
+          busy={taskBusy}
+          businessId={businessId}
+          employees={catalog.data.employees}
+          departments={catalog.data.departments}
+          departmentCategories={catalog.data.departmentCategories}
+          projects={catalog.data.projects}
+          projectsError={catalog.data.projectsError}
+          categoriesError={catalog.data.categoriesError}
+          taskTemplates={catalog.data.taskTemplates}
+          libraryTasks={catalog.data.tasks}
+          taskStatuses={catalog.data.taskStatuses}
+          canEditTeam
+          canCreateProject={false}
+          canCreateDepartment={false}
+          canSetPrice={canEditTeam}
+          showDepartment={false}
+          showStatus={false}
+          vatRate={catalog.data.settings.vatRate}
+          onCatalogRefresh={() => catalog.reload({ silent: true })}
+          error={taskError}
+        />
       ) : null}
 
       {showHistory && logMeta.id ? (

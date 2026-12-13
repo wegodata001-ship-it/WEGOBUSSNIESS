@@ -1,6 +1,7 @@
 import { toTimestamp } from "@/lib/dates/timestamp";
 import { isActiveTaskStatus, isArchivedTaskStatus, isDoneTaskStatus, isHiddenFromWorkMetrics, type Task, type TaskStatus } from "@/types/task";
 import type { TaskStatusDefinition } from "@/types/task-status";
+import { isRepeating } from "@/lib/tasks/recurrence";
 
 export { isArchivedTaskStatus, isDoneTaskStatus, isActiveTaskStatus };
 import type { WorkSession } from "@/types/work-hours";
@@ -47,6 +48,7 @@ export function isOverdue(
   return Boolean(task.dueDate)
     && task.dueDate! < today
     && !isTaskWorkDone(task, statuses)
+    && !isRepeating(task.repeat)
     && !isArchivedTaskStatus(task.status)
     && !isHiddenFromWorkMetrics(task.status);
 }
