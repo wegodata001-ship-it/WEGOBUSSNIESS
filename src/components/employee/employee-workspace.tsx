@@ -21,6 +21,7 @@ import {
 import { EmployeeTaskSheet } from "@/components/employee/employee-task-sheet";
 import { TaskFormModal, draftFromTask, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { PrimaryButton } from "@/components/admin/ui";
+import { ClockInModal, type ClockInChoice } from "@/components/admin/clock-in-modal";
 import { WORK_LOG_HREF, WorkLogShortcut } from "@/components/work-log/work-log-shortcut";
 import { formatHoursMinutes } from "@/lib/admin/work-duration";
 import { hebrewCalendarDate } from "@/lib/dates/hebrew-date";
@@ -29,7 +30,7 @@ import { fetchOwnLog, type OwnLogState } from "@/lib/work-log/client";
 import { attendanceGap, entryMinutes, gapLabel } from "@/lib/work-log/rules";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { changeBusinessTaskStatus, mutateBusiness, saveBusinessTask, saveTaskWork, taskMutationMessage } from "@/lib/admin/api";
+import { changeBusinessTaskStatus, mutateBusiness, postAttendance, saveBusinessTask, saveTaskWork, taskMutationMessage } from "@/lib/admin/api";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 import { statusDefinitionName } from "@/lib/admin/task-status-label";
@@ -124,6 +125,11 @@ export function EmployeeWorkspace() {
   const [localTasks, setLocalTasks] = useState<Task[] | null>(null);
   const [todayLog, setTodayLog] = useState<{ state: OwnLogState; loadedAt: number } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  // "כניסה לעבודה" opens the clock-in window right here (workplace choice), no trip to the attendance page.
+  const [clockInOpen, setClockInOpen] = useState(false);
+  const [clockInBusy, setClockInBusy] = useState(false);
+  const [clockInError, setClockInError] = useState<string | null>(null);
+  const [logRefresh, setLogRefresh] = useState(0);
   const logAllowed = Boolean(membership?.employeeId)
     && (membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER" || permissions.includes("workHours.viewOwn"));
   const businessId = business?.id ?? null;
@@ -145,7 +151,25 @@ export function EmployeeWorkspace() {
       window.clearInterval(tick);
       window.clearInterval(refreshLog);
     };
-  }, [businessId, logAllowed]);
+  }, [businessId, logAllowed, logRefresh]);
+
+  async function clockIn(choice: ClockInChoice) {
+    if (!businessId || clockInBusy) return;
+    setClockInBusy(true);
+    setClockInError(null);
+    try {
+      await postAttendance("clock-in", { businessId, ...choice });
+      setClockInOpen(false);
+      setLogRefresh((value) => value + 1);
+    } catch (caught) {
+      const code = caught instanceof Error ? caught.message : "";
+      setClockInOpen(false);
+      setClockInError(code === "ALREADY_OPEN" ? t("attendance.workingNow") : t("attendance.noEmployee"));
+      setLogRefresh((value) => value + 1);
+    } finally {
+      setClockInBusy(false);
+    }
+  }
 
   // The log card follows the day picked in the week: a past day loads that day's log once.
   const [pickedLog, setPickedLog] = useState<{ date: string; state: OwnLogState | null } | null>(null);
@@ -452,9 +476,15 @@ export function EmployeeWorkspace() {
                 <span className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">
                   <Clock3 className="h-4 w-4" /> {t("dash.statusNotIn")}
                 </span>
-                <Link href="/attendance" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white hover:brightness-105">
+                <button
+                  type="button"
+                  onClick={() => { setClockInError(null); setClockInOpen(true); }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white hover:brightness-105"
+                  data-testid="dash-clock-in"
+                >
                   <LogIn className="h-3.5 w-3.5" /> {t("attendance.clockIn")}
-                </Link>
+                </button>
+                {clockInError ? <span className="text-xs text-red-600" role="alert">{clockInError}</span> : null}
               </div>
             )
           ) : null}
@@ -682,6 +712,10 @@ export function EmployeeWorkspace() {
         <div className="fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-sm text-white shadow-lg lg:bottom-8">
           {toast}
         </div>
+      ) : null}
+
+      {clockInOpen && businessId ? (
+        <ClockInModal businessId={businessId} busy={clockInBusy} onCancel={() => setClockInOpen(false)} onConfirm={(choice) => void clockIn(choice)} />
       ) : null}
 
       {draft && business?.id ? (

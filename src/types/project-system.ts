@@ -36,6 +36,9 @@ export type ProjectSystemFile = {
   size: number;
   storagePath: string;
   uploadedByUserId: string;
+  /** "RELEASE" = the document of a system update (עדכון מערכת). */
+  kind?: "RELEASE" | null;
+  releaseId?: string | null;
   createdAt: Date | null;
 };
 

@@ -4,14 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Field, GhostButton, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ReleaseTag } from "@/components/projects/release-tag";
 import { mutateBusiness } from "@/lib/admin/api";
 import { employeeName } from "@/lib/admin/catalog";
-import {
-  canCopyProjectCredential,
-  canDeleteProjectCredential,
-  canRevealProjectCredential,
-  canSaveProjectCredential,
-} from "@/lib/admin/project-credential-actions";
 import { resolveProjectSystemFormSync } from "@/lib/admin/project-system-form-state";
 import { PROJECT_SYSTEM_ALLOWED_EXT, PROJECT_SYSTEM_FILE_MAX_BYTES } from "@/lib/admin/project-system-rules";
 import type { Employee } from "@/types/employee";
@@ -20,11 +15,10 @@ import {
   emptyProjectSystemDetails,
   PROJECT_DB_KINDS,
   PROJECT_HOSTING_KINDS,
-  type ProjectMaintenanceLog,
   type ProjectSystemDetails,
   type ProjectSystemFile,
 } from "@/types/project-system";
-import { Copy, Eye, EyeOff, FileArchive, Wrench } from "lucide-react";
+import { FileArchive, KeyRound } from "lucide-react";
 import { DateField } from "@/components/ui/date-fields";
 
 type Props = {
@@ -32,7 +26,6 @@ type Props = {
   project: Project;
   employees: Employee[];
   canManage: boolean;
-  canManageCredentials?: boolean;
   onSaved: () => void;
 };
 
@@ -43,7 +36,6 @@ export function ProjectSystemPanel({
   project,
   employees,
   canManage,
-  canManageCredentials = false,
   onSaved,
 }: Props) {
   const { t } = useI18n();
@@ -53,18 +45,7 @@ export function ProjectSystemPanel({
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [files, setFiles] = useState<ProjectSystemFile[]>([]);
-  const [logs, setLogs] = useState<ProjectMaintenanceLog[]>([]);
-  const [logTitle, setLogTitle] = useState("");
-  const [logBody, setLogBody] = useState("");
   const [uploading, setUploading] = useState(false);
-  const [encryptionReady, setEncryptionReady] = useState(false);
-  const [passwordConfigured, setPasswordConfigured] = useState(Boolean(project.systemDetails?.passwordConfigured));
-  const [passwordDraft, setPasswordDraft] = useState("");
-  const [accountPassword, setAccountPassword] = useState("");
-  const [revealedPassword, setRevealedPassword] = useState<string | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
-  const [credentialBusy, setCredentialBusy] = useState(false);
-  const [credentialMessage, setCredentialMessage] = useState("");
   const boundProjectIdRef = useRef<string | null>(project.id);
 
   useEffect(() => {
@@ -87,213 +68,14 @@ export function ProjectSystemPanel({
   }, [project.id]);
 
   const loadExtras = useCallback(async () => {
-    const [filesRes, logsRes] = await Promise.all([
-      fetch(`/api/business/projects/${encodeURIComponent(project.id)}/system-files?businessId=${encodeURIComponent(businessId)}`, { credentials: "include" }),
-      fetch(`/api/business/projects/${encodeURIComponent(project.id)}/maintenance?businessId=${encodeURIComponent(businessId)}`, { credentials: "include" }),
-    ]);
+    const filesRes = await fetch(`/api/business/projects/${encodeURIComponent(project.id)}/system-files?businessId=${encodeURIComponent(businessId)}`, { credentials: "include" });
     const filesPayload = await filesRes.json().catch(() => ({})) as { files?: ProjectSystemFile[] };
-    const logsPayload = await logsRes.json().catch(() => ({})) as { logs?: ProjectMaintenanceLog[] };
     if (filesRes.ok) setFiles(filesPayload.files ?? []);
-    if (logsRes.ok) setLogs(logsPayload.logs ?? []);
   }, [businessId, project.id]);
-
-  const loadCredentialStatus = useCallback(async () => {
-    if (!canManageCredentials) {
-      setEncryptionReady(false);
-      setPasswordConfigured(Boolean(project.systemDetails?.passwordConfigured));
-      return;
-    }
-    const response = await fetch(
-      `/api/business/projects/${encodeURIComponent(project.id)}/credentials?businessId=${encodeURIComponent(businessId)}`,
-      { credentials: "include", cache: "no-store" },
-    );
-    const payload = await response.json().catch(() => ({})) as {
-      encryptionReady?: boolean;
-      configured?: boolean;
-    };
-    if (response.ok) {
-      setEncryptionReady(Boolean(payload.encryptionReady));
-      setPasswordConfigured(Boolean(payload.configured));
-    } else {
-      setEncryptionReady(false);
-      setPasswordConfigured(Boolean(project.systemDetails?.passwordConfigured));
-    }
-    // Do not depend on passwordConfigured — status reloads must not recreate this callback
-    // and wipe the reauth field the owner is typing into.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [businessId, canManageCredentials, project.id]);
 
   useEffect(() => {
     void loadExtras();
   }, [loadExtras]);
-
-  // Reset vault fields only when switching projects (not after save/catalog refresh).
-  useEffect(() => {
-    setRevealedPassword(null);
-    setPasswordDraft("");
-    setAccountPassword("");
-    setShowPassword(false);
-    setCredentialMessage("");
-  }, [project.id]);
-
-  useEffect(() => {
-    void loadCredentialStatus();
-  }, [loadCredentialStatus]);
-
-  const revealEnabled = canRevealProjectCredential({
-    passwordConfigured,
-    encryptionReady,
-    credentialBusy,
-    accountPassword,
-  });
-  const copyEnabled = canCopyProjectCredential({
-    revealedPassword,
-    credentialBusy,
-  });
-  const deleteEnabled = canDeleteProjectCredential({
-    passwordConfigured,
-    encryptionReady,
-    credentialBusy,
-    accountPassword,
-  });
-  const saveEnabled = canSaveProjectCredential({
-    encryptionReady,
-    credentialBusy,
-    passwordDraft,
-    accountPassword,
-  });
-
-  function credentialErrorMessage(code?: string) {
-    if (code === "ENCRYPTION_NOT_CONFIGURED") return t("projects.system.passwordDisabled");
-    if (code === "FORBIDDEN") return t("projects.system.passwordOwnerOnly");
-    if (code === "REAUTH_REQUIRED" || code === "REAUTH_FAILED") return t("projects.system.reauthFailed");
-    if (code === "TOO_MANY_ATTEMPTS") return t("projects.system.reauthLocked");
-    if (code === "PASSWORD_REQUIRED") return t("projects.system.passwordRequired");
-    if (code === "NOT_CONFIGURED") return t("projects.system.passwordMissing");
-    return t("projects.system.saveFailed");
-  }
-
-  async function saveCredential() {
-    if (!canManageCredentials || !encryptionReady) return;
-    setCredentialBusy(true);
-    setCredentialMessage("");
-    setError("");
-    try {
-      const response = await fetch(`/api/business/projects/${encodeURIComponent(project.id)}/credentials`, {
-        method: "PUT",
-        credentials: "include",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          businessId,
-          password: passwordDraft,
-          accountPassword,
-        }),
-      });
-      const payload = await response.json().catch(() => ({})) as { error?: string };
-      if (!response.ok) {
-        setError(credentialErrorMessage(payload.error));
-        return;
-      }
-      setPasswordConfigured(true);
-      setPasswordDraft("");
-      setAccountPassword("");
-      setRevealedPassword(null);
-      setCredentialMessage(t("projects.system.passwordSaved"));
-      onSaved();
-    } finally {
-      setCredentialBusy(false);
-    }
-  }
-
-  async function revealCredential(): Promise<string | null> {
-    if (!canManageCredentials || !encryptionReady || !passwordConfigured) return null;
-    if (!accountPassword.trim()) {
-      setError(t("projects.system.reauthRequired"));
-      return null;
-    }
-    setCredentialBusy(true);
-    setCredentialMessage("");
-    setError("");
-    try {
-      const response = await fetch(`/api/business/projects/${encodeURIComponent(project.id)}/credentials`, {
-        method: "POST",
-        credentials: "include",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          businessId,
-          action: "reveal",
-          accountPassword,
-        }),
-      });
-      const payload = await response.json().catch(() => ({})) as { error?: string; password?: string };
-      if (!response.ok || !payload.password) {
-        setError(credentialErrorMessage(payload.error));
-        return null;
-      }
-      setRevealedPassword(payload.password);
-      setShowPassword(true);
-      setCredentialMessage(t("projects.system.passwordRevealed"));
-      return payload.password;
-    } finally {
-      setCredentialBusy(false);
-    }
-  }
-
-  async function deleteCredential() {
-    if (!canManageCredentials || !passwordConfigured) return;
-    if (!accountPassword.trim()) {
-      setError(t("projects.system.reauthRequired"));
-      return;
-    }
-    if (typeof window !== "undefined" && !window.confirm(t("projects.system.deletePasswordConfirm"))) {
-      return;
-    }
-    setCredentialBusy(true);
-    setCredentialMessage("");
-    setError("");
-    try {
-      const response = await fetch(`/api/business/projects/${encodeURIComponent(project.id)}/credentials`, {
-        method: "DELETE",
-        credentials: "include",
-        cache: "no-store",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          businessId,
-          accountPassword,
-        }),
-      });
-      const payload = await response.json().catch(() => ({})) as { error?: string };
-      if (!response.ok) {
-        setError(credentialErrorMessage(payload.error));
-        return;
-      }
-      setPasswordConfigured(false);
-      setRevealedPassword(null);
-      setPasswordDraft("");
-      setAccountPassword("");
-      setShowPassword(false);
-      setCredentialMessage(t("projects.system.passwordDeleted"));
-      onSaved();
-    } finally {
-      setCredentialBusy(false);
-    }
-  }
-
-  async function copyRevealedPassword() {
-    let secret = revealedPassword;
-    if (!secret) {
-      secret = await revealCredential();
-    }
-    if (!secret) return;
-    try {
-      await navigator.clipboard.writeText(secret);
-      setCredentialMessage(t("projects.system.passwordCopied"));
-    } catch {
-      setError(t("projects.system.copyFailed"));
-    }
-  }
 
   function patch<K extends keyof ProjectSystemDetails>(key: K, value: ProjectSystemDetails[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -394,27 +176,6 @@ export function ProjectSystemPanel({
     if (response.ok && payload.url) window.open(payload.url, "_blank", "noopener,noreferrer");
   }
 
-  async function addLog() {
-    if (!canManage || !logTitle.trim()) return;
-    setBusy(true);
-    setError("");
-    try {
-      await mutateBusiness({
-        businessId,
-        action: "addProjectMaintenanceLog",
-        id: project.id,
-        data: { title: logTitle, body: logBody },
-      });
-      setLogTitle("");
-      setLogBody("");
-      await loadExtras();
-    } catch {
-      setError(t("projects.system.saveFailed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="space-y-5">
       <div className="grid gap-4 xl:grid-cols-2">
@@ -460,84 +221,10 @@ export function ProjectSystemPanel({
             ) : null}
           </div>
         </Field>
-        <Field label={t("projects.system.username")}>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input className={inputClass} disabled={!canManage} value={form.username} onChange={(e) => patch("username", e.target.value)} autoComplete="off" />
-            {form.username ? (
-              <GhostButton onClick={() => void navigator.clipboard.writeText(form.username).catch(() => undefined)}>
-                <Copy className="h-4 w-4" />
-              </GhostButton>
-            ) : null}
-          </div>
-        </Field>
-        <Field label={t("projects.system.password")}>
-          {!canManageCredentials ? (
-            <p className="text-sm text-slate-500">{t("projects.system.passwordOwnerOnly")}</p>
-          ) : !encryptionReady ? (
-            <>
-              <input className={inputClass} disabled value="" placeholder={t("projects.system.passwordDisabled")} autoComplete="new-password" />
-              <p className="mt-1 text-xs text-amber-700">{t("projects.system.passwordHint")}</p>
-            </>
-          ) : (
-            <div className="space-y-3">
-              <p className="text-xs text-slate-500">
-                {passwordConfigured ? t("projects.system.passwordConfigured") : t("projects.system.passwordMissing")}
-              </p>
-              <div>
-                <p className="mb-1 text-xs font-medium text-slate-600">{t("projects.system.vaultPasswordLabel")}</p>
-                <input
-                  className={inputClass}
-                  type={showPassword && revealedPassword ? "text" : "password"}
-                  value={revealedPassword && showPassword ? revealedPassword : passwordDraft}
-                  onChange={(e) => {
-                    setRevealedPassword(null);
-                    setPasswordDraft(e.target.value);
-                  }}
-                  placeholder={passwordConfigured ? t("projects.system.passwordChangePlaceholder") : t("projects.system.passwordPlaceholder")}
-                  autoComplete="new-password"
-                />
-              </div>
-              <div>
-                <p className="mb-1 text-xs font-medium text-slate-600">{t("projects.system.reauthLabel")}</p>
-                <input
-                  className={inputClass}
-                  type="password"
-                  value={accountPassword}
-                  onChange={(e) => setAccountPassword(e.target.value)}
-                  placeholder={t("projects.system.reauthPlaceholder")}
-                  autoComplete="current-password"
-                />
-                <p className="mt-1 text-xs text-slate-500">{t("projects.system.reauthHint")}</p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <PrimaryButton disabled={!saveEnabled} onClick={() => void saveCredential()}>
-                  {t("projects.system.savePassword")}
-                </PrimaryButton>
-                <GhostButton disabled={!revealEnabled} onClick={() => void revealCredential()}>
-                  {t("projects.system.revealPassword")}
-                </GhostButton>
-                <GhostButton
-                  disabled={!copyEnabled}
-                  onClick={() => setShowPassword((value) => !value)}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  <span className="ms-1">{showPassword ? t("projects.system.hidePassword") : t("projects.system.showPassword")}</span>
-                </GhostButton>
-                <GhostButton
-                  disabled={credentialBusy || !(revealedPassword || revealEnabled)}
-                  onClick={() => void copyRevealedPassword()}
-                >
-                  <Copy className="h-4 w-4" />
-                  <span className="ms-1">{t("projects.system.copyPassword")}</span>
-                </GhostButton>
-                <GhostButton disabled={!deleteEnabled} onClick={() => void deleteCredential()}>
-                  {t("projects.system.deletePassword")}
-                </GhostButton>
-              </div>
-              {credentialMessage ? <p className="text-sm text-emerald-700">{credentialMessage}</p> : null}
-            </div>
-          )}
-        </Field>
+        <div className="flex items-start gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2,#fbf6ee)] px-3 py-2.5 text-sm text-slate-600 xl:col-span-2">
+          <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-primary)]" />
+          <span>{t("pc.access.movedHint")}</span>
+        </div>
         <Field label={t("projects.system.github")}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input className={inputClass} disabled={!canManage} value={form.githubUrl ?? ""} onChange={(e) => patch("githubUrl", e.target.value || null)} placeholder="https://github.com/..." />
@@ -599,34 +286,16 @@ export function ProjectSystemPanel({
         <p className="mb-3 text-xs text-slate-500">{t("projects.system.filesHint")}</p>
         {files.length ? files.map((file) => (
           <div key={file.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 py-2 text-sm first:border-0">
-            <button type="button" className="text-start text-[var(--brand-primary)]" onClick={() => void downloadFile(file.id)}>{file.name || file.fileName}</button>
-            {canManage ? <GhostButton onClick={() => void removeFile(file.id)}>{t("common.delete")}</GhostButton> : null}
+            <span className="flex min-w-0 items-center gap-2">
+              <button type="button" className="truncate text-start text-[var(--brand-primary)]" onClick={() => void downloadFile(file.id)}>{file.name || file.fileName}</button>
+              {file.kind === "RELEASE" ? <ReleaseTag /> : null}
+            </span>
+            {/* A release document is removed together with its release ("updates & fixes" tab). */}
+            {canManage && file.kind !== "RELEASE" ? <GhostButton onClick={() => void removeFile(file.id)}>{t("common.delete")}</GhostButton> : null}
           </div>
         )) : <EmptyState icon={FileArchive} title={t("projects.system.noFiles")} />}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
-        <h3 className="mb-3 text-sm font-semibold text-slate-800">{t("projects.system.maintenance")}</h3>
-        {canManage ? (
-          <div className="mb-4 grid gap-3">
-            <Field label={t("projects.system.logTitle")}>
-              <input className={inputClass} value={logTitle} onChange={(e) => setLogTitle(e.target.value)} />
-            </Field>
-            <Field label={t("projects.system.logBody")}>
-              <textarea className={`${inputClass} h-20 py-2`} value={logBody} onChange={(e) => setLogBody(e.target.value)} />
-            </Field>
-            <div className="flex justify-end">
-              <PrimaryButton disabled={busy || !logTitle.trim()} onClick={() => void addLog()}>{t("projects.system.addLog")}</PrimaryButton>
-            </div>
-          </div>
-        ) : null}
-        {logs.length ? logs.map((log) => (
-          <div key={log.id} className="border-t border-slate-100 py-2 first:border-0">
-            <p className="text-sm font-medium text-slate-800">{log.title}</p>
-            {log.body ? <p className="text-sm text-slate-600">{log.body}</p> : null}
-          </div>
-        )) : <EmptyState icon={Wrench} title={t("projects.system.noLogs")} />}
-      </div>
     </div>
   );
 }

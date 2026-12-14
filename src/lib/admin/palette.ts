@@ -49,6 +49,28 @@ export function asTaskKind(value: unknown): TaskKind {
   return TASK_TYPES.includes(value as TaskKind) ? value as TaskKind : "GENERAL";
 }
 
+/**
+ * Warm calendar tones for the hourly grid (terracotta, amber, sage, navy…), as hex.
+ * Backgrounds are a soft tint of the hex, so the same tones work in light and dark mode.
+ */
+export const WARM_EVENT_HEX: Record<CalendarColor, string> = {
+  BLUE: "#c85a32",
+  GREEN: "#5e7a68",
+  PURPLE: "#3d4f75",
+  ORANGE: "#c98a1e",
+  RED: "#a9361f",
+  PINK: "#b8576b",
+  YELLOW: "#e5a93c",
+  CYAN: "#4f7f7a",
+};
+
+export function warmEventTone(color: unknown) {
+  const hex = WARM_EVENT_HEX[asCalendarColor(color)];
+  const value = Number.parseInt(hex.slice(1), 16);
+  const rgb = `${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255}`;
+  return { hex, background: `rgb(${rgb} / 0.16)`, hover: `rgb(${rgb} / 0.26)` };
+}
+
 export function colorClasses(color: unknown) {
   return CALENDAR_COLOR_META[asCalendarColor(color)];
 }

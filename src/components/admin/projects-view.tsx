@@ -9,6 +9,7 @@ import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inpu
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { ReviewBadge } from "@/components/tasks/review-badge";
+import { DepartmentTiles, type DepartmentTile } from "@/components/projects/department-tiles";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { mutateBusiness } from "@/lib/admin/api";
@@ -25,6 +26,8 @@ import { labelOf } from "@/lib/admin/labels";
 import { isOverdue, taskIsActive } from "@/lib/admin/time";
 import { toTimestamp } from "@/lib/dates/timestamp";
 import { todayInTimeZone } from "@/lib/dates/format";
+import { useMonthProjectHours } from "@/lib/work-log/project-hours-client";
+import { sumMinutes } from "@/lib/work-log/project-hours";
 import { PROJECT_STATUSES, type Project } from "@/types/department";
 
 type SortId = "newest" | "oldest" | "name" | "progressHigh" | "progressLow" | "openTasks" | "overdueTasks";
@@ -90,18 +93,29 @@ export function ProjectsView() {
     return map;
   }, [data.projects, data.tasks, today]);
 
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    let uncategorized = 0;
-    for (const project of scoped) {
-      if (!project.categoryId) {
-        uncategorized += 1;
-        continue;
-      }
-      counts.set(project.categoryId, (counts.get(project.categoryId) ?? 0) + 1);
+  const monthMinutes = useMonthProjectHours(business?.id ?? null);
+
+  /** "All", one tile per department, and "no department" last (only when it has projects). */
+  const tiles = useMemo<DepartmentTile[]>(() => {
+    const isLive = (project: Project) => project.isActive && project.status === "ACTIVE";
+    const tile = (id: string, name: string, color: string | null, projects: Project[]): DepartmentTile => ({
+      id,
+      name,
+      color,
+      active: projects.filter(isLive).length,
+      total: projects.length,
+      monthMinutes: monthMinutes ? sumMinutes(monthMinutes, projects.map((item) => item.id)) : null,
+    });
+    const list = [tile("", t("pc.tiles.all"), null, data.projects)];
+    for (const item of managedProjectCategories(data.departmentCategories, { includeInactive: true })) {
+      const projects = data.projects.filter((project) => project.categoryId === item.id);
+      if (!item.isActive && !projects.length) continue;
+      list.push(tile(item.id, item.name, item.color, projects));
     }
-    return { counts, uncategorized };
-  }, [scoped]);
+    const none = data.projects.filter((project) => !project.categoryId);
+    if (none.length) list.push(tile(UNCATEGORIZED_FILTER, uncategorizedLabel, null, none));
+    return list;
+  }, [data.departmentCategories, data.projects, monthMinutes, t, uncategorizedLabel]);
 
   const clients = useMemo(
     () => [...new Set(scoped.map((item) => item.clientName.trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right, sortLocale)),
@@ -296,20 +310,20 @@ export function ProjectsView() {
         }
       />
 
+      <DepartmentTiles
+        tiles={tiles}
+        selected={category}
+        onSelect={setCategory}
+        onAssignHint={canManage ? () => setCategory(UNCATEGORIZED_FILTER) : undefined}
+      />
+
       <div className="space-y-3">
+        {category === UNCATEGORIZED_FILTER && canManage ? (
+          <p className="rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--surface-2)] px-3 py-2 text-sm text-slate-600" data-testid="assign-hint">
+            {t("pc.tiles.assignHint")}
+          </p>
+        ) : null}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <select
-            className={`${inputClass} min-h-11 sm:max-w-xs`}
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            aria-label={t("projects.filterCategory")}
-          >
-            <option value="">{t("projects.allCategories")}</option>
-            {managedProjectCategories(data.departmentCategories, { includeInactive: true }).map((item) => (
-              <option key={item.id} value={item.id}>{item.name}</option>
-            ))}
-            <option value={UNCATEGORIZED_FILTER}>{uncategorizedLabel}</option>
-          </select>
           <input
             className={`${inputClass} min-h-11 flex-1`}
             value={query}
@@ -320,42 +334,6 @@ export function ProjectsView() {
             <span className="inline-flex items-center gap-2 md:hidden"><SlidersHorizontal className="h-4 w-4" /> {t("projects.filter")}</span>
             <span className="hidden md:inline">{t("projects.filterAdvanced")}</span>
           </GhostButton>
-        </div>
-
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          <button
-            type="button"
-            onClick={() => setCategory("")}
-            className={`min-h-11 shrink-0 rounded-full border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 ${!category ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700"}`}
-          >
-            {t("common.all")} {scoped.length}
-          </button>
-          {managedProjectCategories(data.departmentCategories, { includeInactive: true }).map((item) => {
-            const styles = categoryStyles(item.color);
-            const selected = category === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setCategory(selected ? "" : item.id)}
-                className="min-h-11 shrink-0 rounded-full border px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-                style={{
-                  background: selected ? styles.hex : styles.badge,
-                  color: selected ? "#fff" : styles.badgeText,
-                  borderColor: selected ? styles.hex : styles.border,
-                }}
-              >
-                {item.name} {categoryCounts.counts.get(item.id) ?? 0}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setCategory(category === UNCATEGORIZED_FILTER ? "" : UNCATEGORIZED_FILTER)}
-            className={`min-h-11 shrink-0 rounded-full border px-3 text-sm font-medium ${category === UNCATEGORIZED_FILTER ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700"}`}
-          >
-            {uncategorizedLabel} {categoryCounts.uncategorized}
-          </button>
         </div>
 
         <div className="hidden md:block">{filterControls}</div>

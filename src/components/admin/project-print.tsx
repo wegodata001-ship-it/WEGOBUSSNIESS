@@ -3,10 +3,11 @@
 import { useParams } from "next/navigation";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { Spinner } from "@/components/ui/spinner";
-import { employeeName, sessionHours, useBusinessCatalog } from "@/lib/admin/catalog";
+import { employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { displayProjectProgress } from "@/lib/admin/project-progress";
 import { labelOf } from "@/lib/admin/labels";
-import { actualHoursForTask } from "@/lib/admin/time";
+import { formatHoursMinutes } from "@/lib/admin/work-duration";
+import { useProjectHours } from "@/lib/work-log/project-hours-client";
 import { APP_NAME } from "@/lib/env";
 
 export function ProjectPrint() {
@@ -16,7 +17,8 @@ export function ProjectPrint() {
   const project = data.projects.find((item) => item.id === params.projectId);
   const tasks = data.tasks.filter((task) => task.projectId === params.projectId);
   const teamIds = [...new Set(tasks.flatMap((task) => [task.assigneeId, ...task.collaboratorIds].filter(Boolean)))] as string[];
-  const hours = sessionHours(data.sessions.filter((session) => tasks.some((task) => task.id === session.taskId)));
+  // Hours from the daily work log (same numbers as the card). Access details / passwords are never printed.
+  const { hours } = useProjectHours(business?.id ?? null, String(params.projectId ?? ""));
 
   if (loading) return <Spinner />;
   if (!project) return <p>הפרויקט לא נמצא</p>;
@@ -62,13 +64,13 @@ export function ProjectPrint() {
                 <td className="py-2">{task.title}</td>
                 <td>{employeeName(data.employees, task.assigneeId)}</td>
                 <td>{labelOf(task.status)}</td>
-                <td>{actualHoursForTask(data.sessions, task.id)}</td>
+                <td dir="ltr">{hours?.byTask[task.id] ? formatHoursMinutes(hours.byTask[task.id]) : "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </section>
-      <p className="text-sm"><strong>סיכום שעות:</strong> {hours}</p>
+      <p className="text-sm"><strong>סיכום שעות:</strong> <span dir="ltr">{hours ? formatHoursMinutes(hours.totalMinutes) : "—"}</span></p>
     </div>
   );
 }
