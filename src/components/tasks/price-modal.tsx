@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { saveTaskPrice } from "@/lib/business/api";
 import { formatIls, parseMoney } from "@/lib/finance/money";
@@ -40,6 +41,16 @@ export function PriceModal({
   const [vatMode, setVatMode] = useState<ProjectBaseVatMode>(() => resolveProjectBaseVatMode(first?.priceVatMode));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const win = useWindowDraft({
+    form: "taskPrice",
+    recordId: tasks.map((task) => task.id).sort().join("_"),
+    value: { amount, vatMode },
+    onRestore: (draft) => {
+      setAmount(draft.amount);
+      setVatMode(draft.vatMode);
+    },
+    onClose,
+  });
   const preview = useMemo(() => {
     const parsed = parseMoney(amount);
     return parsed === null ? null : calculateEnteredPriceWithVat(parsed, vatRate, vatMode);
@@ -64,11 +75,13 @@ export function PriceModal({
       }
     }
     setBusy(false);
+    win.markSaved();
     onSaved();
   }
 
   return (
-    <Modal title={t("pay.setAmountTask")} onClose={onClose}>
+    <Modal title={t("pay.setAmountTask")} onClose={win.requestClose}>
+      {win.notice ? <div className="mb-4">{win.notice}</div> : null}
       <p className="mb-4 text-sm text-slate-600">
         {tasks.length === 1 ? first?.title : t("work.selectedCount", { count: String(tasks.length) })}
       </p>
@@ -115,8 +128,9 @@ export function PriceModal({
         </div>
       ) : null}
       {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-      <div className="mt-5 flex justify-end gap-2">
-        <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+        <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
         <PrimaryButton disabled={busy || !preview} onClick={() => void save()}>{t("common.save")}</PrimaryButton>
       </div>
     </Modal>

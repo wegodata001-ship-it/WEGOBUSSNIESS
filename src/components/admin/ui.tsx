@@ -125,26 +125,18 @@ export function Modal({
   onClose: () => void;
 }) {
   const { t } = useI18n();
+  // Windows close only from their own X / cancel button — not Esc, not a click outside
+  // (so typed work is never lost by a stray click). Unsaved-changes checks run in onClose.
   useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = previous;
-      document.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-900/40 px-0 py-0 md:items-start md:overflow-y-auto md:px-4 md:py-8">
-      <button
-        type="button"
-        className="absolute inset-0 z-0"
-        aria-label={t("common.close")}
-        onClick={onClose}
-      />
+      <div aria-hidden className="absolute inset-0 z-0" data-window-backdrop />
       <div
         className="relative z-10 flex h-dvh w-full max-w-2xl flex-col overflow-hidden rounded-none border-0 modal-shell bg-white shadow-2xl md:h-auto md:max-h-[min(92dvh,56rem)] md:rounded-3xl md:border md:border-slate-200"
         onPointerDown={(event) => event.stopPropagation()}

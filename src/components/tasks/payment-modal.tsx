@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { allocateByTaskOrder } from "@/lib/finance/allocate";
 import { formatIls, money, parseMoney } from "@/lib/finance/money";
@@ -42,6 +43,19 @@ export function PaymentModal({
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const win = useWindowDraft({
+    form: "payment",
+    recordId: tasks.map((task) => task.id).sort().join("_"),
+    value: { amount, method, date, reference, notes },
+    onRestore: (draft) => {
+      setAmount(draft.amount);
+      setMethod(draft.method);
+      setDate(draft.date);
+      setReference(draft.reference);
+      setNotes(draft.notes);
+    },
+    onClose,
+  });
 
   const received = parseMoney(amount) ?? 0;
   const plan = useMemo(
@@ -68,11 +82,13 @@ export function PaymentModal({
       setError(result.error === "FORBIDDEN" ? t("pay.forbidden") : t("pay.failed"));
       return;
     }
+    win.markSaved();
     onSaved();
   }
 
   return (
-    <Modal title={t("work.receivePayment")} onClose={onClose}>
+    <Modal title={t("work.receivePayment")} onClose={win.requestClose}>
+      {win.notice ? <div className="mb-4">{win.notice}</div> : null}
       {clientName || project?.clientName || project?.name ? (
         <div className="mb-4 space-y-1 text-sm text-slate-600">
           {clientName || project?.clientName ? <p>{t("common.client")}: <span className="font-medium text-slate-900">{clientName || project?.clientName}</span></p> : null}
@@ -146,8 +162,9 @@ export function PaymentModal({
         ) : null}
       </div>
       {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-      <div className="mt-5 flex justify-end gap-2">
-        <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+        <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
         <PrimaryButton disabled={busy || received <= 0 || !method || plan.leftover > 0} onClick={() => void submit()}>
           {t("pay.confirm")}
         </PrimaryButton>

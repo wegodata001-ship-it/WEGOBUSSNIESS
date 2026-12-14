@@ -22,6 +22,7 @@ import { employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
 import { Spinner } from "@/components/ui/spinner";
 import type { WorkSession } from "@/types/work-hours";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 function csvEscape(value: string) {
   return `"${value.replaceAll("\"", "\"\"")}"`;
@@ -49,6 +50,20 @@ export function AttendanceView() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<"sheet" | "gaps">("sheet");
+  const editWin = useWindowDraft({
+    form: "attendanceEdit",
+    recordId: edit?.id,
+    enabled: Boolean(edit),
+    value: { clockIn, clockOut, note, reason },
+    baseline: { clockIn: edit?.startTime ?? "", clockOut: edit?.endTime ?? "", note: edit?.note ?? "", reason: "" },
+    onRestore: (draft) => {
+      setClockIn(draft.clockIn);
+      setClockOut(draft.clockOut);
+      setNote(draft.note);
+      setReason(draft.reason);
+    },
+    onClose: () => setEdit(null),
+  });
 
   const records = useMemo(() => {
     return attendanceSessions(data.sessions).filter((session) => {
@@ -150,6 +165,7 @@ export function AttendanceView() {
         reason: reason.trim(),
         note,
       });
+      editWin.forget();
       setEdit(null);
       setReason("");
       await reload({ silent: true });
@@ -366,8 +382,9 @@ export function AttendanceView() {
       )}
 
       {edit ? (
-        <Modal title={t("attendance.edit")} onClose={() => setEdit(null)}>
+        <Modal title={t("attendance.edit")} onClose={editWin.requestClose}>
           <div className="grid gap-3">
+            {editWin.notice}
             <Field label={t("attendance.in")}>
               <input className={inputClass} dir="ltr" value={clockIn} onChange={(event) => setClockIn(event.target.value)} />
             </Field>
@@ -381,8 +398,9 @@ export function AttendanceView() {
               <input className={inputClass} value={reason} onChange={(event) => setReason(event.target.value)} />
             </Field>
           </div>
-          <div className="mt-5 flex justify-end gap-2">
-            <GhostButton onClick={() => setEdit(null)}>{t("attendance.cancel")}</GhostButton>
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+            {editWin.unsavedLabel ? <div className="me-auto">{editWin.unsavedLabel}</div> : null}
+            <GhostButton onClick={editWin.requestClose}>{t("attendance.cancel")}</GhostButton>
             <PrimaryButton disabled={busy || !reason.trim()} onClick={() => void saveEdit()}>
               {t("attendance.save")}
             </PrimaryButton>

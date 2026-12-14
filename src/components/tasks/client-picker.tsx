@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Building2, Check, ChevronDown, Plus, Search, X } from "lucide-react";
+import { Building2, Check, ChevronDown, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { formLabelClass, inputClass, linkButtonClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { CLIENT_TYPES, type ClientType } from "@/lib/clients/client-types";
 import type { MessageKey } from "@/lib/i18n/types";
-import { createClientRequest, setClientTypesRequest } from "@/lib/work-catalog/client";
+import type { ClientUseKind } from "@/lib/clients/client-usage";
+import {
+  clientUsageRequest,
+  createClientRequest,
+  deleteClientRequest,
+  setClientTypesRequest,
+  updateClientRequest,
+  type ClientUsageRow,
+} from "@/lib/work-catalog/client";
 import type { PickerClient } from "@/lib/work-log/client";
 
 export type ClientValue = { clientId: string | null; clientName: string };
@@ -111,6 +119,20 @@ export function ClientPicker({
   const [error, setError] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  /** Clients this person may fix / delete (by id), with what still uses each — fresh on every open. */
+  const [usage, setUsage] = useState<Map<string, ClientUsageRow>>(new Map());
+  const [listNotice, setListNotice] = useState("");
+  const [editing, setEditing] = useState<{ clientId: string; name: string; types: ClientType[] } | null>(null);
+
+  function inUseMessage(name: string, kinds: ClientUseKind[]) {
+    return t("clients.inUse", { name, uses: kinds.map((kind) => t(`clients.use.${kind}` as MessageKey)).join(" / ") });
+  }
+
+  function failureMessage(result: { error: string; name?: string; usedBy?: ClientUseKind[] }, fallbackName: string) {
+    if (result.error === "CLIENT_IN_USE") return inUseMessage(result.name || fallbackName, result.usedBy ?? []);
+    if (result.error === "DUPLICATE_NAME") return t("clients.duplicateName");
+    return t("work.saveFailed");
+  }
 
   const named = useMemo(() => clients.filter((item) => item.name), [clients]);
   const current = named.find((item) => (value.clientId ? item.clientId === value.clientId : item.name === value.clientName)) ?? null;
@@ -133,11 +155,68 @@ export function ClientPicker({
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKey, true);
     searchRef.current?.focus();
+    setListNotice("");
+    let alive = true;
+    void clientUsageRequest(businessId).then((result) => {
+      if (alive && result.ok) setUsage(new Map(result.clients.map((row) => [row.clientId, row])));
+    });
     return () => {
+      alive = false;
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKey, true);
     };
-  }, [open]);
+  }, [businessId, open]);
+
+  function startEdit(client: PickerClient, row: ClientUsageRow) {
+    if (row.usedBy.length) {
+      setListNotice(inUseMessage(client.name, row.usedBy));
+      return;
+    }
+    setEditing({ clientId: row.clientId, name: client.name, types: client.clientTypes });
+    setAdding(false);
+    setError("");
+    setOpen(false);
+  }
+
+  async function saveEdit() {
+    if (!editing || busy || !editing.name.trim()) return;
+    setBusy(true);
+    setError("");
+    const result = await updateClientRequest(businessId, editing.clientId, editing.name.trim(), editing.types);
+    setBusy(false);
+    if (!result.ok) {
+      setError(failureMessage(result, editing.name));
+      return;
+    }
+    onClientsChange(clients.map((item) => (item.clientId === editing.clientId ? { ...item, name: result.name, clientTypes: result.clientTypes } : item)));
+    if (value.clientId === editing.clientId) onChange({ clientId: editing.clientId, clientName: result.name });
+    setEditing(null);
+  }
+
+  async function removeClient(client: PickerClient, row: ClientUsageRow) {
+    if (row.usedBy.length) {
+      setListNotice(inUseMessage(client.name, row.usedBy));
+      return;
+    }
+    if (busy || !window.confirm(t("clients.confirmDelete", { name: client.name }))) return;
+    setBusy(true);
+    setListNotice("");
+    const result = await deleteClientRequest(businessId, row.clientId);
+    setBusy(false);
+    if (!result.ok) {
+      setListNotice(failureMessage(result, client.name));
+      if (result.usedBy?.length) setUsage((current) => new Map(current).set(row.clientId, { ...row, usedBy: result.usedBy ?? [] }));
+      return;
+    }
+    onClientsChange(clients.filter((item) => item.clientId !== row.clientId));
+    setUsage((current) => {
+      const next = new Map(current);
+      next.delete(row.clientId);
+      return next;
+    });
+    if (value.clientId === row.clientId) onChange({ clientId: null, clientName: "" });
+    setListNotice(t("clients.deleted"));
+  }
 
   function pick(client: PickerClient | null) {
     onChange(client ? { clientId: client.clientId, clientName: client.name } : { clientId: null, clientName: "" });
@@ -234,22 +313,56 @@ export function ClientPicker({
                 </button>
               ) : null}
             </div>
+            {listNotice ? (
+              <p role="status" className="border-b border-slate-100 bg-[rgb(229_169_60/0.12)] px-3 py-2 text-xs leading-5 text-slate-700" data-testid="client-list-notice">
+                {listNotice}
+              </p>
+            ) : null}
             <div role="listbox" className="max-h-64 overflow-y-auto p-1">
               {filtered.map((client) => {
                 const selected = current?.key === client.key;
+                // Only real clients (clients collection) that this person added, or any for a manager.
+                const row = client.clientId ? usage.get(client.clientId) : undefined;
+                const blocked = Boolean(row?.usedBy.length);
+                const blockedText = row && blocked ? inUseMessage(client.name, row.usedBy) : "";
                 return (
-                  <button
-                    key={client.key}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => pick(client)}
-                    className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-sm hover:bg-slate-50 ${selected ? "bg-slate-100 font-medium" : ""}`}
-                  >
-                    <span className="min-w-0 flex-1 truncate text-slate-800">{client.name}</span>
-                    <ClientTypeTags types={client.clientTypes} />
-                    {selected ? <Check className="h-4 w-4 text-[var(--brand-primary)]" /> : null}
-                  </button>
+                  <div key={client.key} className={`flex items-center gap-1 rounded-xl ${selected ? "bg-slate-100" : "hover:bg-slate-50"}`}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => pick(client)}
+                      className={`flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-start text-sm ${selected ? "font-medium" : ""}`}
+                    >
+                      <span className="min-w-0 flex-1 truncate text-slate-800">{client.name}</span>
+                      <ClientTypeTags types={client.clientTypes} />
+                      {selected ? <Check className="h-4 w-4 text-[var(--brand-primary)]" /> : null}
+                    </button>
+                    {row && !disabled ? (
+                      <span className="flex shrink-0 items-center" data-testid="client-row-actions">
+                        <button
+                          type="button"
+                          aria-disabled={blocked}
+                          title={blocked ? blockedText : t("clients.edit")}
+                          aria-label={t("clients.edit")}
+                          onClick={() => startEdit(client, row)}
+                          className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${blocked ? "cursor-not-allowed text-slate-300" : "text-slate-500 hover:bg-white hover:text-[var(--brand-primary)]"}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-disabled={blocked || busy}
+                          title={blocked ? blockedText : t("clients.delete")}
+                          aria-label={t("clients.delete")}
+                          onClick={() => void removeClient(client, row)}
+                          className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${blocked ? "cursor-not-allowed text-slate-300" : "text-slate-500 hover:bg-white hover:text-red-600"}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    ) : null}
+                  </div>
                 );
               })}
               {!filtered.length ? <p className="px-3 py-3 text-center text-sm text-slate-500">{t("taskForm.noClients")}</p> : null}
@@ -269,7 +382,48 @@ export function ClientPicker({
         ) : null}
       </div>
 
-      {adding ? (
+      {editing ? (
+        <div className="mt-2 grid gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] p-2" data-testid="client-edit-row">
+          <input
+            autoFocus
+            className={inputClass}
+            aria-label={t("clients.nameLabel")}
+            value={editing.name}
+            onChange={(event) => setEditing({ ...editing, name: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void saveEdit();
+              }
+            }}
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            {CLIENT_TYPES.map((type) => {
+              const on = editing.types.includes(type);
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setEditing({ ...editing, types: on ? editing.types.filter((item) => item !== type) : CLIENT_TYPES.filter((item) => item === type || editing.types.includes(item)) })}
+                  className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2 text-xs font-medium ${on ? "border-[var(--brand-primary)] text-[var(--brand-primary)]" : "border-slate-200 text-slate-600"}`}
+                >
+                  {on ? <Check className="h-3.5 w-3.5" /> : null}
+                  {t(TYPE_KEYS[type])}
+                </button>
+              );
+            })}
+            <span className="ms-auto flex gap-2">
+              <button type="button" disabled={busy || !editing.name.trim()} onClick={() => void saveEdit()} className="h-9 rounded-lg bg-[var(--brand-primary)] px-3 text-sm font-semibold text-white disabled:opacity-50">
+                {t("common.save")}
+              </button>
+              <button type="button" onClick={() => { setEditing(null); setError(""); }} className="h-9 rounded-lg px-3 text-sm font-medium text-slate-600 hover:bg-slate-100">
+                {t("common.cancel")}
+              </button>
+            </span>
+          </div>
+        </div>
+      ) : adding ? (
         <InlineAddRow
           value={newName}
           onChange={setNewName}

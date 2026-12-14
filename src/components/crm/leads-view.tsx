@@ -48,6 +48,7 @@ import { listBusinessEmployees } from "@/lib/data/employees";
 import type { MessageKey } from "@/lib/i18n/types";
 import type { Employee } from "@/types/employee";
 import { LEAD_SOURCES, type Lead, type LeadSource } from "@/types/lead";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 type Tab = "callNow" | "noAnswer" | "active" | "all" | "closed";
 const TABS: Tab[] = ["callNow", "noAnswer", "active", "all", "closed"];
@@ -492,6 +493,7 @@ function NewLeadModal({
   const [draft, setDraft] = useState({ name: "", phone: "", email: "", interest: "", source: "PHONE" as LeadSource, assignedEmployeeId: "", notes: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const win = useWindowDraft({ form: "lead", recordId: "new", value: draft, onRestore: setDraft, onClose });
 
   async function save() {
     setBusy(true);
@@ -505,12 +507,14 @@ function NewLeadModal({
       setError(result.error === "NAME_OR_PHONE_REQUIRED" ? t("crm.nameOrPhone") : t("crm.saveFailed"));
       return;
     }
+    win.markSaved();
     onCreated(result.data.id);
   }
 
   return (
-    <Modal title={t("crm.newLead")} onClose={onClose}>
+    <Modal title={t("crm.newLead")} onClose={win.requestClose}>
       <div className="grid gap-3">
+      {win.notice}
       <ModalSection title={t("modalSection.contact")}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t("common.name")}>
@@ -551,8 +555,9 @@ function NewLeadModal({
       </ModalSection>
       </div>
       {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-      <div className="mt-5 flex justify-end gap-2">
-        <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+        <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
         <PrimaryButton disabled={busy || (!draft.name.trim() && !draft.phone.trim())} onClick={() => void save()}>
           {busy ? t("crm.saving") : t("crm.addLead")}
         </PrimaryButton>

@@ -9,6 +9,7 @@ import { labelOf } from "@/lib/admin/labels";
 import { formatDateDisplay, meetingParticipants } from "@/lib/admin/meeting-time";
 import { isDateOnly } from "@/lib/dates/format";
 import type { MessageKey } from "@/lib/i18n";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import type { Department, Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
 import {
@@ -111,18 +112,24 @@ export function MeetingFormModal({
   busy: boolean;
   onChange: (next: MeetingDraft) => void;
   onClose: () => void;
-  onSave: () => void;
+  /** Resolves true when saved (the browser draft is then removed). */
+  onSave: () => void | Promise<boolean | void>;
   error?: string | null;
 }) {
   void _departments;
   const { t } = useI18n();
+  const win = useWindowDraft({ form: "meeting", recordId: draft.id, value: draft, onRestore: onChange, onClose });
+  async function save() {
+    if (await onSave()) win.markSaved();
+  }
   const locationOptions = MEETING_LOCATIONS.includes(draft.location as (typeof MEETING_LOCATIONS)[number])
     ? MEETING_LOCATIONS
     : [draft.location, ...MEETING_LOCATIONS];
 
   return (
-    <Modal title={draft.id ? t("common.edit") : t("create.meeting")} onClose={onClose}>
+    <Modal title={draft.id ? t("common.edit") : t("create.meeting")} onClose={win.requestClose}>
       <div className="grid gap-3">
+      {win.notice}
       <ModalSection title={t("modalSection.when")}>
       <div className="grid gap-3 md:grid-cols-2">
         <div className="md:col-span-2">
@@ -192,9 +199,10 @@ export function MeetingFormModal({
       </ModalSection>
       </div>
       {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
-      <div className="mt-5 flex justify-end gap-2">
-        <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
-        <PrimaryButton disabled={busy || !draft.title.trim()} onClick={onSave}>{busy ? t("meetings.saving") : t("meetings.save")}</PrimaryButton>
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+        <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
+        <PrimaryButton disabled={busy || !draft.title.trim()} onClick={() => void save()}>{busy ? t("meetings.saving") : t("meetings.save")}</PrimaryButton>
       </div>
     </Modal>
   );

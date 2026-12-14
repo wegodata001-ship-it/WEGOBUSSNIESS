@@ -484,7 +484,7 @@ export function ProjectsView() {
 
       {filtersOpen ? (
         <div className="fixed inset-0 z-50 bg-slate-900/40 md:bg-slate-900/30">
-          <button type="button" className="absolute inset-0" aria-label={t("common.close")} onClick={() => setFiltersOpen(false)} />
+          <div aria-hidden className="absolute inset-0" data-window-backdrop />
           <div className="modal-shell absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl md:inset-auto md:end-6 md:top-24 md:w-[420px] md:rounded-2xl">
             <div className="modal-head -mx-5 -mt-5 mb-4 flex items-center justify-between border-b border-slate-100 px-5 pb-3 pt-5">
               <h2 className="text-lg font-semibold">{t("projects.filter")}</h2>

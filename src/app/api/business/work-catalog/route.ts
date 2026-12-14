@@ -3,14 +3,20 @@ import { requireActor } from "@/lib/auth/server-actor";
 import {
   approveProject,
   approveTaskReview,
+  clientUsage,
   createClient,
   createProjectInline,
+  deleteClient,
   setClientTypes,
+  updateClient,
 } from "@/lib/work-catalog/server";
 
 const ACTIONS = {
   createClient,
   setClientTypes,
+  clientUsage,
+  updateClient,
+  deleteClient,
   createProject: createProjectInline,
   approveProject,
   approveTask: approveTaskReview,
@@ -26,7 +32,12 @@ export async function POST(request: Request) {
   const data = body.data && typeof body.data === "object" ? body.data as Record<string, unknown> : {};
   try {
     const result = await ACTIONS[action as keyof typeof ACTIONS](resolved.actor!, data);
-    if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+    if (!result.ok) {
+      const { ok: _ok, status, ...rest } = result;
+      void _ok;
+      // A client in use answers 409 with its name and what uses it, for a clear message.
+      return NextResponse.json(rest, { status });
+    }
     return NextResponse.json(result);
   } catch (error) {
     console.error("[work-catalog]", action, error instanceof Error ? error.message : error);

@@ -23,7 +23,7 @@ import { formatIls, money } from "@/lib/finance/money";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { changeBusinessTaskStatus, decideBusinessTask, mutateBusiness, saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
-import { TaskPriorityPicker, TaskStatusPicker } from "@/components/tasks/task-inline-fields";
+import { TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
 import {
   taskMatchesCompletedMonthFilter,
@@ -40,7 +40,7 @@ import { daysBetween, isArchivedTaskStatus, isOverdue, isTaskWorkDone } from "@/
 import { listDeletedBusinessTasks } from "@/lib/data/tasks";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { startTask, finishTask } from "@/lib/tasks/actions";
-import { displayTaskStatus, isDoneTaskStatus, isPendingApproval, TASK_PRIORITIES, type Task, type TaskPriority, type TaskStatus } from "@/types/task";
+import { displayTaskStatus, isDoneTaskStatus, isPendingApproval, type Task, type TaskStatus } from "@/types/task";
 
 type TabId = "all" | "mine" | "shared" | "approval" | "review" | "progress" | "overdue" | "done" | "deleted";
 
@@ -54,7 +54,6 @@ export function TasksManageView() {
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
-  const [priority, setPriority] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [dateFrom, setDateFrom] = useState(searchParams.get("dateFrom") ?? "");
@@ -157,7 +156,6 @@ export function TasksManageView() {
       if (query && !task.title.includes(query) && !task.description.includes(query)) return false;
       if (statusChip && !taskMatchesStatusFilter(task, statusChip, data.taskStatuses)) return false;
       if (status && task.status !== status) return false;
-      if (priority && task.priority !== priority) return false;
       if (employeeId && !isEmployeeOnTask(task, employeeId)) return false;
       if (projectId && task.projectId !== projectId) return false;
       if (!taskMatchesDateFilters(task, { dateFrom, dateTo, monthYear })) return false;
@@ -173,7 +171,7 @@ export function TasksManageView() {
       if (maxPrice && (task.priceBeforeVat ?? Number.POSITIVE_INFINITY) > Number(maxPrice)) return false;
       return true;
     });
-  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, priority, projectId, query, status, statusChip, tab, tasks, today, user.id]);
+  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, projectId, query, status, statusChip, tab, tasks, today, user.id]);
 
   const selectedTasks = rows.filter((task) => selected.includes(task.id));
   const selectedUnpriced = selectedTasks.filter((task) => task.priceIncludingVat === null);
@@ -337,36 +335,6 @@ export function TasksManageView() {
     patchTask(task.id, null);
   }
 
-  async function changePriority(task: Task, priority: TaskPriority) {
-    if (!business?.id) return;
-    const previous = { priority: task.priority };
-    patchTask(task.id, { priority });
-    setBusyId(task.id);
-    const result = await saveBusinessTask({
-      businessId: business.id,
-      id: task.id,
-      data: {
-        ...taskDraftPayload(draftFromTask(task, today)),
-        status: isPendingApproval(task.status)
-          ? "PENDING_APPROVAL"
-          : task.status === "REJECTED"
-            ? "REJECTED"
-            : isDoneTaskStatus(task.status)
-              ? "DONE"
-              : displayTaskStatus(task.status),
-        priority,
-      },
-    });
-    setBusyId(null);
-    if (!result.ok) {
-      patchTask(task.id, previous);
-      setToast(taskMutationMessage(result.error, t));
-      return;
-    }
-    await reload({ silent: true });
-    patchTask(task.id, null);
-  }
-
   async function applyBulkStatus(statusId: string) {
     const def = data.taskStatuses.find((item) => item.id === statusId);
     if (!def) return;
@@ -481,10 +449,9 @@ export function TasksManageView() {
 
       <FilterBar
         testId="tasks-filters"
-        activeCount={[query, priority, employeeId, projectId, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
+        activeCount={[query, employeeId, projectId, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
         onClear={() => {
           setQuery("");
-          setPriority("");
           setEmployeeId("");
           setProjectId("");
           setStatus("");
@@ -498,12 +465,6 @@ export function TasksManageView() {
       >
         <FilterField label={t("filters.search")} wide>
           <input className={inputClass} placeholder={t("common.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
-        </FilterField>
-        <FilterField label={t("common.priority")}>
-          <select className={inputClass} value={priority} onChange={(event) => setPriority(event.target.value)}>
-            <option value="">{t("common.all")}</option>
-            {TASK_PRIORITIES.filter((item) => item !== "MEDIUM").map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
-          </select>
         </FilterField>
         {canManage ? (
           <FilterField label={t("common.employee")}>
@@ -646,7 +607,6 @@ export function TasksManageView() {
                 statusBusy={busyId === task.id}
                 onStatus={(status, statusId) => void changeStatus(task, status, statusId)}
                 onDecide={(action) => void decideStatus(task, action)}
-                onPriority={(priority) => void changePriority(task, priority)}
               />
               </div>
             ))}
@@ -665,7 +625,7 @@ export function TasksManageView() {
                       />
                     </th>
                   ) : null}
-                  {[t("work.task"), t("common.project"), t("work.participants"), t("work.dateColumn"), t("work.time"), t("common.priority"), t("common.status"), ...(canViewFinance ? [t("work.paymentStatus")] : []), t("common.actions")].map((item) => (
+                  {[t("work.task"), t("common.project"), t("work.participants"), t("work.dateColumn"), t("work.time"), t("common.status"), ...(canViewFinance ? [t("work.paymentStatus")] : []), t("common.actions")].map((item) => (
                     <th key={item} className="px-3 py-3 font-medium">{item}</th>
                   ))}
                 </tr>
@@ -707,14 +667,6 @@ export function TasksManageView() {
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">{taskWorkDateLabel(task)}</td>
                       <td className="px-3 py-3">{task.startTime ? `${task.startTime}${task.endTime ? `–${task.endTime}` : ""}` : task.dueDate ?? "—"}{left !== null ? ` · ${t("work.daysShort", { count: String(left) })}` : ""}</td>
-                      <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
-                        <TaskPriorityPicker
-                          task={task}
-                          canEdit={canManage}
-                          busy={busyId === task.id}
-                          onPriority={(priority) => void changePriority(task, priority)}
-                        />
-                      </td>
                       <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
                         <TaskStatusPicker
                           task={task}

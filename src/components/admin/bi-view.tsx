@@ -68,10 +68,6 @@ export function BiView() {
       return task.status === status;
     }).length,
   }));
-  const byPriority = ["LOW", "NORMAL", "HIGH", "URGENT"].map((priority) => ({
-    label: labelOf(priority),
-    value: data.tasks.filter((task) => task.priority === priority).length,
-  }));
 
   return (
     <div className="space-y-6">
@@ -89,7 +85,6 @@ export function BiView() {
         <SectionCard title={t("bi.hoursByEmployee")}><Bars items={hoursByEmployee} /></SectionCard>
         <SectionCard title={t("bi.hoursByProject")}><Bars items={hoursByProject} /></SectionCard>
         <SectionCard title={t("bi.tasksByStatus")}><Bars items={byStatus} /></SectionCard>
-        <SectionCard title={t("bi.tasksByPriority")}><Bars items={byPriority} /></SectionCard>
         <SectionCard title={t("bi.trend")}>
           <p className="text-sm text-slate-500">{t("bi.trendText", { done: String(done.length), total: String(data.tasks.length), active: String(active.length) })}</p>
         </SectionCard>

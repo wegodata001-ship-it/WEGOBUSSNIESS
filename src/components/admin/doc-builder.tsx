@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { DocPreview } from "@/components/admin/doc-preview";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { DateField } from "@/components/ui/date-fields";
-import { DraftRestoredNotice, UnsavedLabel } from "@/components/ui/unsaved-changes";
+import { DraftRestoredNotice, UnsavedChangesBar, UnsavedLabel } from "@/components/ui/unsaved-changes";
 import { draftStorageKey } from "@/lib/forms/form-draft";
 import { useFormDraft } from "@/lib/forms/use-form-draft";
 import { useUnsavedGuard } from "@/lib/forms/use-unsaved-guard";
@@ -32,6 +32,14 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
   const [message, setMessage] = useState("");
 
   const doc = draft ?? current;
+  // Unsaved edits of this document are kept in the browser (per user + document).
+  const docDraft = useFormDraft<BusinessDocumentRecord | Record<string, never>>({
+    key: current ? draftStorageKey({ userId: user?.id, businessId: business?.id, form: "businessDoc", recordId: documentId }) : null,
+    value: doc ?? {},
+    baseline: current ?? {},
+    onRestore: (restored) => setDraft(restored as BusinessDocumentRecord),
+  });
+  useUnsavedGuard(docDraft.dirty, t("forms.unsaved.confirmLeave"));
   const totals = useMemo(
     () => doc ? calculateDocumentTotals(doc) : null,
     [doc],
@@ -74,6 +82,7 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
           lines: doc.lines.map((line) => ({ ...line, saveToCatalog: Boolean((line as BusinessDocLine & { saveToCatalog?: boolean }).saveToCatalog) })),
         },
       });
+      docDraft.clear();
       if (result.newVersion) {
         window.location.href = `/documents/${result.id}`;
         return;
@@ -133,6 +142,7 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
         }
       />
       {message ? <p className="text-sm text-slate-600">{message}</p> : null}
+      {docDraft.restored ? <DraftRestoredNotice onDiscard={() => { docDraft.clear(); setDraft(null); }} /> : null}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
@@ -299,6 +309,10 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
           <DocPreview doc={previewDoc} business={business} settings={data.settings} />
         </div>
       </div>
+
+      <UnsavedChangesBar visible={docDraft.dirty}>
+        <PrimaryButton disabled={busy} onClick={() => void save()}>{t("docs.saveDraft")}</PrimaryButton>
+      </UnsavedChangesBar>
 
       {openClient ? (
         <NewClientModal

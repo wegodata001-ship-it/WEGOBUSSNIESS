@@ -47,7 +47,7 @@ export function TaskCard({
             <p className="mt-1 text-sm leading-6 text-slate-500">{task.description}</p>
           ) : null}
           <p className="mt-2 text-xs text-slate-500">
-            {task.priority} · {task.status}
+            {task.status}
             {task.estimatedHours ? ` · ${task.estimatedHours}h` : ""}
           </p>
         </div>

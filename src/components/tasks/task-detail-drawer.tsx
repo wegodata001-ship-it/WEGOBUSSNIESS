@@ -40,6 +40,7 @@ import type { PaymentRecord } from "@/types/payment";
 import type { Task, TaskActivity, TaskAttachment, TaskComment, TaskLink } from "@/types/task";
 import { isDoneTaskStatus, isPendingApproval } from "@/types/task";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 type TabId = "details" | "files" | "chat" | "activity";
 
@@ -95,6 +96,19 @@ export function TaskDetailDrawer({
   const [chatError, setChatError] = useState("");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
+  // A comment being written (text + link; never attached files). Not while editing an old one.
+  const win = useWindowDraft({
+    form: "taskComment",
+    recordId: task.id,
+    enabled: !editingId,
+    value: { body, chatLink },
+    baseline: { body: "", chatLink: "" },
+    onRestore: (draft) => {
+      setBody(draft.body);
+      setChatLink(draft.chatLink);
+    },
+    onClose,
+  });
   const [priceDraft, setPriceDraft] = useState(() => {
     const mode = resolveProjectBaseVatMode(task.priceVatMode);
     if (mode === "INCLUDING_VAT") {
@@ -269,7 +283,7 @@ export function TaskDetailDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
-      <button type="button" className="hidden h-full flex-1 sm:block" aria-label={t("common.close")} onClick={onClose} />
+      <div aria-hidden className="hidden h-full flex-1 sm:block" data-window-backdrop />
       <aside className="flex h-full w-full max-w-full flex-col bg-white shadow-2xl sm:max-w-3xl">
         <div className="modal-head flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
           <div className="min-w-0">
@@ -278,10 +292,10 @@ export function TaskDetailDrawer({
               <StatusBadge value={task.status} label={labelOf(task.status)} />
             </div>
             <p className="mt-2 text-sm text-slate-500">
-              {projectName(projects, task.projectId)} · {labelOf(task.priority)}
+              {projectName(projects, task.projectId)}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-50" aria-label={t("common.close")}>
+          <button type="button" onClick={win.requestClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-50" aria-label={t("common.close")}>
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -308,7 +322,6 @@ export function TaskDetailDrawer({
                 <p className="flex justify-between gap-3"><span>{t("common.project")}</span><span>{projectName(projects, task.projectId)}</span></p>
                 <p className="flex justify-between gap-3"><span>{t("common.assignee")}</span><span>{employeeName(employees, task.assigneeId)}</span></p>
                 <p className="flex justify-between gap-3"><span>{t("common.status")}</span><span>{labelOf(task.status)}</span></p>
-                <p className="flex justify-between gap-3"><span>{t("common.priority")}</span><span>{labelOf(task.priority)}</span></p>
                 {task.estimatedHours != null ? <p className="flex justify-between gap-3"><span>{t("work.plannedHours")}</span><span>{task.estimatedHours}</span></p> : null}
                 {task.startDate ? <p className="flex justify-between gap-3"><span>{t("common.start")}</span><span>{task.startDate}{task.startTime ? ` ${task.startTime}` : ""}</span></p> : null}
                 {task.dueDate ? <p className="flex justify-between gap-3"><span>{t("common.deadline")}</span><span>{task.dueDate}</span></p> : null}
@@ -564,6 +577,7 @@ export function TaskDetailDrawer({
                       ))}
                     </div>
                   ) : null}
+                  {win.notice ? <div className="mb-2">{win.notice}</div> : null}
                   {chatError ? <p className="mb-2 text-xs text-rose-600">{chatError}</p> : null}
                   {chatFiles.length ? <p className="mb-2 text-xs text-slate-500">{chatFiles.map((file) => file.name).join(", ")}</p> : null}
                   <div className="mb-2 flex gap-2">

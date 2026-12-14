@@ -20,6 +20,7 @@ import { labelOf } from "@/lib/admin/labels";
 import type { MessageKey } from "@/lib/i18n/types";
 import { BUSINESS_ROLES } from "@/types/roles";
 import type { Employee } from "@/types/employee";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 type SettingsTab = "team" | "categories" | "statuses" | "mail" | "business";
 
@@ -116,10 +117,43 @@ export function SettingsControlView() {
   const [reassign, setReassign] = useState<{ id: string; name: string; count: number; moveTo: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** The employee as the window opened — unsaved changes compare against it. */
+  const [employeeBaseline, setEmployeeBaseline] = useState<EmployeeDraft>(EMPTY_EMPLOYEE);
+  // The password field is never stored (secret fields are dropped from every draft).
+  const employeeWin = useWindowDraft<EmployeeDraft>({
+    form: "employee",
+    recordId: employeeDraft?.id,
+    enabled: Boolean(employeeDraft),
+    value: employeeDraft ?? EMPTY_EMPLOYEE,
+    baseline: employeeBaseline,
+    onRestore: (draft) => setEmployeeDraft(draft),
+    onClose: () => setEmployeeDraft(null),
+  });
+  const categoryWin = useWindowDraft({
+    form: "category",
+    recordId: "new",
+    enabled: openCategory,
+    value: { catName, catColor },
+    baseline: { catName: "", catColor: "#64748b" },
+    onRestore: (draft) => {
+      setCatName(draft.catName);
+      setCatColor(draft.catColor);
+    },
+    onClose: () => {
+      setOpenCategory(false);
+      setCatName("");
+      setCatColor("#64748b");
+    },
+  });
+  function openEmployee(next: EmployeeDraft) {
+    setEmployeeBaseline(next);
+    setEmployeeDraft(next);
+  }
 
   useEffect(() => {
     if (searchParams.get("new") === "employee" && canTeam) {
       setTab("team");
+      setEmployeeBaseline({ ...EMPTY_EMPLOYEE });
       setEmployeeDraft({ ...EMPTY_EMPLOYEE });
     }
   }, [canTeam, searchParams]);
@@ -181,6 +215,7 @@ export function SettingsControlView() {
           ...(employeeDraft.id ? {} : { password: employeeDraft.password }),
         },
       });
+      employeeWin.forget();
       setEmployeeDraft(null);
       setShowPassword(false);
       await reload();
@@ -220,6 +255,7 @@ export function SettingsControlView() {
         action: "createDepartmentCategory",
         data: { name: catName.trim(), departmentId: null, color: catColor || departmentColorHex("BLUE"), isActive: true },
       });
+      categoryWin.forget();
       setOpenCategory(false);
       setCatName("");
       setCatColor("#64748b");
@@ -276,7 +312,7 @@ export function SettingsControlView() {
   function openEdit(employee: Employee) {
     const member = data.members.find((item) => item.employeeId === employee.id || item.userId === employee.uid);
     setError("");
-    setEmployeeDraft({
+    openEmployee({
       id: employee.id,
       displayName: employee.displayName,
       email: employee.email ?? "",
@@ -311,7 +347,7 @@ export function SettingsControlView() {
       </div>
 
       {tab === "team" && canTeam ? (
-        <SectionCard title={t("nav.team")} action={<PrimaryButton onClick={() => { setError(""); setShowPassword(false); setEmployeeDraft({ ...EMPTY_EMPLOYEE }); }}>{t("settings.addEmployee")}</PrimaryButton>}>
+        <SectionCard title={t("nav.team")} action={<PrimaryButton onClick={() => { setError(""); setShowPassword(false); openEmployee({ ...EMPTY_EMPLOYEE }); }}>{t("settings.addEmployee")}</PrimaryButton>}>
           {employees.length ? (
             <>
               <div className="hidden overflow-x-auto md:block">
@@ -594,8 +630,9 @@ export function SettingsControlView() {
       ) : null}
 
       {employeeDraft ? (
-        <Modal title={employeeDraft.id ? t("settings.editEmployee") : t("settings.addEmployeeTitle")} onClose={() => setEmployeeDraft(null)}>
+        <Modal title={employeeDraft.id ? t("settings.editEmployee") : t("settings.addEmployeeTitle")} onClose={employeeWin.requestClose}>
           <div className="grid gap-3">
+            {employeeWin.notice}
             <Field label={`${t("common.name")} *`}><input className={inputClass} value={employeeDraft.displayName} onChange={(event) => setEmployeeDraft({ ...employeeDraft, displayName: event.target.value })} /></Field>
             <Field label={`${t("common.email")} *`}>
               <input className={inputClass} type="email" value={employeeDraft.email} disabled={Boolean(employeeDraft.id)} onChange={(event) => setEmployeeDraft({ ...employeeDraft, email: event.target.value })} />
@@ -629,8 +666,9 @@ export function SettingsControlView() {
               </select>
             </Field>
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <div className="flex justify-end gap-2">
-              <GhostButton onClick={() => setEmployeeDraft(null)}>{t("common.cancel")}</GhostButton>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {employeeWin.unsavedLabel ? <div className="me-auto">{employeeWin.unsavedLabel}</div> : null}
+              <GhostButton onClick={employeeWin.requestClose}>{t("common.cancel")}</GhostButton>
               <PrimaryButton disabled={busy} onClick={() => void saveEmployee()}>{t("common.save")}</PrimaryButton>
             </div>
           </div>
@@ -664,8 +702,9 @@ export function SettingsControlView() {
       ) : null}
 
       {openCategory ? (
-        <Modal title={t("settings.newCategory")} onClose={() => setOpenCategory(false)}>
+        <Modal title={t("settings.newCategory")} onClose={categoryWin.requestClose}>
           <div className="grid gap-3">
+            {categoryWin.notice}
             <Field label={`${t("common.name")} *`}><input className={inputClass} value={catName} onChange={(event) => setCatName(event.target.value)} /></Field>
             <Field label={t("common.color")}>
               <input
@@ -676,8 +715,9 @@ export function SettingsControlView() {
                 onChange={(event) => setCatColor(event.target.value)}
               />
             </Field>
-            <div className="flex justify-end gap-2">
-              <GhostButton onClick={() => setOpenCategory(false)}>{t("common.cancel")}</GhostButton>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {categoryWin.unsavedLabel ? <div className="me-auto">{categoryWin.unsavedLabel}</div> : null}
+              <GhostButton onClick={categoryWin.requestClose}>{t("common.cancel")}</GhostButton>
               <PrimaryButton disabled={busy || !catName.trim()} onClick={() => void createGlobalCategory()}>{t("common.save")}</PrimaryButton>
             </div>
           </div>

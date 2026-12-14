@@ -258,11 +258,12 @@ export function MeetingsView() {
     setBusy(false);
     if (!result.ok) {
       setFormError(meetingMutationMessage(result.error, t));
-      return;
+      return false;
     }
     setDraft(null);
     setToast(t("meetings.saved"));
     await reload({ silent: true });
+    return true;
   }
 
   async function persistMeeting(meeting: Meeting, patch: Record<string, unknown>) {
@@ -512,7 +513,7 @@ export function MeetingsView() {
           busy={busy}
           onChange={setDraft}
           onClose={() => setDraft(null)}
-          onSave={() => void saveDraft()}
+          onSave={() => saveDraft()}
           error={formError}
         />
       ) : null}

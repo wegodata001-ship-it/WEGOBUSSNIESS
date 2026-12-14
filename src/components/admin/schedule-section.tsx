@@ -110,10 +110,11 @@ export function ScheduleSection({
     setBusy(false);
     if (!result.ok) {
       setFormError(meetingMutationMessage(result.error, t));
-      return;
+      return false;
     }
     setDraft(null);
     await onReload();
+    return true;
   }
 
   const tabs: Array<{ id: ScheduleRange; key: "schedule.today" | "schedule.tomorrow" | "schedule.week" }> = [
@@ -224,7 +225,7 @@ export function ScheduleSection({
           busy={busy}
           onChange={setDraft}
           onClose={() => setDraft(null)}
-          onSave={() => void saveDraft()}
+          onSave={() => saveDraft()}
           error={formError}
         />
       ) : null}

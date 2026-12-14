@@ -6,7 +6,7 @@ import { labelOf } from "@/lib/admin/labels";
 import { taskStatusLabel } from "@/lib/admin/task-status-label";
 import { workStatusOptions } from "@/lib/admin/task-status-resolve";
 import { isOverdue, isTaskWorkDone } from "@/lib/admin/time";
-import { isPendingApproval, TASK_PRIORITIES, type Task, type TaskPriority, type TaskStatus } from "@/types/task";
+import { isPendingApproval, type Task, type TaskStatus } from "@/types/task";
 import { logicalStatusFromType, type TaskStatusDefinition } from "@/types/task-status";
 
 export function TaskStatusPicker({
@@ -78,32 +78,6 @@ export function TaskStatusPicker({
         if (!def) return;
         onStatus(logicalStatusFromType(def.type, def.id), def.id);
       }}
-    />
-  );
-}
-
-export function TaskPriorityPicker({
-  task,
-  canEdit,
-  busy,
-  onPriority,
-}: {
-  task: Task;
-  canEdit: boolean;
-  busy?: boolean;
-  onPriority: (priority: TaskPriority) => void;
-}) {
-  const { t } = useI18n();
-  const value = task.priority === "MEDIUM" ? "NORMAL" : task.priority;
-  return (
-    <InlineChoiceBadge
-      value={value}
-      label={labelOf(value)}
-      title={t("work.changePriority")}
-      options={TASK_PRIORITIES.filter((item) => item !== "MEDIUM").map((id) => ({ id, label: labelOf(id) }))}
-      disabled={!canEdit}
-      busy={busy}
-      onSelect={(id) => onPriority(id as TaskPriority)}
     />
   );
 }

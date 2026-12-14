@@ -5,14 +5,14 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { RepeatTag } from "@/components/tasks/repeat-tag";
 import type { ClientType } from "@/lib/clients/client-types";
-import { TaskPriorityPicker, TaskStatusPicker } from "@/components/tasks/task-inline-fields";
+import { TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 import { taskParticipantIds } from "@/lib/admin/task-team";
 import { formatIls } from "@/lib/finance/money";
 import type { Department, Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
-import type { Task, TaskPriority, TaskStatus } from "@/types/task";
+import type { Task, TaskStatus } from "@/types/task";
 import type { TaskStatusDefinition } from "@/types/task-status";
 
 export function TaskWorkCard({
@@ -36,7 +36,6 @@ export function TaskWorkCard({
   statusBusy,
   onStatus,
   onDecide,
-  onPriority,
 }: {
   task: Task;
   /** "מערכות" / "הנהלת חשבונות" of the task's client. */
@@ -60,7 +59,6 @@ export function TaskWorkCard({
   statuses?: TaskStatusDefinition[];
   onStatus?: (status: TaskStatus, statusId: string) => void;
   onDecide?: (action: "approve" | "reject") => void;
-  onPriority?: (priority: TaskPriority) => void;
 }) {
   void _departments;
   const { t } = useI18n();
@@ -87,9 +85,6 @@ export function TaskWorkCard({
           </div>
         </div>
         <div className="flex flex-col items-end gap-1">
-          {onPriority ? (
-            <TaskPriorityPicker task={task} canEdit={Boolean(canManage)} busy={statusBusy} onPriority={onPriority} />
-          ) : null}
           {onStatus ? (
             <TaskStatusPicker
               task={task}
