@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Building2, Check, ChevronDown, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Building2, Check, ChevronDown, Pencil, Plus, Search, X } from "lucide-react";
 import { formLabelClass, inputClass, linkButtonClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { CLIENT_TYPES, type ClientType } from "@/lib/clients/client-types";
@@ -10,7 +10,6 @@ import type { ClientUseKind } from "@/lib/clients/client-usage";
 import {
   clientUsageRequest,
   createClientRequest,
-  deleteClientRequest,
   setClientTypesRequest,
   updateClientRequest,
   type ClientUsageRow,
@@ -119,7 +118,7 @@ export function ClientPicker({
   const [error, setError] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  /** Clients this person may fix / delete (by id), with what still uses each — fresh on every open. */
+  /** Clients this person may fix (name + type; by id), with what still uses each — fresh on every open. */
   const [usage, setUsage] = useState<Map<string, ClientUsageRow>>(new Map());
   const [listNotice, setListNotice] = useState("");
   const [editing, setEditing] = useState<{ clientId: string; name: string; types: ClientType[] } | null>(null);
@@ -193,30 +192,6 @@ export function ClientPicker({
     setEditing(null);
   }
 
-  async function removeClient(client: PickerClient, row: ClientUsageRow) {
-    if (row.usedBy.length) {
-      setListNotice(inUseMessage(client.name, row.usedBy));
-      return;
-    }
-    if (busy || !window.confirm(t("clients.confirmDelete", { name: client.name }))) return;
-    setBusy(true);
-    setListNotice("");
-    const result = await deleteClientRequest(businessId, row.clientId);
-    setBusy(false);
-    if (!result.ok) {
-      setListNotice(failureMessage(result, client.name));
-      if (result.usedBy?.length) setUsage((current) => new Map(current).set(row.clientId, { ...row, usedBy: result.usedBy ?? [] }));
-      return;
-    }
-    onClientsChange(clients.filter((item) => item.clientId !== row.clientId));
-    setUsage((current) => {
-      const next = new Map(current);
-      next.delete(row.clientId);
-      return next;
-    });
-    if (value.clientId === row.clientId) onChange({ clientId: null, clientName: "" });
-    setListNotice(t("clients.deleted"));
-  }
 
   function pick(client: PickerClient | null) {
     onChange(client ? { clientId: client.clientId, clientName: client.name } : { clientId: null, clientName: "" });
@@ -349,16 +324,6 @@ export function ClientPicker({
                           className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${blocked ? "cursor-not-allowed text-slate-300" : "text-slate-500 hover:bg-white hover:text-[var(--brand-primary)]"}`}
                         >
                           <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-disabled={blocked || busy}
-                          title={blocked ? blockedText : t("clients.delete")}
-                          aria-label={t("clients.delete")}
-                          onClick={() => void removeClient(client, row)}
-                          className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${blocked ? "cursor-not-allowed text-slate-300" : "text-slate-500 hover:bg-white hover:text-red-600"}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </span>
                     ) : null}

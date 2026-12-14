@@ -19,6 +19,7 @@ import {
 } from "@/lib/admin/schedule";
 import type { BusinessCatalog } from "@/lib/admin/catalog";
 import type { Meeting } from "@/types/meeting";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 const KIND_KEY: Record<ScheduleKind, "schedule.task" | "schedule.meeting" | "schedule.deadline" | "schedule.attendance" | "schedule.request"> = {
   task: "schedule.task",
@@ -203,6 +204,7 @@ export function ScheduleSection({
           onComplete={() => void persistMeeting(quick, { status: "COMPLETED" })}
           onCancel={() => void persistMeeting(quick, { status: "CANCELLED" })}
           onDelete={async () => {
+            if (!(await confirmDelete(quick.title))) return;
             setBusy(true);
             const result = await deleteBusinessMeeting(businessId, quick.id);
             setBusy(false);

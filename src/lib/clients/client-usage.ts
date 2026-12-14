@@ -1,6 +1,6 @@
 /**
- * Is a client still referenced anywhere? — pure rules for fixing / deleting a client that
- * was added by mistake. A client may be renamed or deleted only while nothing points at it.
+ * Is a client still referenced anywhere? — pure rules for fixing a client that was added by
+ * mistake. A client may be renamed only while nothing points at it (clients are never deleted).
  *
  * A record points at the client by `clientId`; a record without a clientId points at it when
  * its client name is the same (spaces and letter case ignored). A record whose clientId belongs

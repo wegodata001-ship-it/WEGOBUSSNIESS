@@ -20,6 +20,7 @@ import type { Employee } from "@/types/employee";
 import { LEAD_SOURCES, LEAD_STATUSES, type Lead, type LeadActivity } from "@/types/lead";
 import { DateTimeField } from "@/components/ui/date-fields";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 export function LeadDetailModal({
   businessId,
@@ -130,7 +131,7 @@ export function LeadDetailModal({
   }
 
   async function remove() {
-    if (!lead || !window.confirm(t("crm.confirmDelete"))) return;
+    if (!lead || !(await confirmDelete(lead.name || lead.phone))) return;
     setBusy(true);
     const result = await deleteLeadRequest(businessId, lead.id);
     setBusy(false);

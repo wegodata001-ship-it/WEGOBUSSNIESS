@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { deleteBusinessMeeting, meetingMutationMessage, mutateBusiness, saveBusinessMeeting, saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
 import { meetingToEvent, taskToEvent, type CalendarEvent } from "@/lib/admin/calendar-events";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
-import { CALENDAR_COLOR_META, asCalendarColor, colorByIndex } from "@/lib/admin/palette";
+import { CALENDAR_COLOR_META, asCalendarColor, colorByIndex, employeeColorMap, warmEventTone } from "@/lib/admin/palette";
 import {
   formatDateDisplay,
   meetingParticipants,
@@ -30,6 +30,7 @@ import type { Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
 import type { Meeting } from "@/types/meeting";
 import type { Task } from "@/types/task";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 type CalendarView = "month" | "week" | "day" | "three" | "agenda";
 
@@ -300,6 +301,7 @@ export function MeetingsView() {
 
   async function removeMeeting(meeting: Meeting) {
     if (!business?.id) return;
+    if (!(await confirmDelete(meeting.title))) return;
     setBusy(true);
     const result = await deleteBusinessMeeting(business.id, meeting.id);
     setBusy(false);
@@ -456,6 +458,7 @@ export function MeetingsView() {
               anchor={anchor}
               today={today}
               events={filtered}
+              employees={data.employees}
               onDay={(date) => {
                 setAnchor(date);
                 setView("day");
@@ -583,8 +586,7 @@ export function MeetingsView() {
               setToast(t("tasks.forbidden"));
               return;
             }
-            if (!window.confirm(`${t("tasks.confirmDeleteTitle")}\n${quickTask.title}`)) return;
-            void mutateBusiness({ businessId: business.id, action: "deleteTask", id: quickTask.id }).then(() => {
+            void confirmDelete(quickTask.title, { message: t("confirmDelete.taskBody", { name: quickTask.title }) }).then(async (ok) => { if (!ok) return; await mutateBusiness({ businessId: business.id, action: "deleteTask", id: quickTask.id }).then(() => {
               setQuickTask(null);
               return reload({ silent: true });
             }).catch((error: unknown) => {
@@ -597,7 +599,7 @@ export function MeetingsView() {
                         : code === "FORBIDDEN" ? t("tasks.forbidden")
                           : t("tasks.network"),
               );
-            });
+            }); });
           }}
         />
       ) : null}
@@ -725,16 +727,19 @@ function MonthGrid({
   anchor,
   today,
   events,
+  employees,
   onDay,
   onSelect,
 }: {
   anchor: string;
   today: string;
   events: CalendarEvent[];
+  employees: Employee[];
   onDay: (date: string) => void;
   onSelect: (event: CalendarEvent) => void;
 }) {
   const { t } = useI18n();
+  const colors = employeeColorMap(employees.map((employee) => employee.id));
   const weekLetters = [t("cal.sun"), t("cal.mon"), t("cal.tue"), t("cal.wed"), t("cal.thu"), t("cal.fri"), t("cal.sat")];
   const cells = monthCells(anchor);
   return (
@@ -749,26 +754,32 @@ function MonthGrid({
         const shown = dayMeetings.slice(0, 3);
         const extra = dayMeetings.length - shown.length;
         return (
-          <div key={cell ?? `e-${index}`} className={`min-h-28 border-b border-s border-slate-100 p-1.5 ${cell === today ? "bg-sky-50" : ""}`}>
+          <div key={cell ?? `e-${index}`} className={`min-h-28 min-w-0 border-b border-s border-slate-100 p-1.5 ${cell === today ? "bg-[rgb(229_169_60/0.1)]" : ""}`}>
             {cell ? (
               <>
-                <button type="button" onClick={() => onDay(cell)} className={`mb-1 h-7 w-7 rounded-full text-sm ${cell === today ? "bg-[var(--brand-primary)] font-semibold text-white" : "text-slate-700"}`}>
+                <button type="button" onClick={() => onDay(cell)} className={`mb-1 h-7 w-7 rounded-full text-sm tabular-nums ${cell === today ? "bg-[var(--brand-primary)] font-bold text-white" : "text-slate-700 hover:bg-slate-100"}`}>
                   {Number(cell.slice(8))}
                 </button>
                 <div className="space-y-1">
-                  {shown.map((event) => (
-                    <button
-                      key={`${event.kind}-${event.id}`}
-                      type="button"
-                      onClick={() => onSelect(event)}
-                      className={`block w-full truncate rounded-lg border-s-2 px-1.5 py-0.5 text-start text-[11px] ${CALENDAR_COLOR_META[event.color].bg} ${CALENDAR_COLOR_META[event.color].text} ${CALENDAR_COLOR_META[event.color].border}`}
-                    >
-                      <span dir="ltr">{event.startTime}</span> {event.title}
-                    </button>
-                  ))}
+                  {shown.map((event) => {
+                    const owner = event.people.find((id) => colors.has(id));
+                    const hex = owner ? colors.get(owner)! : warmEventTone(event.color).hex;
+                    return (
+                      <button
+                        key={`${event.kind}-${event.id}`}
+                        type="button"
+                        onClick={() => onSelect(event)}
+                        title={`${event.startTime} ${event.title}`}
+                        className="block w-full truncate rounded-md border-s-[3px] px-1.5 py-0.5 text-start text-[11px] text-slate-900 dark:text-slate-100"
+                        style={{ borderInlineStartColor: hex, background: `${hex}2e` }}
+                      >
+                        <span className="font-semibold tabular-nums" dir="ltr" style={{ color: hex }}>{event.startTime}</span> {event.title}
+                      </button>
+                    );
+                  })}
                   {extra > 0 ? (
-                    <button type="button" onClick={() => onDay(cell)} className="text-[11px] text-slate-500">
-                      {t("meetings.moreMeetings", { count: String(extra) })}
+                    <button type="button" onClick={() => onDay(cell)} className="inline-flex h-5 items-center rounded-full bg-[var(--brand-primary)] px-2 text-[11px] font-bold text-white hover:brightness-110" data-testid="calendar-month-more">
+                      {t("meetings.moreCount", { count: String(extra) })}
                     </button>
                   ) : null}
                 </div>

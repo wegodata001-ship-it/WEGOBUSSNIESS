@@ -21,6 +21,7 @@ import type { MessageKey } from "@/lib/i18n/types";
 import { BUSINESS_ROLES } from "@/types/roles";
 import type { Employee } from "@/types/employee";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 type SettingsTab = "team" | "categories" | "statuses" | "mail" | "business";
 
@@ -274,6 +275,7 @@ export function SettingsControlView() {
       setReassign({ id: categoryId, name, count, moveTo: "" });
       return;
     }
+    if (!(await confirmDelete(name))) return;
     setBusy(true);
     try {
       await mutateBusiness({ businessId: business.id, action: "deleteDepartmentCategory", id: categoryId });

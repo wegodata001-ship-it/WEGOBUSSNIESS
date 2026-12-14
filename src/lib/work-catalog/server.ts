@@ -152,8 +152,10 @@ export async function approveProject(actor: ServerActor, data: Record<string, un
   const id = text(data.projectId, 128);
   if (!id) return { ok: false, error: "MISSING_ID", status: 400 };
   const ref = getAdminDb().doc(projectDocPath(actor.businessId, id));
-  if (!(await ref.get()).exists) return { ok: false, error: "NOT_FOUND", status: 404 };
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, error: "NOT_FOUND", status: 404 };
   await ref.set({ needsManagerReview: false, reviewedByUserId: actor.uid, reviewedAt: new Date(), updatedAt: new Date() }, { merge: true });
+  await writeActivity({ businessId: actor.businessId, actorUserId: actor.uid, action: "approveProject", entityType: "project", entityId: id, message: `אושר פרויקט: ${text(snap.data()?.name) || id}` });
   return { ok: true, id };
 }
 
@@ -193,7 +195,7 @@ async function readClientUsageSources(businessId: string): Promise<ClientUsageSo
 }
 
 /**
- * For the client list in the task window: which clients this person may fix or delete,
+ * For the client list in the task window: which clients this person may fix (name + type),
  * and what still uses each of them (then the buttons are greyed out with the reason).
  */
 export async function clientUsage(actor: ServerActor): Promise<Result> {
@@ -269,19 +271,3 @@ export async function updateClient(actor: ServerActor, data: Record<string, unkn
   return { ok: true, id: clientId, name, clientTypes };
 }
 
-/** Delete a client added by mistake — only while nothing uses it. */
-export async function deleteClient(actor: ServerActor, data: Record<string, unknown>): Promise<Result> {
-  const clientId = text(data.clientId, 128);
-  const guard = await guardClientChange(actor, clientId, true);
-  if (!guard.ok) return guardFailure(guard);
-  await guard.ref.delete();
-  await writeActivity({
-    businessId: actor.businessId,
-    actorUserId: actor.uid,
-    action: "deleteClient",
-    entityType: "client",
-    entityId: clientId,
-    message: `נמחק לקוח: ${guard.name}`,
-  });
-  return { ok: true, id: clientId };
-}

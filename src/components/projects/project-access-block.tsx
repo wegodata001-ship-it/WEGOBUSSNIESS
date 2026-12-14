@@ -6,6 +6,7 @@ import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/componen
 import { useI18n } from "@/components/providers/i18n-provider";
 import { ACCESS_USER_TYPE_SUGGESTIONS, type AccessRowView } from "@/lib/admin/project-access-rules";
 import type { MessageKey } from "@/lib/i18n/types";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 /** Window event: open this block on the system-link editor. */
 export const EDIT_ACCESS_LINK_EVENT = "wego:edit-project-access-link";
@@ -208,7 +209,7 @@ export function ProjectAccessBlock({
   }
 
   async function removeRow(row: AccessRowView) {
-    if (!window.confirm(t("pc.access.deleteConfirm", { name: row.userType || row.username || "—" }))) return;
+    if (!(await confirmDelete([row.userType, row.username].filter(Boolean).join(" · ")))) return;
     setBusyRow(row.id);
     const result = await call(projectId, { businessId, action: "delete", rowId: row.id });
     setBusyRow(null);

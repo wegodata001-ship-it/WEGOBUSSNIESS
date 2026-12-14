@@ -6,7 +6,6 @@ import {
   clientUsage,
   createClient,
   createProjectInline,
-  deleteClient,
   setClientTypes,
   updateClient,
 } from "@/lib/work-catalog/server";
@@ -16,7 +15,6 @@ const ACTIONS = {
   setClientTypes,
   clientUsage,
   updateClient,
-  deleteClient,
   createProject: createProjectInline,
   approveProject,
   approveTask: approveTaskReview,

@@ -19,6 +19,7 @@ import type { MessageKey } from "@/lib/i18n/types";
 import type { Employee } from "@/types/employee";
 import type { Task } from "@/types/task";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 export type ProjectUpdatesState = {
   fixes: ProjectFix[];
@@ -223,7 +224,7 @@ export function ProjectUpdatesPanel({
   }
 
   async function remove(kind: "fix" | "release", id: string, label: string) {
-    if (!window.confirm(t(kind === "release" ? "pc.updates.deleteReleaseConfirm" : "pc.updates.deleteFixConfirm", { name: label }))) return;
+    if (!(await confirmDelete(label))) return;
     setBusy(true);
     setError("");
     const failure = await postJson({ action: "delete", kind, id });

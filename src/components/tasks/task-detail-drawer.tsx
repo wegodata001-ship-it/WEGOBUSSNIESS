@@ -41,6 +41,7 @@ import type { Task, TaskActivity, TaskAttachment, TaskComment, TaskLink } from "
 import { isDoneTaskStatus, isPendingApproval } from "@/types/task";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 type TabId = "details" | "files" | "chat" | "activity";
 
@@ -551,9 +552,9 @@ export function TaskDetailDrawer({
                                 <button type="button" className="text-slate-500" onClick={() => { setEditingId(item.id); setBody(item.body); }}>{t("work.editMessage")}</button>
                               ) : null}
                               {canDelete && !item.deletedAt ? (
-                                <button type="button" className="text-rose-600" onClick={() => void deleteTaskComment({ businessId, taskId: task.id, commentId: item.id }).then(() => {
+                                <button type="button" className="text-rose-600" onClick={() => void confirmDelete(t("confirmDelete.message")).then(async (ok) => { if (!ok) return; await deleteTaskComment({ businessId, taskId: task.id, commentId: item.id }).then(() => {
                                   setComments((current) => current.map((comment) => comment.id === item.id ? { ...comment, deletedAt: new Date(), body: "" } : comment));
-                                })}>{t("work.deleteMessage")}</button>
+                                }); })}>{t("work.deleteMessage")}</button>
                               ) : null}
                             </div>
                           ) : null}

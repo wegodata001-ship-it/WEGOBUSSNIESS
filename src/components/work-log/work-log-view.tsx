@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 import {
   AlertTriangle,
   BellRing,
@@ -676,7 +677,15 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
             editable={editable}
             problem={problems[entry.id] ?? null}
             onChange={(patch) => updateEntry(entry.id, patch)}
-            onRemove={() => removeEntry(entry.id)}
+            onRemove={() => {
+              // An empty new row goes at once; a row with something in it asks first.
+              const label = entry.description || entry.taskTitle || entry.projectName || entry.clientName;
+              if (!label && !entry.minutes) {
+                removeEntry(entry.id);
+                return;
+              }
+              void confirmDelete(label || formatHoursMinutes(entry.minutes)).then((ok) => { if (ok) removeEntry(entry.id); });
+            }}
             onDuplicate={() => duplicateEntry(entry.id)}
             onNewTask={() => openNewTask(entry.id)}
           />

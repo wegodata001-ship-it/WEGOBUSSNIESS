@@ -75,6 +75,25 @@ export function colorClasses(color: unknown) {
   return CALENDAR_COLOR_META[asCalendarColor(color)];
 }
 
+/** The employee dots in the calendar side list (same Tailwind tones), as hex for event stripes. */
+export const CALENDAR_DOT_HEX: Record<CalendarColor, string> = {
+  BLUE: "#0ea5e9",
+  GREEN: "#10b981",
+  PURPLE: "#8b5cf6",
+  ORANGE: "#f97316",
+  RED: "#f43f5e",
+  PINK: "#ec4899",
+  YELLOW: "#fbbf24",
+  CYAN: "#06b6d4",
+};
+
+/** Employee id → stripe colour, by the employee's place in the list (same as the side list dots). */
+export function employeeColorMap(employeeIds: string[]) {
+  const map = new Map<string, string>();
+  employeeIds.forEach((id, index) => map.set(id, CALENDAR_DOT_HEX[colorByIndex(index)]));
+  return map;
+}
+
 export function colorByIndex(index: number) {
   return CALENDAR_COLORS[Math.abs(index) % CALENDAR_COLORS.length];
 }

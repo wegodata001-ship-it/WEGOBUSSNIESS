@@ -13,6 +13,7 @@ import { ProjectHoursSummary } from "@/components/projects/project-hours-summary
 import { ProjectTasksPanel } from "@/components/projects/project-tasks-panel";
 import { ProjectUpdatesPanel, formatUpdateDate, useProjectUpdates } from "@/components/projects/project-updates-panel";
 import { ReleaseTag } from "@/components/projects/release-tag";
+import { ProjectReviewBanner } from "@/components/projects/project-review-banner";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { taskMutationMessage } from "@/lib/admin/api";
 import { saveBusinessTask } from "@/lib/business/api";
@@ -181,8 +182,21 @@ export function ProjectWorkspace() {
   const hoursLabel = hours ? formatHoursMinutes(hours.totalMinutes) : "—";
   const projectFiles = files;
 
+  const addedBy = project.createdByEmployeeId
+    ? data.employees.find((item) => item.id === project.createdByEmployeeId)?.displayName ?? ""
+    : "";
+
   return (
     <div className="space-y-5">
+      {project.needsManagerReview && business?.id ? (
+        <ProjectReviewBanner
+          businessId={business.id}
+          projectId={project.id}
+          addedBy={addedBy}
+          canApprove={canManageSystem}
+          onApproved={() => void reload()}
+        />
+      ) : null}
       <PageHeader
         title={project.name}
         subtitle={[resolved.name, project.location, project.projectNumber, project.startDate ? formatProjectDate(project.startDate, locale) : ""].filter(Boolean).join(" · ") || project.clientName || t("common.project")}

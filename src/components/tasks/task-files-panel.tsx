@@ -18,6 +18,7 @@ import {
 import type { Employee } from "@/types/employee";
 import type { TaskAttachment, TaskLink } from "@/types/task";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 export function TaskFilesPanel({
   businessId,
@@ -154,7 +155,7 @@ export function TaskFilesPanel({
                   }}><Pencil className="h-4 w-4" /></GhostButton>
                 ) : null}
                 {canChat ? (
-                  <GhostButton onClick={() => void deleteTaskAttachment({ businessId, taskId, attachmentId: item.id }).then(onChanged)}>
+                  <GhostButton onClick={() => void confirmDelete(item.name).then(async (ok) => { if (!ok) return; await deleteTaskAttachment({ businessId, taskId, attachmentId: item.id }).then(onChanged); })}>
                     <Trash2 className="h-4 w-4" />
                   </GhostButton>
                 ) : null}
@@ -234,7 +235,7 @@ export function TaskFilesPanel({
                     </GhostButton>
                   ) : null}
                   {canChat ? (
-                    <GhostButton onClick={() => void deleteTaskLink({ businessId, taskId, linkId: item.id }).then(onChanged)}>
+                    <GhostButton onClick={() => void confirmDelete(item.title || item.url).then(async (ok) => { if (!ok) return; await deleteTaskLink({ businessId, taskId, linkId: item.id }).then(onChanged); })}>
                       <Trash2 className="h-4 w-4" />
                     </GhostButton>
                   ) : null}

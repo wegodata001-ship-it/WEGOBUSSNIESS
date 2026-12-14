@@ -6,8 +6,7 @@ import { DatePicker, Field, GhostButton, Modal, ModalSection, PrimaryButton, inp
 import { useI18n } from "@/components/providers/i18n-provider";
 import { employeeName, projectName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
-import { formatDateDisplay, meetingParticipants } from "@/lib/admin/meeting-time";
-import { isDateOnly } from "@/lib/dates/format";
+import { formatDateDisplay, formatMeetingWhen, meetingParticipants } from "@/lib/admin/meeting-time";
 import type { MessageKey } from "@/lib/i18n";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
 import type { Department, Project } from "@/types/department";
@@ -33,17 +32,6 @@ function locationLabel(value: string, t: (key: MessageKey) => string) {
   if (value === "אצל לקוח") return t("meetings.locationClient");
   if (value === "אחר") return t("common.other");
   return value;
-}
-
-function formatMeetingDay(dateOnly: string, locale: string) {
-  if (!isDateOnly(dateOnly)) return "";
-  const [year, month, day] = dateOnly.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-IL-u-nu-latn" : "he-IL-u-nu-latn", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
 export type MeetingDraft = {
@@ -239,10 +227,16 @@ export function MeetingQuickView({
   return (
     <Modal title={meeting.title} onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <p className="text-slate-600">
-          {formatMeetingDay(meeting.date, locale)}
-          <span className="ms-2" dir="ltr">{meeting.startTime}{meeting.endTime ? `–${meeting.endTime}` : ""}</span>
-        </p>
+        {(() => {
+          const when = formatMeetingWhen(meeting.date, meeting.startTime, meeting.endTime, locale);
+          return (
+            <p className="flex flex-wrap items-center gap-x-2 text-slate-600" data-testid="meeting-when">
+              <span>{when.day}</span>
+              {when.day && when.time ? <span aria-hidden className="text-slate-400">·</span> : null}
+              {when.time ? <bdi dir="ltr" className="tabular-nums">{when.time}</bdi> : null}
+            </p>
+          );
+        })()}
         <section>
           <p className="mb-1 text-xs font-medium text-slate-500">{t("meetings.participants")}</p>
           {people.length

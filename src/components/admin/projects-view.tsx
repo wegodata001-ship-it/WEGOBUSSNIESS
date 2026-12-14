@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FolderKanban, SlidersHorizontal, X } from "lucide-react";
+import { Eye, FolderKanban, SlidersHorizontal, X } from "lucide-react";
 import { CategoryPicker } from "@/components/admin/category-picker";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
@@ -34,6 +34,7 @@ import { todayInTimeZone } from "@/lib/dates/format";
 import { useMonthProjectHours } from "@/lib/work-log/project-hours-client";
 import { sumMinutes } from "@/lib/work-log/project-hours";
 import { PROJECT_STATUSES, type Project } from "@/types/department";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 type SortId = "newest" | "oldest" | "name" | "progressHigh" | "progressLow" | "openTasks" | "overdueTasks";
 
@@ -100,6 +101,7 @@ export function ProjectsView() {
   const [client, setClient] = useState("");
   const [managerId, setManagerId] = useState("");
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
+  const [pendingOnly, setPendingOnly] = useState(searchParams.get("pending") === "1");
   const [sort, setSort] = useState<SortId>("newest");
   const [filtersOpen, setFiltersOpen] = useState(Boolean(searchParams.get("status")));
 
@@ -109,6 +111,8 @@ export function ProjectsView() {
   );
 
   const scoped = useMemo(() => data.projects.filter((item) => showArchive || item.isActive), [data.projects, showArchive]);
+  /** Projects an employee added (from a task or the work log) that a manager has not approved yet. */
+  const pendingCount = useMemo(() => scoped.filter((item) => item.needsManagerReview).length, [scoped]);
 
   const statsById = useMemo(() => {
     const map = new Map<string, { total: number; done: number; open: number; late: number; progress: number }>();
@@ -160,6 +164,7 @@ export function ProjectsView() {
   const rows = useMemo(() => {
     const search = query.trim().toLowerCase();
     const filtered = scoped.filter((project) => {
+      if (pendingOnly && !project.needsManagerReview) return false;
       if (!projectMatchesCategoryFilter(project, category)) return false;
       if (client && project.clientName !== client) return false;
       if (managerId && project.managerEmployeeId !== managerId) return false;
@@ -188,9 +193,10 @@ export function ProjectsView() {
       const rightTime = toTimestamp(right.createdAt) || toTimestamp(right.startDate);
       return sort === "oldest" ? leftTime - rightTime : rightTime - leftTime;
     });
-  }, [category, client, data.departmentCategories, data.employees, managerId, query, scoped, sort, sortLocale, statsById, status]);
+  }, [category, client, data.departmentCategories, data.employees, managerId, pendingOnly, query, scoped, sort, sortLocale, statsById, status]);
 
   const activeFilters = [
+    pendingOnly ? { key: "pending", label: t("projects.pendingFilter", { count: String(pendingCount) }), clear: () => setPendingOnly(false) } : null,
     category ? {
       key: "category",
       label: category === UNCATEGORIZED_FILTER
@@ -205,6 +211,7 @@ export function ProjectsView() {
   ].filter((item): item is NonNullable<typeof item> => Boolean(item));
 
   function clearFilters() {
+    setPendingOnly(false);
     setQuery("");
     setCategory("");
     setClient("");
@@ -355,6 +362,20 @@ export function ProjectsView() {
         onAssignHint={canManage ? () => setCategory(UNCATEGORIZED_FILTER) : undefined}
       />
 
+      {pendingCount || pendingOnly ? (
+        <div className="-mt-2 flex">
+          <button
+            type="button"
+            onClick={() => setPendingOnly((current) => !current)}
+            aria-pressed={pendingOnly}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold ring-1 transition ${pendingOnly ? "bg-amber-500 text-white ring-amber-500" : "bg-amber-50 text-amber-800 ring-amber-200 hover:bg-amber-100"}`}
+            data-testid="projects-pending-filter"
+          >
+            <Eye className="h-3.5 w-3.5" /> {t("projects.pendingFilter", { count: String(pendingCount) })}
+          </button>
+        </div>
+      ) : null}
+
       <div className="space-y-3">
         {category === UNCATEGORIZED_FILTER && canManage ? (
           <p className="rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--surface-2)] px-3 py-2 text-sm text-slate-600" data-testid="assign-hint">
@@ -469,7 +490,7 @@ export function ProjectsView() {
                     <GhostButton disabled={busy} onClick={() => void act(project.isActive ? "archiveProject" : "restoreProject", project)}>
                       {project.isActive ? t("common.archive") : t("projects.restore")}
                     </GhostButton>
-                    <GhostButton disabled={busy} onClick={() => void act("deleteProject", project)}>{t("common.delete")}</GhostButton>
+                    <GhostButton disabled={busy} onClick={() => void confirmDelete(project.name).then((ok) => { if (ok) void act("deleteProject", project); })}>{t("common.delete")}</GhostButton>
                   </div>
                 ) : null}
               </article>

@@ -43,6 +43,7 @@ const WINDOWS = [
   "components/admin/projects-view.tsx",
   "components/tasks/task-files-panel.tsx",
   "components/admin/task-form-assets.tsx",
+  "components/ui/confirm-delete.tsx",
 ];
 
 const ESC_CLOSE = /key\s*===\s*"Escape"\)\s*(onClose|close|set\w*\((false|null)\))/;
@@ -75,5 +76,22 @@ for (const file of walk(join(ROOT, "components"))) {
   assert.equal(BACKDROP_CLICK.test(text), false, `${name}: new window closes on an outside click`);
   assert.equal(/key\s*===\s*"Escape"\)\s*onClose\(\)/.test(text), false, `${name}: new window closes on Esc`);
 }
+
+// Every delete asks through the shared confirmation (red "delete" + "cancel"), never the browser box.
+for (const file of [...walk(join(ROOT, "components")), ...walk(join(ROOT, "app"))]) {
+  const name = rel(file);
+  if (name === "components/ui/confirm-delete.tsx") continue;
+  const text = readFileSync(file, "utf8");
+  for (const match of text.matchAll(/window\.confirm\(([^)]*)\)/g)) {
+    assert.ok(/forms\.unsaved\.confirmClose/.test(match[1]), `${name}: use confirmDelete() instead of window.confirm(${match[1]})`);
+  }
+}
+const host = readFileSync(join(ROOT, "components/ui/confirm-delete.tsx"), "utf8");
+assert.ok(host.includes("bg-red-600") && host.includes("confirmDelete.body"), "the confirmation has a red delete button and the shared text");
+const shell = readFileSync(join(ROOT, "components/layout/app-shell.tsx"), "utf8");
+assert.ok(shell.includes("<ConfirmDeleteHost />"), "the app shell mounts the confirmation");
+// Meetings ask before deleting (they used to go at once).
+assert.ok(/async function removeMeeting[\s\S]{0,200}confirmDelete\(/.test(readFileSync(join(ROOT, "components/admin/meetings-view.tsx"), "utf8")), "meeting delete asks first");
+assert.ok(/onDelete=\{async \(\) => \{\s*if \(!\(await confirmDelete\(/.test(readFileSync(join(ROOT, "components/admin/schedule-section.tsx"), "utf8")), "schedule meeting delete asks first");
 
 console.log("WINDOW_CLOSE_REGRESSION_PASS");

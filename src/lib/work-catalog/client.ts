@@ -44,10 +44,6 @@ export function updateClientRequest(businessId: string, clientId: string, name: 
   return post<{ id: string; name: string; clientTypes: ClientType[] }>(businessId, "updateClient", { clientId, name, clientTypes });
 }
 
-export function deleteClientRequest(businessId: string, clientId: string) {
-  return post<{ id: string }>(businessId, "deleteClient", { clientId });
-}
-
 export function createProjectRequest(businessId: string, input: { name: string; clientId: string | null; clientName: string }) {
   return post<{ id: string; name: string; needsManagerReview: boolean }>(businessId, "createProject", input);
 }

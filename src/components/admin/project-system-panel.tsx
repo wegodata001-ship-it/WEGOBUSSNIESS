@@ -26,6 +26,7 @@ import {
 } from "@/types/project-system";
 import { ExternalLink, FileArchive, KeyRound } from "lucide-react";
 import { DateField } from "@/components/ui/date-fields";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 type Props = {
   businessId: string;
@@ -176,6 +177,8 @@ export function ProjectSystemPanel({
 
   async function removeFile(fileId: string) {
     if (!canManage) return;
+    const target = files.find((item) => item.id === fileId);
+    if (!(await confirmDelete(target?.name || target?.fileName || ""))) return;
     const response = await fetch(
       `/api/business/projects/${encodeURIComponent(project.id)}/system-files?businessId=${encodeURIComponent(businessId)}&fileId=${encodeURIComponent(fileId)}`,
       { method: "DELETE", credentials: "include" },

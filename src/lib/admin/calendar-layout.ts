@@ -68,3 +68,29 @@ export function maxSideBySide(dayCount: number) {
   if (dayCount <= 3) return 3;
   return 2;
 }
+
+/** At least this long (e.g. an 8-hour shift) → drawn in the background, so it hides nothing. */
+export const LONG_EVENT_MINUTES = 240;
+
+/**
+ * Day layout where very long events go to a faint background layer (laid out among
+ * themselves) and the shorter ones are laid out on top of them, as if the long ones
+ * were not there. A day with only long events lays them out normally.
+ */
+export function layoutDayWithBackground<T>(events: Array<DayEventInput<T>>, maxCols: number, longMinutes = LONG_EVENT_MINUTES) {
+  const isLong = (event: DayEventInput<T>) => event.end - event.start >= longMinutes;
+  const long = events.filter(isLong);
+  const short = events.filter((event) => !isLong(event));
+  if (!long.length || !short.length) return { ...layoutDayEvents(events, maxCols), background: [] as Array<PlacedEvent<T>> };
+  const front = layoutDayEvents(short, maxCols);
+  const back = layoutDayEvents(long, maxCols);
+  return { placed: front.placed, overflow: [...front.overflow, ...back.overflow], background: back.placed };
+}
+
+/** Every event that is going on at some point inside [from, to) — for the "+X" list of that hour. */
+export function eventsDuring<T>(events: Array<DayEventInput<T>>, from: number, to: number) {
+  return events
+    .filter((event) => event.start < to && Math.max(event.end, event.start + 1) > from)
+    .sort((left, right) => left.start - right.start || right.end - left.end)
+    .map((event) => event.item);
+}
