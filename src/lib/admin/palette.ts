@@ -87,6 +87,19 @@ export const CALENDAR_DOT_HEX: Record<CalendarColor, string> = {
   CYAN: "#06b6d4",
 };
 
+/** Dark or white text, whichever reads better on a solid #rrggbb background. */
+export function readableTextOn(hex: string) {
+  const value = Number.parseInt(hex.replace("#", "").slice(0, 6), 16);
+  if (!Number.isFinite(value)) return "#ffffff";
+  const channel = (shift: number) => {
+    const c = ((value >> shift) & 255) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0);
+  // Contrast against white vs. against slate-900.
+  return (1.05 / (luminance + 0.05)) >= ((luminance + 0.05) / 0.0555) ? "#ffffff" : "#0f172a";
+}
+
 /** Employee id → stripe colour, by the employee's place in the list (same as the side list dots). */
 export function employeeColorMap(employeeIds: string[]) {
   const map = new Map<string, string>();

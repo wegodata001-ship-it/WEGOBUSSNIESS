@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { MeetingFormModal, MeetingQuickView, draftFromMeeting, emptyMeetingDraft, type MeetingDraft } from "@/components/admin/meeting-modals";
-import { MeetingTimeGrid } from "@/components/admin/meeting-time-grid";
+import { CalendarLegend, MeetingTimeGrid, calendarEventStyle } from "@/components/admin/meeting-time-grid";
 import { TaskFormModal, emptyTaskDraft, draftFromTask, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { GhostButton, Modal, PrimaryButton } from "@/components/admin/ui";
 import { DateField } from "@/components/ui/date-fields";
@@ -485,6 +485,10 @@ export function MeetingsView() {
               onSlot={canCreate ? openCreate : canCreateTask ? openTaskCreate : () => undefined}
               onSelect={openEvent}
               onMove={(event, date, startTime, endTime) => void persistEvent(event, date, startTime, endTime)}
+              onDayOpen={(date) => {
+                setAnchor(date);
+                setView("day");
+              }}
             />
           )}
         </div>
@@ -743,6 +747,8 @@ function MonthGrid({
   const weekLetters = [t("cal.sun"), t("cal.mon"), t("cal.tue"), t("cal.wed"), t("cal.thu"), t("cal.fri"), t("cal.sat")];
   const cells = monthCells(anchor);
   return (
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+    <CalendarLegend />
     <div className="grid min-h-0 flex-1 grid-cols-7 overflow-hidden rounded-2xl border border-slate-200 bg-white">
       {weekLetters.map((day) => (
         <div key={day} className="border-b border-s border-slate-100 bg-slate-50 px-2 py-2 text-center text-xs font-medium text-slate-500">
@@ -770,10 +776,12 @@ function MonthGrid({
                         type="button"
                         onClick={() => onSelect(event)}
                         title={`${event.startTime} ${event.title}`}
-                        className="block w-full truncate rounded-md border-s-[3px] px-1.5 py-0.5 text-start text-[11px] text-slate-900 dark:text-slate-100"
-                        style={{ borderInlineStartColor: hex, background: `${hex}2e` }}
+                        className={`flex w-full min-w-0 items-center gap-1 overflow-hidden rounded-md px-1.5 py-0.5 text-start text-[11px] ${event.kind === "task" ? "text-slate-900 dark:text-slate-100" : ""}`}
+                        style={calendarEventStyle(event.kind, hex)}
+                        data-kind={event.kind}
                       >
-                        <span className="font-semibold tabular-nums" dir="ltr" style={{ color: hex }}>{event.startTime}</span> {event.title}
+                        <span className="shrink-0 font-semibold tabular-nums" dir="ltr">{event.startTime}</span>
+                        <span className="min-w-0 truncate">{event.title}</span>
                       </button>
                     );
                   })}
@@ -788,6 +796,7 @@ function MonthGrid({
           </div>
         );
       })}
+    </div>
     </div>
   );
 }

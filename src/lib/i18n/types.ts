@@ -1691,6 +1691,8 @@ export type MessageKey =
   | "projects.pendingFilter"
   | "projects.pendingBanner"
   | "projects.pendingBannerUnknown"
+  | "meetings.legend"
+  | "meetings.openDay"
   | "forms.draft.restored"
   | "forms.draft.discard"
   | "forms.unsaved.bar"
