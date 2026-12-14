@@ -7,6 +7,9 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { ACCESS_USER_TYPE_SUGGESTIONS, type AccessRowView } from "@/lib/admin/project-access-rules";
 import type { MessageKey } from "@/lib/i18n/types";
 
+/** Window event: open this block on the system-link editor. */
+export const EDIT_ACCESS_LINK_EVENT = "wego:edit-project-access-link";
+
 type AccessState = { encryptionReady: boolean; systemUrl: string | null; rows: AccessRowView[] };
 type RowDraft = { id: string | null; userType: string; username: string; password: string; link: string; note: string; clearPassword: boolean; hasPassword: boolean; legacy: boolean };
 
@@ -45,7 +48,16 @@ async function call<T>(projectId: string, body: Record<string, unknown>): Promis
  * for anyone else, and the API refuses them). Passwords come from the server one at a time,
  * on "show" / "copy", and every such request is recorded.
  */
-export function ProjectAccessBlock({ businessId, projectId }: { businessId: string; projectId: string }) {
+export function ProjectAccessBlock({
+  businessId,
+  projectId,
+  onUrlChange,
+}: {
+  businessId: string;
+  projectId: string;
+  /** The system link changed (the "system details" tab shows it read-only). */
+  onUrlChange?: () => void;
+}) {
   const { t } = useI18n();
   const [state, setState] = useState<AccessState | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -80,6 +92,17 @@ export function ProjectAccessBlock({ businessId, projectId }: { businessId: stri
   useEffect(() => {
     void load();
   }, [load]);
+
+  // "Edit in the access block above" (system details tab) opens the block on the link editor.
+  const systemUrl = state?.systemUrl ?? null;
+  useEffect(() => {
+    function onEditLink() {
+      setOpen(true);
+      setLinkDraft(systemUrl ?? "");
+    }
+    window.addEventListener(EDIT_ACCESS_LINK_EVENT, onEditLink);
+    return () => window.removeEventListener(EDIT_ACCESS_LINK_EVENT, onEditLink);
+  }, [systemUrl]);
 
   // Forget shown passwords when leaving the project / page.
   useEffect(() => {
@@ -209,6 +232,7 @@ export function ProjectAccessBlock({ businessId, projectId }: { businessId: stri
     }
     setLinkDraft(null);
     setState((current) => (current ? { ...current, systemUrl: result.systemUrl } : current));
+    onUrlChange?.();
   }
 
   if (loadError) return null;
@@ -275,7 +299,8 @@ export function ProjectAccessBlock({ businessId, projectId }: { businessId: stri
 
   return (
     <section
-      className="overflow-hidden rounded-[var(--radius)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow)]"
+      id="project-access"
+      className="scroll-mt-24 overflow-hidden rounded-[var(--radius)] border border-[var(--line)] bg-[var(--surface)] shadow-[var(--shadow)]"
       data-testid="project-access-block"
     >
       <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] bg-[linear-gradient(180deg,rgb(229_169_60/0.14),rgb(200_90_50/0.05))] px-4 py-3">

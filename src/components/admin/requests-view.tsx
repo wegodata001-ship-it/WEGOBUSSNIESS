@@ -5,6 +5,7 @@ import { Truck } from "lucide-react";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { DateField } from "@/components/ui/date-fields";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { mutateBusiness } from "@/lib/admin/api";
@@ -118,7 +119,7 @@ export function RequestsView() {
             </Field>
             <Field label={t("docs.title")}><input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
             <Field label={t("requests.details")}><textarea className={`${inputClass} h-24 py-2`} value={details} onChange={(event) => setDetails(event.target.value)} /></Field>
-            <Field label={t("common.date")}><input className={inputClass} value={requestDate} onChange={(event) => setRequestDate(event.target.value)} /></Field>
+            <Field label={t("common.date")}><DateField value={requestDate} today={today} onChange={(next) => setRequestDate(next || today)} /></Field>
             <Field label={t("requests.amountOptional")}><input className={inputClass} value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
             <div className="flex justify-end gap-2">
               <GhostButton onClick={() => setOpen(false)}>{t("common.cancel")}</GhostButton>

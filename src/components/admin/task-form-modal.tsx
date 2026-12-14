@@ -37,6 +37,11 @@ import {
   taskDraftSyncKey,
 } from "@/lib/admin/task-participants";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useBusinessContext } from "@/components/providers/business-context";
+import { DraftRestoredNotice, UnsavedLabel } from "@/components/ui/unsaved-changes";
+import { draftStorageKey } from "@/lib/forms/form-draft";
+import { useFormDraft } from "@/lib/forms/use-form-draft";
+import { useUnsavedGuard } from "@/lib/forms/use-unsaved-guard";
 
 function enteredAmountFromTask(task: Task) {
   const mode = resolveProjectBaseVatMode(task.priceVatMode);
@@ -274,6 +279,27 @@ export function TaskFormModal({
     draftRef.current = draft;
   }
   const libraryItems = useMemo(() => mergeTaskLibrary(taskTemplates, libraryTasks), [libraryTasks, taskTemplates]);
+
+  // Unsaved work is kept in the browser per user + task (a new task: per preset project).
+  const { user } = useBusinessContext();
+  const [draftBaseline, setDraftBaseline] = useState<TaskDraft>(draft);
+  const [newTaskScope] = useState(() => (draft.projectId ? `new-${draft.projectId}` : "new"));
+  const taskDraft = useFormDraft({
+    key: draftStorageKey({ userId: user?.id, businessId, form: "task", recordId: draft.id || newTaskScope }),
+    value: draft,
+    baseline: draftBaseline,
+    onRestore: (restored) => {
+      patchDraft(restored);
+      if (restored.title) setReplacing(false);
+    },
+  });
+  useUnsavedGuard(taskDraft.dirty, t("forms.unsaved.confirmLeave"));
+
+  function requestClose() {
+    if (taskDraft.dirty && !window.confirm(t("forms.unsaved.confirmClose"))) return;
+    taskDraft.clear();
+    onClose();
+  }
   const moreSummary = [
     draft.projectId ? projects.find((item) => item.id === draft.projectId)?.name ?? "" : "",
     draft.billingMode === "BILLABLE" ? t("finance.billingBillable") : "",
@@ -338,6 +364,9 @@ export function TaskFormModal({
       return;
     }
     const taskId = result.id || boundTaskId || latest.id;
+    // Saved: this is the new "saved state", and the browser draft is no longer needed.
+    setDraftBaseline({ ...latest, id: taskId || latest.id });
+    taskDraft.clear();
     if (!taskId) {
       setAssetBusy(false);
       onSaved?.();
@@ -413,10 +442,11 @@ export function TaskFormModal({
   return (
     <Modal
       title={taskWindowTitle(draft.id ? t("work.editTask") : t("work.newTaskFull"), draft.clientName)}
-      onClose={onClose}
+      onClose={requestClose}
       footer={
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+          {taskDraft.dirty ? <div className="sm:me-auto"><UnsavedLabel /></div> : null}
+          <GhostButton onClick={requestClose}>{t("common.cancel")}</GhostButton>
           {assetError && (boundTaskId || draft.id) ? (
             <PrimaryButton disabled={busy || assetBusy} onClick={() => void retryAssets()}>{t("work.retryFailed")}</PrimaryButton>
           ) : (
@@ -428,6 +458,9 @@ export function TaskFormModal({
       }
     >
       <div className="space-y-5" data-testid="task-form">
+        {taskDraft.restored ? (
+          <DraftRestoredNotice onDiscard={() => { taskDraft.clear(); patchDraft(draftBaseline); setReplacing(!draftBaseline.id); }} />
+        ) : null}
         {/* 1 · למי? — client + its type on one row */}
         <FormStep n={1} title={t("taskForm.q.who")}>
           <div className="md:col-span-2">

@@ -10,6 +10,11 @@ import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { ReviewBadge } from "@/components/tasks/review-badge";
 import { DepartmentTiles, type DepartmentTile } from "@/components/projects/department-tiles";
+import { DateField } from "@/components/ui/date-fields";
+import { DraftRestoredNotice, UnsavedLabel } from "@/components/ui/unsaved-changes";
+import { draftStorageKey } from "@/lib/forms/form-draft";
+import { useFormDraft } from "@/lib/forms/use-form-draft";
+import { useUnsavedGuard } from "@/lib/forms/use-unsaved-guard";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { mutateBusiness } from "@/lib/admin/api";
@@ -48,9 +53,24 @@ type ProjectDraft = {
   progress: number;
 };
 
+const BLANK_PROJECT_DRAFT: ProjectDraft = {
+  name: "",
+  clientName: "",
+  description: "",
+  managerEmployeeId: "",
+  departmentId: "",
+  categoryId: "",
+  location: "",
+  projectNumber: "",
+  startDate: "",
+  dueDate: "",
+  status: "ACTIVE",
+  progress: 0,
+};
+
 export function ProjectsView() {
   const { t, locale } = useI18n();
-  const { business, permissions, membership } = useBusinessContext();
+  const { business, permissions, membership, user } = useBusinessContext();
   const sortLocale = locale === "ar" ? "ar" : "he";
   const uncategorizedLabel = t("projects.uncategorized");
   const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
@@ -58,6 +78,21 @@ export function ProjectsView() {
   const searchParams = useSearchParams();
   const canManage = permissions.includes("projects.manage") || membership?.role === "BUSINESS_OWNER";
   const [draft, setDraft] = useState<ProjectDraft | null>(null);
+  /** The project as saved, when the window opened — "unsaved changes" compare against it. */
+  const [draftBaseline, setDraftBaseline] = useState<ProjectDraft | null>(null);
+  const projectDraft = useFormDraft({
+    key: draft ? draftStorageKey({ userId: user?.id, businessId: business?.id, form: "project", recordId: draft.id }) : null,
+    value: draft ?? BLANK_PROJECT_DRAFT,
+    baseline: draftBaseline ?? BLANK_PROJECT_DRAFT,
+    onRestore: setDraft,
+  });
+  useUnsavedGuard(projectDraft.dirty, t("forms.unsaved.confirmLeave"));
+
+  function closeDraft() {
+    if (projectDraft.dirty && !window.confirm(t("forms.unsaved.confirmClose"))) return;
+    projectDraft.clear();
+    setDraft(null);
+  }
   const [showArchive, setShowArchive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
@@ -202,6 +237,7 @@ export function ProjectsView() {
           isActive: true,
         },
       });
+      projectDraft.clear();
       setDraft(null);
       await reload();
     } catch (error) {
@@ -232,7 +268,7 @@ export function ProjectsView() {
   }
 
   function openDraft(project?: Project) {
-    setDraft({
+    const next: ProjectDraft = {
       id: project?.id,
       name: project?.name ?? "",
       clientName: project?.clientName ?? "",
@@ -246,7 +282,9 @@ export function ProjectsView() {
       dueDate: project?.dueDate ?? today,
       status: project?.status ?? "ACTIVE",
       progress: normalizeProjectProgress(project?.progress),
-    });
+    };
+    setDraftBaseline(next);
+    setDraft(next);
   }
 
   useEffect(() => {
@@ -462,8 +500,23 @@ export function ProjectsView() {
       ) : null}
 
       {draft ? (
-        <Modal title={draft.id ? t("projects.edit") : t("projects.new")} onClose={() => setDraft(null)}>
+        <Modal
+          title={draft.id ? t("projects.edit") : t("projects.new")}
+          onClose={closeDraft}
+          footer={
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-h-5">{projectDraft.dirty ? <UnsavedLabel /> : null}</div>
+              <div className="flex justify-end gap-2">
+                <GhostButton onClick={closeDraft}>{t("common.cancel")}</GhostButton>
+                <PrimaryButton disabled={busy || !draft.name.trim() || (!draft.id && !draft.categoryId)} onClick={() => void save()}>{t("common.save")}</PrimaryButton>
+              </div>
+            </div>
+          }
+        >
           <div className="grid gap-3">
+            {projectDraft.restored ? (
+              <DraftRestoredNotice onDiscard={() => { projectDraft.clear(); if (draftBaseline) setDraft(draftBaseline); }} />
+            ) : null}
             <Field label={t("projects.name")}><input className={inputClass} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} /></Field>
             <Field label={t("common.client")}><input className={inputClass} value={draft.clientName} onChange={(event) => setDraft({ ...draft, clientName: event.target.value })} /></Field>
             <Field label={t("common.description")}><textarea className={`${inputClass} h-24 py-2`} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} /></Field>
@@ -479,6 +532,8 @@ export function ProjectsView() {
                   setDraft({ ...draft, categoryId });
                   const current = data.projects.find((item) => item.id === draft.id);
                   if (current && categoryId) {
+                    // Saved right away with everything typed so far — that is now the saved state.
+                    setDraftBaseline({ ...draft, categoryId });
                     void act("updateProject", current, {
                       name: draft.name,
                       clientName: draft.clientName,
@@ -549,12 +604,8 @@ export function ProjectsView() {
             <Field label={t("common.location")}><input className={inputClass} value={draft.location} onChange={(event) => setDraft({ ...draft, location: event.target.value })} /></Field>
             <Field label={t("projects.number")}><input className={inputClass} value={draft.projectNumber} onChange={(event) => setDraft({ ...draft, projectNumber: event.target.value })} /></Field>
             <div className="grid gap-3 md:grid-cols-2">
-              <Field label={t("common.start")}><input className={inputClass} value={draft.startDate} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} /></Field>
-              <Field label={t("common.deadline")}><input className={inputClass} value={draft.dueDate} onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })} /></Field>
-            </div>
-            <div className="flex justify-end gap-2">
-              <GhostButton onClick={() => setDraft(null)}>{t("common.cancel")}</GhostButton>
-              <PrimaryButton disabled={busy || !draft.name.trim() || (!draft.id && !draft.categoryId)} onClick={() => void save()}>{t("common.save")}</PrimaryButton>
+              <Field label={t("common.start")}><DateField clearable value={draft.startDate} today={today} onChange={(next) => setDraft({ ...draft, startDate: next })} /></Field>
+              <Field label={t("common.deadline")}><DateField clearable value={draft.dueDate} today={today} min={draft.startDate || undefined} onChange={(next) => setDraft({ ...draft, dueDate: next })} /></Field>
             </div>
           </div>
         </Modal>
