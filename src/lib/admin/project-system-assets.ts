@@ -43,6 +43,8 @@ function toFile(id: string, data: DocData): ProjectSystemFile {
     size: Number(data.size ?? 0),
     storagePath: String(data.storagePath ?? ""),
     uploadedByUserId: String(data.uploadedByUserId ?? ""),
+    kind: data.kind === "RELEASE" ? "RELEASE" : null,
+    releaseId: typeof data.releaseId === "string" ? data.releaseId : null,
     createdAt: asCreatedAt(data.createdAt),
   };
 }
@@ -104,6 +106,38 @@ export async function uploadProjectSystemFile(input: {
     return { ok: false as const, error: "NOT_FOUND" as const, status: 404 };
   }
 
+  const stored = await storeProjectSystemFile({
+    businessId: input.businessId,
+    projectId: input.projectId,
+    file: input.file,
+    name: input.name,
+    uploadedByUserId: input.actor.uid,
+  });
+  if (!stored.ok) return stored;
+
+  await writeActivity({
+    businessId: input.businessId,
+    actorUserId: input.actor.uid,
+    action: "uploadProjectSystemFile",
+    entityType: "project",
+    entityId: input.projectId,
+    message: `הועלה קובץ מערכת: ${stored.name}`,
+  });
+  return { ok: true as const, id: stored.id };
+}
+
+/**
+ * Saves a file of the project's documents (Storage + systemFiles doc). No permission check:
+ * callers check first. `extra` marks special files (e.g. a release document).
+ */
+export async function storeProjectSystemFile(input: {
+  businessId: string;
+  projectId: string;
+  file: File;
+  name?: string;
+  uploadedByUserId: string;
+  extra?: Record<string, unknown>;
+}) {
   const db = getAdminDb();
   const ref = db.collection(projectSystemFilesPath(input.businessId, input.projectId)).doc();
   const fileName = safeFileName(input.file.name);
@@ -118,7 +152,6 @@ export async function uploadProjectSystemFile(input: {
     return { ok: false as const, error: "STORAGE_FAILED" as const, status: 500 };
   }
 
-  const now = new Date();
   const displayName = (input.name || "").trim() || input.file.name;
   try {
     await ref.set({
@@ -129,23 +162,25 @@ export async function uploadProjectSystemFile(input: {
       contentType: input.file.type || "application/octet-stream",
       size: input.file.size,
       storagePath,
-      uploadedByUserId: input.actor.uid,
-      createdAt: now,
+      uploadedByUserId: input.uploadedByUserId,
+      createdAt: new Date(),
+      ...input.extra,
     });
   } catch {
     await getAdminBucket().file(storagePath).delete({ ignoreNotFound: true }).catch(() => undefined);
     return { ok: false as const, error: "STORAGE_FAILED" as const, status: 500 };
   }
+  return { ok: true as const, id: ref.id, name: displayName, fileName: input.file.name };
+}
 
-  await writeActivity({
-    businessId: input.businessId,
-    actorUserId: input.actor.uid,
-    action: "uploadProjectSystemFile",
-    entityType: "project",
-    entityId: input.projectId,
-    message: `הועלה קובץ מערכת: ${displayName}`,
-  });
-  return { ok: true as const, id: ref.id };
+/** Removes a project file from Storage and its doc (no permission check). */
+export async function removeProjectSystemFile(businessId: string, projectId: string, fileId: string) {
+  const ref = getAdminDb().doc(projectSystemFileDocPath(businessId, projectId, fileId));
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  const storagePath = String(snap.data()?.storagePath ?? "");
+  if (storagePath) await getAdminBucket().file(storagePath).delete({ ignoreNotFound: true }).catch(() => undefined);
+  await ref.delete();
 }
 
 export async function deleteProjectSystemFile(input: {
@@ -160,6 +195,8 @@ export async function deleteProjectSystemFile(input: {
   const ref = getAdminDb().doc(projectSystemFileDocPath(input.businessId, input.projectId, input.fileId));
   const snap = await ref.get();
   if (!snap.exists) return { ok: false as const, error: "NOT_FOUND" as const, status: 404 };
+  // A release's document goes with its release ("עדכונים ותיקונים"), never on its own.
+  if (snap.data()?.kind === "RELEASE") return { ok: false as const, error: "RELEASE_FILE" as const, status: 409 };
   const storagePath = String(snap.data()?.storagePath ?? "");
   if (storagePath) {
     await getAdminBucket().file(storagePath).delete({ ignoreNotFound: true });

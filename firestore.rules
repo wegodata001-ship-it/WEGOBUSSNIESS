@@ -258,6 +258,11 @@ service cloud.firestore {
       // Encrypted project passwords — Admin SDK only (server routes).
       match /projectCredentials/{projectId} {
         allow read, write: if false;
+
+        // Access rows (user type / username / encrypted password) — Admin SDK only.
+        match /{document=**} {
+          allow read, write: if false;
+        }
       }
 
       // CRM leads (incl. Meta Lead Ads) — server routes only (Admin SDK).

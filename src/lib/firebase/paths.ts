@@ -116,6 +116,21 @@ export function projectCredentialsDocPath(businessId: string, projectId: string)
   return `${projectCredentialsPath(businessId)}/${projectId}`;
 }
 
+/** Access rows of a project (user type, username, encrypted password…) — Admin SDK only. */
+export function projectAccessRowsPath(businessId: string, projectId: string) {
+  return `${projectCredentialsDocPath(businessId, projectId)}/rows`;
+}
+
+/** "עדכונים ותיקונים": fixes made to the project's system. */
+export function projectFixesPath(businessId: string, projectId: string) {
+  return `${projectDocPath(businessId, projectId)}/fixes`;
+}
+
+/** "עדכונים ותיקונים": system releases (each with a required document). */
+export function projectReleasesPath(businessId: string, projectId: string) {
+  return `${projectDocPath(businessId, projectId)}/releases`;
+}
+
 export function tasksPath(businessId: string) {
   return businessScopedPath(businessId, businessCollections.tasks);
 }

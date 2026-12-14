@@ -43,7 +43,6 @@ export async function PUT(request: Request) {
   return NextResponse.json({ log: serializeForClient(result.log), conflict: result.conflict });
 }
 
-/** action: "save" locks the log; "dismissReminder" hides the auto-saved reminder. */
 export async function POST(request: Request) {
   const resolved = await resolveWorkLogActor(request, true);
   if (resolved.error) return resolved.error;

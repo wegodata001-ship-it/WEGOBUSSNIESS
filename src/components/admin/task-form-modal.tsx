@@ -255,7 +255,8 @@ export function TaskFormModal({
   void _canCreateProject;
   const [replacing, setReplacing] = useState(!draft.id);
   // "More details" opens by itself when an edited task already uses those fields.
-  const [moreOpen, setMoreOpen] = useState(() => Boolean(draft.id && (draft.projectId || draft.description || draft.billingMode === "BILLABLE")));
+  // Opens by itself when there is something to see there (e.g. a project picked in advance from its card).
+  const [moreOpen, setMoreOpen] = useState(() => Boolean(draft.projectId || (draft.id && (draft.description || draft.billingMode === "BILLABLE"))));
   const catalog = useWorkCatalog(businessId);
   const today = todayInTimeZone();
   const [files, setFiles] = useState<FormFileItem[]>([]);
@@ -411,7 +412,7 @@ export function TaskFormModal({
 
   return (
     <Modal
-      title={draft.id ? t("work.editTask") : t("work.newTaskFull")}
+      title={taskWindowTitle(draft.id ? t("work.editTask") : t("work.newTaskFull"), draft.clientName)}
       onClose={onClose}
       footer={
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -662,6 +663,14 @@ export function TaskFormModal({
       {uploadProgress ? <p className="mt-2 text-sm text-slate-500">{uploadProgress}</p> : null}
     </Modal>
   );
+}
+
+/** "משימה חדשה · [לקוח]" / "עריכת משימה · [לקוח]" — the client is added once one is picked. */
+export function taskWindowTitle(base: string, clientName: string | null | undefined) {
+  // The button text "+ משימה חדשה" is also the window title: no "+" in a title.
+  const title = base.replace(/^\+\s*/, "");
+  const client = clientName?.trim();
+  return client ? `${title} · ${client}` : title;
 }
 
 /** One question of the form: a small bold title with an amber number, its fields under it, a thin line above. */

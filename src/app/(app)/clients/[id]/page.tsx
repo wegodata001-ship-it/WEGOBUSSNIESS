@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { PageHeader, StatusBadge } from "@/components/admin/ui";
+import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { useBusinessCatalog } from "@/lib/admin/catalog";
@@ -27,6 +28,12 @@ export default function ClientCardPage() {
   return (
     <div className="space-y-5">
       <PageHeader title={client.name} subtitle={[client.phone, client.email, client.taxId].filter(Boolean).join(" · ")} />
+      {client.clientTypes?.length ? (
+        <div className="-mt-2 flex items-center gap-2 text-sm text-slate-500" data-testid="client-type-tags">
+          <span>{t("taskForm.clientType")}:</span>
+          <ClientTypeTags types={client.clientTypes} className="[&>span]:px-2.5 [&>span]:py-1 [&>span]:text-xs" />
+        </div>
+      ) : null}
       {canViewFinance ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
           <h2 className="font-semibold">{t("finance.section")}</h2>

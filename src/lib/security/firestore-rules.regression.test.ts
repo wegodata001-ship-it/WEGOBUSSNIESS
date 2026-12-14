@@ -14,5 +14,9 @@ assert.ok(/match \/clients\/\{clientId\} \{[\s\S]*?allow read: if isSuperAdmin\(
 assert.ok(storage.includes("projects/{projectId}/system/{allPaths=**}"));
 assert.ok(storage.includes("Project system vault files"));
 assert.ok(firestore.includes("projectCredentials") && firestore.includes("allow read, write: if false"));
+// Access rows live under projectCredentials/{projectId}/rows — the browser may never read or write them.
+assert.ok(/match \/projectCredentials\/\{projectId\} \{\s*allow read, write: if false;[\s\S]*?match \/\{document=\*\*\} \{\s*allow read, write: if false;/.test(firestore));
+// Fixes / releases / system files under a project have no browser rule (server routes only).
+assert.ok(!/match \/(fixes|releases|systemFiles)\//.test(firestore));
 
 console.log("FIRESTORE_RULES_REGRESSION_PASS");

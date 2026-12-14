@@ -16,26 +16,27 @@ import {
 import { employeeName } from "@/lib/admin/catalog";
 import type { CalendarEvent } from "@/lib/admin/calendar-events";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { colorClasses, taskTypeLabel } from "@/lib/admin/palette";
+import { taskTypeLabel, warmEventTone } from "@/lib/admin/palette";
+import { layoutDayEvents, maxSideBySide } from "@/lib/admin/calendar-layout";
 import type { Employee } from "@/types/employee";
 import type { Department, Project } from "@/types/department";
 import { projectName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 
-function layoutDay(events: CalendarEvent[]) {
-  const sorted = [...events].sort((left, right) => left.startTime.localeCompare(right.startTime));
-  const columns: number[] = [];
-  return sorted.map((event) => {
-    const start = minutesFromCalendarStart(event.startTime);
-    const end = start + durationMinutes(event.startTime, event.endTime);
-    let col = 0;
-    while (columns[col] !== undefined && columns[col]! > start) col += 1;
-    columns[col] = end;
-    return { event, col, cols: 0, start, end };
-  }).map((item, _, all) => {
-    const overlap = all.filter((other) => other.start < item.end && other.end > item.start);
-    return { ...item, cols: Math.max(...overlap.map((entry) => entry.col)) + 1 };
-  });
+/** Events of one day placed side by side; extra overlapping events go into a "+N" chip. */
+function layoutDay(events: CalendarEvent[], maxCols: number) {
+  return layoutDayEvents(
+    events.map((event) => {
+      const start = minutesFromCalendarStart(event.startTime);
+      return { item: event, start, end: start + durationMinutes(event.startTime, event.endTime) };
+    }),
+    maxCols,
+  );
+}
+
+/** Readable day columns: wider in the week view so two events fit side by side. */
+function dayMinWidth(dayCount: number) {
+  return dayCount >= 7 ? 168 : 200;
 }
 
 export function MeetingTimeGrid({
@@ -69,6 +70,9 @@ export function MeetingTimeGrid({
   const gridRef = useRef<HTMLDivElement>(null);
   const [clock, setClock] = useState(() => nowClock(timeZone));
   const [hoverId, setHoverId] = useState<string | null>(null);
+  const [overflowKey, setOverflowKey] = useState<string | null>(null);
+  const sideBySide = maxSideBySide(days.length);
+  const columnsTemplate = `56px repeat(${days.length}, minmax(${dayMinWidth(days.length)}px, 1fr))`;
   const [drag, setDrag] = useState<{
     id: string;
     mode: "move" | "resize";
@@ -150,13 +154,13 @@ export function MeetingTimeGrid({
       <div className="min-w-max flex-1" ref={gridRef}>
         <div
           className="sticky top-0 z-20 grid border-b border-slate-200 bg-white"
-          style={{ gridTemplateColumns: `56px repeat(${days.length}, minmax(132px, 1fr))` }}
+          style={{ gridTemplateColumns: columnsTemplate }}
         >
           <div />
           {days.map((day) => {
             const isToday = day === today;
             return (
-              <div key={day} className={`border-s border-slate-100 px-2 py-3 text-center ${isToday ? "bg-sky-50" : ""}`}>
+              <div key={day} className={`border-s border-slate-100 px-2 py-3 text-center ${isToday ? "bg-[rgb(229_169_60/0.18)]" : ""}`}>
                 <p className={`text-xs ${isToday ? "font-semibold text-[var(--brand-primary)]" : "text-slate-500"}`}>
                   {weekLetters[weekdayIndex(day)]}
                 </p>
@@ -170,7 +174,7 @@ export function MeetingTimeGrid({
 
         <div
           className="relative grid"
-          style={{ gridTemplateColumns: `56px repeat(${days.length}, minmax(132px, 1fr))`, height: hoursHeight }}
+          style={{ gridTemplateColumns: columnsTemplate, height: hoursHeight }}
         >
           <div className="relative">
             {MEETING_HOURS.map((hour, index) => (
@@ -184,7 +188,7 @@ export function MeetingTimeGrid({
             <div
               key={day}
               data-cal-date={day}
-              className={`relative border-s border-slate-100 ${day === today ? "bg-sky-50/50" : ""}`}
+              className={`relative border-s border-slate-100 ${day === today ? "bg-[rgb(229_169_60/0.08)]" : ""}`}
             >
               {MEETING_HOURS.map((hour, index) => (
                 <button
@@ -207,39 +211,50 @@ export function MeetingTimeGrid({
                 </div>
               ) : null}
 
-              {layoutDay(byDay.get(day) ?? []).map(({ event, col, cols, start, end }) => {
+              {(() => {
+                const laid = layoutDay(byDay.get(day) ?? [], sideBySide);
+                return (
+                  <>
+                    {laid.placed.map(({ item: event, col, cols, start, end }) => {
                 const live = drag?.id === event.id ? drag : null;
                 const top = ((live ? minutesFromCalendarStart(live.startTime) : start) / 60) * PX_PER_HOUR;
-                const height = Math.max(24, ((live ? durationMinutes(live.startTime, live.endTime) : end - start) / 60) * PX_PER_HOUR - 3);
-                const tone = colorClasses(event.color);
+                const height = Math.max(28, ((live ? durationMinutes(live.startTime, live.endTime) : end - start) / 60) * PX_PER_HOUR - 3);
+                const tone = warmEventTone(event.color);
                 const first = event.people[0] ? employeeName(employees, event.people[0]) : "";
                 const extra = Math.max(0, event.people.length - 1);
                 const typeLabel = taskTypeLabel(event.type) || labelOf(event.type);
+                // Title lines that fit under the time line; the name wraps instead of being cut.
+                const titleLines = Math.max(1, Math.floor((height - 20) / 15));
                 return (
                   <article
                     key={`${event.kind}-${event.id}`}
-                    className={`absolute z-[5] overflow-hidden rounded-xl border-s-4 px-2 py-1 text-start shadow-sm ${tone.bg} ${tone.border} ${tone.text} ${canDrag ? "cursor-grab" : "cursor-pointer"}`}
+                    className={`absolute z-[5] overflow-hidden rounded-lg border-s-4 px-1.5 py-1 text-start text-slate-900 shadow-sm transition-colors ${canDrag ? "cursor-grab" : "cursor-pointer"}`}
                     style={{
                       top,
                       height,
-                      insetInlineStart: `calc(${(col / cols) * 100}% + 4px)`,
-                      width: `calc(${100 / cols}% - 8px)`,
+                      insetInlineStart: `calc(${(col / cols) * 100}% + 3px)`,
+                      width: `calc(${100 / cols}% - 6px)`,
+                      background: hoverId === event.id ? tone.hover : tone.background,
+                      borderInlineStartColor: tone.hex,
                     }}
                     onPointerDown={(pointer) => onBlockPointerDown(pointer, event, "move")}
                     onPointerMove={(pointer) => onBlockPointerMove(pointer, event)}
                     onPointerUp={() => onBlockPointerUp(event)}
                     onMouseEnter={() => setHoverId(event.id)}
                     onMouseLeave={() => setHoverId((current) => current === event.id ? null : current)}
+                    data-testid="calendar-event"
                   >
-                    <p className="text-[11px] font-medium tabular-nums" dir="ltr">
+                    <p className="text-[11px] font-semibold leading-4 tabular-nums" dir="ltr" style={{ color: tone.hex }}>
                       {live?.startTime ?? event.startTime}{event.endTime || live ? `–${live?.endTime ?? event.endTime}` : ""}
                     </p>
-                    <p className="truncate text-xs font-semibold">{event.title}</p>
-                    {height > 42 && first ? (
+                    <p
+                      className="break-words text-xs font-semibold leading-[15px]"
+                      style={{ display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: titleLines, overflow: "hidden" }}
+                    >
+                      {event.title}
+                    </p>
+                    {height > 20 + titleLines * 15 + 14 && first ? (
                       <p className="truncate text-[11px] opacity-80">{first}{extra ? ` +${extra}` : ""}</p>
-                    ) : null}
-                    {height > 58 && event.projectId ? (
-                      <p className="truncate text-[11px] opacity-70">{projectName(projects, event.projectId)}</p>
                     ) : null}
                     {canDrag ? (
                       <button
@@ -261,7 +276,56 @@ export function MeetingTimeGrid({
                     ) : null}
                   </article>
                 );
-              })}
+                    })}
+                    {laid.overflow.map((chip) => {
+                      const key = `${day}-${chip.start}`;
+                      const open = overflowKey === key;
+                      return (
+                        <div
+                          key={key}
+                          className="absolute z-[6]"
+                          style={{
+                            top: (chip.start / 60) * PX_PER_HOUR,
+                            insetInlineStart: `calc(${(chip.col / chip.cols) * 100}% + 3px)`,
+                            width: `calc(${100 / chip.cols}% - 6px)`,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setOverflowKey(open ? null : key)}
+                            className="flex h-7 w-full items-center justify-center rounded-lg border border-[var(--brand-gold)] bg-[rgb(229_169_60/0.2)] text-xs font-bold text-slate-900 hover:bg-[rgb(229_169_60/0.32)]"
+                            aria-expanded={open}
+                            data-testid="calendar-more"
+                          >
+                            +{chip.items.length}
+                          </button>
+                          {open ? (
+                            <div className="absolute end-0 top-full z-40 mt-1 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                              {chip.items.map((event) => {
+                                const tone = warmEventTone(event.color);
+                                return (
+                                  <button
+                                    key={`${event.kind}-${event.id}`}
+                                    type="button"
+                                    onClick={() => { setOverflowKey(null); onSelect(event); }}
+                                    className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-start text-xs hover:bg-slate-50"
+                                  >
+                                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: tone.hex }} />
+                                    <span className="min-w-0">
+                                      <span className="block tabular-nums text-slate-500" dir="ltr">{event.startTime}{event.endTime ? `–${event.endTime}` : ""}</span>
+                                      <span className="block font-semibold text-slate-900">{event.title}</span>
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </>
+                );
+              })()}
             </div>
           ))}
         </div>

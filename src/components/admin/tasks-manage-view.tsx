@@ -17,6 +17,8 @@ import { PaymentModal } from "@/components/tasks/payment-modal";
 import { PriceModal } from "@/components/tasks/price-modal";
 import { TaskDetailDrawer } from "@/components/tasks/task-detail-drawer";
 import { TaskWorkCard } from "@/components/tasks/task-work-card";
+import { ClientTypeTags } from "@/components/tasks/client-picker";
+import { clientTypesOf } from "@/lib/clients/client-types";
 import { formatIls, money } from "@/lib/finance/money";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -625,6 +627,7 @@ export function TasksManageView() {
               ) : null}
               <TaskWorkCard
                 task={task}
+                clientTypes={clientTypesOf(data.clients, task)}
                 employees={data.employees}
                 departments={data.departments}
                 today={today}
@@ -684,7 +687,9 @@ export function TasksManageView() {
                       <td className="px-3 py-3">
                         <button type="button" className="text-start" onClick={() => { setDetails(task); setOpenChat(false); }}>
                           <p className="font-medium">{task.title}</p>
-                          {task.clientName ? <p className="text-xs text-slate-500">{task.clientName}</p> : null}
+                          {task.clientName ? (
+                            <p className="flex flex-wrap items-center gap-1 text-xs text-slate-500">{task.clientName}<ClientTypeTags types={clientTypesOf(data.clients, task)} /></p>
+                          ) : null}
                         </button>
                         <RepeatTag task={task} today={today} />
                         {task.needsManagerReview && business?.id ? (
