@@ -19,6 +19,8 @@ import { normalizePhone, whatsappNumber } from "@/lib/crm/lead-rules";
 import type { Employee } from "@/types/employee";
 import { LEAD_SOURCES, LEAD_STATUSES, type Lead, type LeadActivity } from "@/types/lead";
 import { DateTimeField } from "@/components/ui/date-fields";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 export function LeadDetailModal({
   businessId,
@@ -42,6 +44,8 @@ export function LeadDetailModal({
   const [activity, setActivity] = useState<LeadActivity[]>([]);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
+  /** The lead as loaded — unsaved changes (and the browser draft) compare against it. */
+  const [loaded, setLoaded] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,7 +57,7 @@ export function LeadDetailModal({
     }
     setLead(result.lead);
     setActivity(result.activity);
-    setDraft({
+    const fields = {
       name: result.lead.name,
       phone: result.lead.phone,
       email: result.lead.email,
@@ -64,8 +68,23 @@ export function LeadDetailModal({
       assignedEmployeeId: result.lead.assignedEmployeeId ?? "",
       nextFollowUpAt: toLocalInputValue(result.lead.nextFollowUpAt),
       lostReason: result.lead.lostReason,
-    });
+    };
+    setDraft(fields);
+    setLoaded(fields);
   }, [businessId, leadId, t]);
+
+  const win = useWindowDraft<Record<string, string>>({
+    form: "lead",
+    recordId: leadId,
+    enabled: Boolean(lead),
+    value: { ...draft, note },
+    baseline: { ...loaded, note: "" },
+    onRestore: ({ note: restoredNote, ...fields }) => {
+      setDraft(fields);
+      setNote(restoredNote ?? "");
+    },
+    onClose,
+  });
 
   useEffect(() => {
     void load();
@@ -112,7 +131,7 @@ export function LeadDetailModal({
   }
 
   async function remove() {
-    if (!lead || !window.confirm(t("crm.confirmDelete"))) return;
+    if (!lead || !(await confirmDelete(lead.name || lead.phone))) return;
     setBusy(true);
     const result = await deleteLeadRequest(businessId, lead.id);
     setBusy(false);
@@ -127,11 +146,12 @@ export function LeadDetailModal({
   const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
 
   return (
-    <Modal title={lead?.name || lead?.phone || t("crm.lead")} onClose={onClose}>
+    <Modal title={lead?.name || lead?.phone || t("crm.lead")} onClose={win.requestClose}>
       {!lead ? (
         error ? <p className="py-10 text-center text-sm text-red-600">{error}</p> : <Spinner label={t("common.loading")} />
       ) : (
         <div className="space-y-6">
+          {win.notice}
           <div className="flex flex-wrap items-center gap-2">
             <LeadStatusBadge status={lead.status} />
             <LeadSourceBadge source={lead.source} platform={lead.metaPlatform} />
@@ -248,6 +268,7 @@ export function LeadDetailModal({
                 {t("common.delete")}
               </button>
             ) : <span />}
+            {win.unsavedLabel}
             <PrimaryButton disabled={busy} onClick={() => void save()}>{busy ? t("crm.saving") : t("common.save")}</PrimaryButton>
           </div>
 

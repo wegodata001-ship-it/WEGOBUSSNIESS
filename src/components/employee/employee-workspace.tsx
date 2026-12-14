@@ -54,6 +54,7 @@ import { finishTask } from "@/lib/tasks/actions";
 import type { Project } from "@/types/department";
 import { isPendingApproval, type Task, type TaskWriteStatus } from "@/types/task";
 import type { Meeting } from "@/types/meeting";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 const STORE_KEY = "wego.employeeWorkspace";
 type Mode = "board" | "list";
@@ -339,6 +340,7 @@ export function EmployeeWorkspace() {
 
   async function deleteOwnTask(task: Task) {
     if (!business?.id || !canDeleteOwnTask(task)) return;
+    if (!(await confirmDelete(task.title, { message: t("confirmDelete.taskBody", { name: task.title }) }))) return;
     setBusy(true);
     setSheetError(null);
     try {

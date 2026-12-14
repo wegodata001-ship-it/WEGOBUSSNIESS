@@ -11,6 +11,7 @@ import { deleteBusinessDocument, documentDownloadUrl, mutateBusiness, uploadBusi
 import { projectName, useBusinessCatalog } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
 import { DOCUMENT_CATEGORIES } from "@/types/document";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 export function DocumentsView({ embedded = false }: { embedded?: boolean }) {
   const { t } = useI18n();
@@ -25,6 +26,24 @@ export function DocumentsView({ embedded = false }: { embedded?: boolean }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [layout, setLayout] = useState<"table" | "cards">("cards");
+  // Draft: the typed name and note only — never the file (project / client / category are also the page filters).
+  const win = useWindowDraft({
+    form: "archiveUpload",
+    recordId: "new",
+    enabled: open,
+    value: { name, note },
+    baseline: { name: "", note: "" },
+    onRestore: (draft) => {
+      setName(draft.name);
+      setNote(draft.note);
+    },
+    onClose: () => {
+      setOpen(false);
+      setName("");
+      setNote("");
+      setFile(null);
+    },
+  });
 
   const rows = useMemo(() => data.documents.filter((item) => {
     if (projectId && item.projectId !== projectId) return false;
@@ -48,6 +67,7 @@ export function DocumentsView({ embedded = false }: { embedded?: boolean }) {
       form.set("category", category || "OTHER");
       form.set("note", note);
       await uploadBusinessDocument(form);
+      win.forget();
       setOpen(false);
       setName("");
       setNote("");
@@ -157,8 +177,9 @@ export function DocumentsView({ embedded = false }: { embedded?: boolean }) {
       )}
 
       {open ? (
-        <Modal title={t("archive.upload")} onClose={() => setOpen(false)}>
+        <Modal title={t("archive.upload")} onClose={win.requestClose}>
           <div className="grid gap-3">
+            {win.notice}
             <Field label={t("common.name")}><input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} /></Field>
             <Field label={t("common.file")}><input type="file" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></Field>
             <Field label={t("common.project")}>
@@ -174,8 +195,9 @@ export function DocumentsView({ embedded = false }: { embedded?: boolean }) {
               </select>
             </Field>
             <Field label={t("common.note")}><textarea className={`${inputClass} h-20 py-2`} value={note} onChange={(event) => setNote(event.target.value)} /></Field>
-            <div className="flex justify-end gap-2">
-              <GhostButton onClick={() => setOpen(false)}>{t("common.cancel")}</GhostButton>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+              <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
               <PrimaryButton disabled={busy || !file} onClick={() => void upload()}>{t("archive.upload")}</PrimaryButton>
             </div>
           </div>

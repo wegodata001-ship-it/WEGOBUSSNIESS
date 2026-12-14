@@ -4,6 +4,11 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { DocPreview } from "@/components/admin/doc-preview";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { DateField } from "@/components/ui/date-fields";
+import { DraftRestoredNotice, UnsavedChangesBar, UnsavedLabel } from "@/components/ui/unsaved-changes";
+import { draftStorageKey } from "@/lib/forms/form-draft";
+import { useFormDraft } from "@/lib/forms/use-form-draft";
+import { useUnsavedGuard } from "@/lib/forms/use-unsaved-guard";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { labelOf } from "@/lib/admin/labels";
@@ -14,7 +19,7 @@ import { formatIls } from "@/lib/finance/money";
 import type { BusinessDocLine, BusinessDocumentRecord, DocPriceMode } from "@/types/business-doc";
 
 export function DocumentBuilder({ documentId }: { documentId: string }) {
-  const { business } = useBusinessContext();
+  const { business, user } = useBusinessContext();
   const { t } = useI18n();
   const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
   const current = data.businessDocs.find((item) => item.id === documentId);
@@ -23,11 +28,18 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
   const [taskQuery, setTaskQuery] = useState("");
   const [openClient, setOpenClient] = useState(false);
   const [openTask, setOpenTask] = useState(false);
-  const [newClient, setNewClient] = useState({ name: "", phone: "", email: "", taxId: "", address: "" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
   const doc = draft ?? current;
+  // Unsaved edits of this document are kept in the browser (per user + document).
+  const docDraft = useFormDraft<BusinessDocumentRecord | Record<string, never>>({
+    key: current ? draftStorageKey({ userId: user?.id, businessId: business?.id, form: "businessDoc", recordId: documentId }) : null,
+    value: doc ?? {},
+    baseline: current ?? {},
+    onRestore: (restored) => setDraft(restored as BusinessDocumentRecord),
+  });
+  useUnsavedGuard(docDraft.dirty, t("forms.unsaved.confirmLeave"));
   const totals = useMemo(
     () => doc ? calculateDocumentTotals(doc) : null,
     [doc],
@@ -70,6 +82,7 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
           lines: doc.lines.map((line) => ({ ...line, saveToCatalog: Boolean((line as BusinessDocLine & { saveToCatalog?: boolean }).saveToCatalog) })),
         },
       });
+      docDraft.clear();
       if (result.newVersion) {
         window.location.href = `/documents/${result.id}`;
         return;
@@ -84,8 +97,9 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
     }
   }
 
-  async function createClient() {
-    if (!business?.id || !newClient.name.trim()) return;
+  /** Returns true when the client was created (the window then closes). */
+  async function createClient(newClient: NewClientDraft) {
+    if (!business?.id || !newClient.name.trim()) return false;
     setBusy(true);
     try {
       const created = await mutateBusiness({
@@ -103,8 +117,10 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
         clientAddress: newClient.address || null,
       });
       setOpenClient(false);
-      setNewClient({ name: "", phone: "", email: "", taxId: "", address: "" });
       await reload();
+      return true;
+    } catch {
+      return false;
     } finally {
       setBusy(false);
     }
@@ -126,6 +142,7 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
         }
       />
       {message ? <p className="text-sm text-slate-600">{message}</p> : null}
+      {docDraft.restored ? <DraftRestoredNotice onDiscard={() => { docDraft.clear(); setDraft(null); }} /> : null}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
@@ -138,7 +155,7 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
           </Field>
           <Field label={t("docs.intro")}><textarea className={`${inputClass} h-24 py-2`} value={doc.intro} onChange={(event) => update({ intro: event.target.value })} /></Field>
           <div className="grid gap-3 md:grid-cols-2">
-            <Field label={t("docs.date")}><input className={inputClass} value={doc.date} onChange={(event) => update({ date: event.target.value })} /></Field>
+            <Field label={t("docs.date")}><DateField value={doc.date} onChange={(next) => { if (next) update({ date: next }); }} /></Field>
             <Field label={t("docs.validDays")}><input className={inputClass} inputMode="numeric" value={String(doc.validDays)} onChange={(event) => update({ validDays: Number(event.target.value) || 0 })} /></Field>
           </div>
 
@@ -293,20 +310,18 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
         </div>
       </div>
 
+      <UnsavedChangesBar visible={docDraft.dirty}>
+        <PrimaryButton disabled={busy} onClick={() => void save()}>{t("docs.saveDraft")}</PrimaryButton>
+      </UnsavedChangesBar>
+
       {openClient ? (
-        <Modal title="לקוח חדש" onClose={() => setOpenClient(false)}>
-          <div className="grid gap-3">
-            <Field label="שם / שם עסק *"><input className={inputClass} value={newClient.name} onChange={(event) => setNewClient({ ...newClient, name: event.target.value })} /></Field>
-            <Field label="טלפון"><input className={inputClass} value={newClient.phone} onChange={(event) => setNewClient({ ...newClient, phone: event.target.value })} /></Field>
-            <Field label="אימייל"><input className={inputClass} value={newClient.email} onChange={(event) => setNewClient({ ...newClient, email: event.target.value })} /></Field>
-            <Field label="ח.פ / עוסק"><input className={inputClass} value={newClient.taxId} onChange={(event) => setNewClient({ ...newClient, taxId: event.target.value })} /></Field>
-            <Field label="כתובת"><input className={inputClass} value={newClient.address} onChange={(event) => setNewClient({ ...newClient, address: event.target.value })} /></Field>
-            <div className="flex justify-end gap-2">
-              <GhostButton onClick={() => setOpenClient(false)}>ביטול</GhostButton>
-              <PrimaryButton disabled={busy} onClick={() => void createClient()}>שמירה והמשך</PrimaryButton>
-            </div>
-          </div>
-        </Modal>
+        <NewClientModal
+          businessId={business.id}
+          userId={user?.id ?? null}
+          busy={busy}
+          onClose={() => setOpenClient(false)}
+          onCreate={createClient}
+        />
       ) : null}
 
       {openTask ? (
@@ -339,5 +354,68 @@ export function DocumentBuilder({ documentId }: { documentId: string }) {
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+type NewClientDraft = { name: string; phone: string; email: string; taxId: string; address: string };
+const EMPTY_CLIENT: NewClientDraft = { name: "", phone: "", email: "", taxId: "", address: "" };
+
+/** "לקוח חדש" — kept as a browser draft while typing; asks before closing with unsaved text. */
+function NewClientModal({
+  businessId,
+  userId,
+  busy,
+  onClose,
+  onCreate,
+}: {
+  businessId: string;
+  userId: string | null;
+  busy: boolean;
+  onClose: () => void;
+  onCreate: (client: NewClientDraft) => Promise<boolean>;
+}) {
+  const { t } = useI18n();
+  const [newClient, setNewClient] = useState<NewClientDraft>(EMPTY_CLIENT);
+  const clientDraft = useFormDraft({
+    key: draftStorageKey({ userId, businessId, form: "client", recordId: "new" }),
+    value: newClient,
+    baseline: EMPTY_CLIENT,
+    onRestore: setNewClient,
+  });
+  useUnsavedGuard(clientDraft.dirty, t("forms.unsaved.confirmLeave"));
+
+  function requestClose() {
+    if (clientDraft.dirty && !window.confirm(t("forms.unsaved.confirmClose"))) return;
+    clientDraft.clear();
+    onClose();
+  }
+
+  async function submit() {
+    if (await onCreate(newClient)) clientDraft.clear();
+  }
+
+  return (
+    <Modal
+      title="לקוח חדש"
+      onClose={requestClose}
+      footer={
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+          {clientDraft.dirty ? <div className="sm:me-auto"><UnsavedLabel /></div> : null}
+          <GhostButton onClick={requestClose}>ביטול</GhostButton>
+          <PrimaryButton disabled={busy || !newClient.name.trim()} onClick={() => void submit()}>שמירה והמשך</PrimaryButton>
+        </div>
+      }
+    >
+      <div className="grid gap-3">
+        {clientDraft.restored ? (
+          <DraftRestoredNotice onDiscard={() => { clientDraft.clear(); setNewClient(EMPTY_CLIENT); }} />
+        ) : null}
+        <Field label="שם / שם עסק *"><input className={inputClass} value={newClient.name} onChange={(event) => setNewClient({ ...newClient, name: event.target.value })} /></Field>
+        <Field label="טלפון"><input className={inputClass} value={newClient.phone} onChange={(event) => setNewClient({ ...newClient, phone: event.target.value })} /></Field>
+        <Field label="אימייל"><input className={inputClass} value={newClient.email} onChange={(event) => setNewClient({ ...newClient, email: event.target.value })} /></Field>
+        <Field label="ח.פ / עוסק"><input className={inputClass} value={newClient.taxId} onChange={(event) => setNewClient({ ...newClient, taxId: event.target.value })} /></Field>
+        <Field label="כתובת"><input className={inputClass} value={newClient.address} onChange={(event) => setNewClient({ ...newClient, address: event.target.value })} /></Field>
+      </div>
+    </Modal>
   );
 }

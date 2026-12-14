@@ -14,6 +14,7 @@ import type { PaymentRecord } from "@/types/payment";
 import type { Task } from "@/types/task";
 import { PAYMENT_METHODS } from "@/types/payment";
 import { DateField } from "@/components/ui/date-fields";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 function baseDraftFromProject(project: Project) {
   const mode = resolveProjectBaseVatMode(project.basePriceVatMode);
@@ -137,7 +138,9 @@ export function ProjectFinancePanel({
 
   async function voidPayment(paymentId: string) {
     if (!canVoid) return;
-    if (typeof window !== "undefined" && !window.confirm(t("finance.voidConfirm"))) return;
+    const payment = payments.find((item) => item.id === paymentId);
+    const label = payment ? formatIls(payment.amount) : "";
+    if (!(await confirmDelete(label, { message: t("confirmDelete.voidBody", { name: label }), confirmLabel: t("finance.voidPayment") }))) return;
     setBusy(true);
     setError("");
     const result = await voidBusinessPayment({ businessId, paymentId });

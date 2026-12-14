@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Field, GhostButton, PrimaryButton, inputClass } from "@/components/admin/ui";
+import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { DraftRestoredNotice, UnsavedChangesBar } from "@/components/ui/unsaved-changes";
+import { EDIT_ACCESS_LINK_EVENT } from "@/components/projects/project-access-block";
+import { draftStorageKey } from "@/lib/forms/form-draft";
+import { useFormDraft } from "@/lib/forms/use-form-draft";
+import { useUnsavedGuard } from "@/lib/forms/use-unsaved-guard";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ReleaseTag } from "@/components/projects/release-tag";
 import { mutateBusiness } from "@/lib/admin/api";
@@ -18,8 +24,9 @@ import {
   type ProjectSystemDetails,
   type ProjectSystemFile,
 } from "@/types/project-system";
-import { FileArchive, KeyRound } from "lucide-react";
+import { ExternalLink, FileArchive, KeyRound } from "lucide-react";
 import { DateField } from "@/components/ui/date-fields";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 type Props = {
   businessId: string;
@@ -39,8 +46,20 @@ export function ProjectSystemPanel({
   onSaved,
 }: Props) {
   const { t } = useI18n();
+  const { user } = useBusinessContext();
   const [form, setForm] = useState<ProjectSystemDetails>(() => project.systemDetails ?? emptyProjectSystemDetails());
-  const [dirty, setDirty] = useState(false);
+  /** What the server has for this project — the form is "dirty" when it differs. */
+  const [baseline, setBaseline] = useState<ProjectSystemDetails>(form);
+  const draft = useFormDraft({
+    key: canManage ? draftStorageKey({ userId: user?.id, businessId, form: "projectSystem", recordId: project.id }) : null,
+    value: form,
+    baseline,
+    onRestore: setForm,
+  });
+  const dirty = canManage && draft.dirty;
+  useUnsavedGuard(dirty, t("forms.unsaved.confirmLeave"));
+  // The system link is edited in the access block at the top of the card; shown here read-only.
+  const systemUrl = project.systemDetails?.systemUrl ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -59,7 +78,7 @@ export function ProjectSystemPanel({
     if (sync.didReset) {
       boundProjectIdRef.current = project.id;
       setForm(sync.form);
-      setDirty(false);
+      setBaseline(sync.form);
       setSaved(false);
       setError("");
     }
@@ -79,7 +98,6 @@ export function ProjectSystemPanel({
 
   function patch<K extends keyof ProjectSystemDetails>(key: K, value: ProjectSystemDetails[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
-    setDirty(true);
     setSaved(false);
   }
 
@@ -96,9 +114,8 @@ export function ProjectSystemPanel({
         data: {
           systemName: snapshot.systemName,
           systemDescription: snapshot.systemDescription,
-          systemUrl: snapshot.systemUrl,
+          // systemUrl is set from the access block; username lives in the access rows.
           adminUrl: snapshot.adminUrl,
-          username: snapshot.username,
           githubUrl: snapshot.githubUrl,
           databaseKind: snapshot.databaseKind,
           databaseNotes: snapshot.databaseNotes,
@@ -111,13 +128,13 @@ export function ProjectSystemPanel({
         },
       });
       setForm(snapshot);
-      setDirty(false);
+      setBaseline(snapshot);
+      draft.clear();
       setSaved(true);
       onSaved();
     } catch (err) {
-      // Keep typed values intact on failure.
+      // Keep typed values intact on failure (the draft stays in the browser too).
       setForm(snapshot);
-      setDirty(true);
       const code = err instanceof Error ? err.message : "SAVE_FAILED";
       setError(code === "PASSWORD_PLAINTEXT_FORBIDDEN"
         ? t("projects.system.passwordDisabled")
@@ -160,6 +177,8 @@ export function ProjectSystemPanel({
 
   async function removeFile(fileId: string) {
     if (!canManage) return;
+    const target = files.find((item) => item.id === fileId);
+    if (!(await confirmDelete(target?.name || target?.fileName || ""))) return;
     const response = await fetch(
       `/api/business/projects/${encodeURIComponent(project.id)}/system-files?businessId=${encodeURIComponent(businessId)}&fileId=${encodeURIComponent(fileId)}`,
       { method: "DELETE", credentials: "include" },
@@ -178,6 +197,9 @@ export function ProjectSystemPanel({
 
   return (
     <div className="space-y-5">
+      {draft.restored && canManage ? (
+        <DraftRestoredNotice onDiscard={() => { draft.clear(); setForm(baseline); }} />
+      ) : null}
       <div className="grid gap-4 xl:grid-cols-2">
         <Field label={t("projects.system.name")}>
           <input className={inputClass} disabled={!canManage} value={form.systemName} onChange={(e) => patch("systemName", e.target.value)} />
@@ -200,17 +222,34 @@ export function ProjectSystemPanel({
         </Field>
         <Field label={t("projects.system.notes")}>
           <textarea className={`${inputClass} h-24 py-2`} disabled={!canManage} value={form.technicalNotes} onChange={(e) => patch("technicalNotes", e.target.value)} />
+          <NoSecretsHint />
         </Field>
-        <Field label={t("projects.system.url")}>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input className={inputClass} disabled={!canManage} value={form.systemUrl ?? ""} onChange={(e) => patch("systemUrl", e.target.value || null)} placeholder="https://" />
-            {form.systemUrl ? (
-              <a href={form.systemUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm text-[var(--brand-primary)]">
-                {t("common.open")}
+        <div>
+          {/* Not a <Field> (label): the edit button inside must not fire on a click on the caption. */}
+          <span className="mb-1.5 block text-sm font-medium text-slate-700">{t("projects.system.url")}</span>
+          <div className="flex min-h-11 items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2 text-sm" data-testid="system-url-readonly">
+            {systemUrl ? (
+              <a href={systemUrl} target="_blank" rel="noopener noreferrer" dir="ltr" className="flex min-w-0 items-center gap-1.5 text-[var(--brand-primary)] hover:underline">
+                <ExternalLink className="h-4 w-4 shrink-0" />
+                <span className="truncate">{systemUrl.replace(/^https?:\/\//, "").replace(/\/$/, "")}</span>
               </a>
-            ) : null}
+            ) : (
+              <span className="text-slate-500">{t("pc.system.noUrl")}</span>
+            )}
           </div>
-        </Field>
+          {canManage ? (
+            <button
+              type="button"
+              className="mt-1 text-xs font-medium text-[var(--brand-primary)] hover:underline"
+              onClick={() => {
+                document.getElementById("project-access")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                window.dispatchEvent(new Event(EDIT_ACCESS_LINK_EVENT));
+              }}
+            >
+              {t("pc.system.urlReadOnly")}
+            </button>
+          ) : null}
+        </div>
         <Field label={t("projects.system.adminUrl")}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input className={inputClass} disabled={!canManage} value={form.adminUrl ?? ""} onChange={(e) => patch("adminUrl", e.target.value || null)} placeholder="https://" />
@@ -249,6 +288,7 @@ export function ProjectSystemPanel({
         </Field>
         <Field label={t("projects.system.databaseNotes")}>
           <input className={inputClass} disabled={!canManage} value={form.databaseNotes} onChange={(e) => patch("databaseNotes", e.target.value)} />
+          <NoSecretsHint />
         </Field>
         <Field label={t("projects.system.hosting")}>
           <select className={inputClass} disabled={!canManage} value={form.hostingKind ?? ""} onChange={(e) => patch("hostingKind", (e.target.value || null) as ProjectSystemDetails["hostingKind"])}>
@@ -258,20 +298,17 @@ export function ProjectSystemPanel({
         </Field>
         <Field label={t("projects.system.hostingNotes")}>
           <input className={inputClass} disabled={!canManage} value={form.hostingNotes} onChange={(e) => patch("hostingNotes", e.target.value)} />
+          <NoSecretsHint />
         </Field>
       </div>
 
       {error ? <p className="text-sm text-rose-600" role="alert">{error}</p> : null}
       {saved && !dirty ? <p className="text-sm text-emerald-700" role="status">{t("projects.system.saved")}</p> : null}
-      {dirty && !busy ? <p className="text-xs text-slate-500">{t("projects.system.unsaved")}</p> : null}
-
-      {canManage ? (
-        <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 -mx-1 flex justify-end rounded-2xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:shadow-none md:backdrop-blur-none">
-          <PrimaryButton disabled={busy || !dirty} onClick={() => void save()}>
-            {busy ? t("work.saving") : t("common.save")}
-          </PrimaryButton>
-        </div>
-      ) : null}
+      <UnsavedChangesBar visible={dirty}>
+        <PrimaryButton disabled={busy} onClick={() => void save()}>
+          {busy ? t("work.saving") : t("common.save")}
+        </PrimaryButton>
+      </UnsavedChangesBar>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -298,4 +335,10 @@ export function ProjectSystemPanel({
 
     </div>
   );
+}
+
+/** Under free-text fields that tend to collect secrets. */
+function NoSecretsHint() {
+  const { t } = useI18n();
+  return <p className="mt-1 text-xs text-slate-500" data-testid="no-secrets-hint">{t("pc.system.noSecrets")}</p>;
 }

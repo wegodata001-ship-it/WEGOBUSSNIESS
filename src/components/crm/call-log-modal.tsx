@@ -9,6 +9,7 @@ import { followUpPreset, fromLocalInputValue, logCallRequest, toLocalInputValue 
 import { isUnreached, retryDelayFor } from "@/lib/crm/lead-rules";
 import { type CallOutcome, type Lead, type LeadStatus } from "@/types/lead";
 import { DateTimeField } from "@/components/ui/date-fields";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 const OUTCOME_ICONS = {
   ANSWERED: Phone,
@@ -45,6 +46,18 @@ export function CallLogModal({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const win = useWindowDraft({
+    form: "callLog",
+    recordId: lead.id,
+    value: { outcome, status, followUp, note },
+    onRestore: (draft) => {
+      setOutcome(draft.outcome);
+      setStatus(draft.status);
+      setFollowUp(draft.followUp);
+      setNote(draft.note);
+    },
+    onClose,
+  });
 
   const unreached = outcome ? isUnreached(outcome) : false;
   const autoDelay = retryDelayFor(lead.unreachedCount + 1);
@@ -65,12 +78,14 @@ export function CallLogModal({
       setError(result.error === "FORBIDDEN" ? t("empty.noAccess") : t("crm.saveFailed"));
       return;
     }
+    win.markSaved();
     onSaved();
   }
 
   return (
-    <Modal title={`${t("crm.logCall")} · ${lead.name || lead.phone}`} onClose={onClose}>
+    <Modal title={`${t("crm.logCall")} · ${lead.name || lead.phone}`} onClose={win.requestClose}>
       <div className="space-y-5">
+        {win.notice}
         <div>
           <p className="mb-2 text-sm font-medium text-slate-700">{t("crm.howWasCall")}</p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
@@ -161,8 +176,9 @@ export function CallLogModal({
           />
         </Field>
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
-        <div className="flex justify-end gap-2">
-          <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+          <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
           <PrimaryButton disabled={!outcome || busy} onClick={() => void save()}>
             {busy ? t("crm.saving") : t("crm.saveCall")}
           </PrimaryButton>

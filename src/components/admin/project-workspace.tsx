@@ -8,10 +8,12 @@ import { ProjectFinancePanel } from "@/components/admin/project-finance-panel";
 import { ProjectSystemPanel } from "@/components/admin/project-system-panel";
 import { TaskFormModal, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { ProjectAccessBlock } from "@/components/projects/project-access-block";
+import { confirmLeaveUnsaved } from "@/lib/forms/use-unsaved-guard";
 import { ProjectHoursSummary } from "@/components/projects/project-hours-summary";
 import { ProjectTasksPanel } from "@/components/projects/project-tasks-panel";
 import { ProjectUpdatesPanel, formatUpdateDate, useProjectUpdates } from "@/components/projects/project-updates-panel";
 import { ReleaseTag } from "@/components/projects/release-tag";
+import { ProjectReviewBanner } from "@/components/projects/project-review-banner";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { taskMutationMessage } from "@/lib/admin/api";
 import { saveBusinessTask } from "@/lib/business/api";
@@ -78,6 +80,11 @@ export function ProjectWorkspace() {
   const canEditTeam = permissions.includes("tasks.edit") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("overview");
+  /** Leaving a tab with unsaved edits (e.g. system details) asks first; the draft stays in the browser. */
+  function goTab(next: (typeof TABS)[number]["id"]) {
+    if (next === tab || !confirmLeaveUnsaved(t("forms.unsaved.confirmLeave"))) return;
+    setTab(next);
+  }
   const today = todayInTimeZone(business?.timezone);
   const projectId = String(params.projectId ?? "");
   const project = data.projects.find((item) => item.id === projectId);
@@ -175,8 +182,21 @@ export function ProjectWorkspace() {
   const hoursLabel = hours ? formatHoursMinutes(hours.totalMinutes) : "—";
   const projectFiles = files;
 
+  const addedBy = project.createdByEmployeeId
+    ? data.employees.find((item) => item.id === project.createdByEmployeeId)?.displayName ?? ""
+    : "";
+
   return (
     <div className="space-y-5">
+      {project.needsManagerReview && business?.id ? (
+        <ProjectReviewBanner
+          businessId={business.id}
+          projectId={project.id}
+          addedBy={addedBy}
+          canApprove={canManageSystem}
+          onApproved={() => void reload()}
+        />
+      ) : null}
       <PageHeader
         title={project.name}
         subtitle={[resolved.name, project.location, project.projectNumber, project.startDate ? formatProjectDate(project.startDate, locale) : ""].filter(Boolean).join(" · ") || project.clientName || t("common.project")}
@@ -201,7 +221,7 @@ export function ProjectWorkspace() {
         <span className="text-slate-500">{t("projects.manager", { name: employeeName(data.employees, project.managerEmployeeId) })}</span>
       </div>
 
-      {canManageAccess && business?.id ? <ProjectAccessBlock businessId={business.id} projectId={project.id} /> : null}
+      {canManageAccess && business?.id ? <ProjectAccessBlock businessId={business.id} projectId={project.id} onUrlChange={() => void reload({ silent: true })} /> : null}
 
       <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1" data-testid="project-tabs">
         <div className="flex w-max min-w-full gap-2">
@@ -209,7 +229,7 @@ export function ProjectWorkspace() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setTab(item.id)}
+              onClick={() => goTab(item.id)}
               className={`shrink-0 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm touch-manipulation ${tab === item.id ? "bg-[var(--brand-primary)] text-white" : "bg-white text-slate-600"}`}
             >
               {t(item.key)}
@@ -224,7 +244,7 @@ export function ProjectWorkspace() {
             <p className="text-sm leading-6 text-slate-600">{project.description || t("projects.noDescription")}</p>
             <button
               type="button"
-              onClick={() => setTab("updates")}
+              onClick={() => goTab("updates")}
               className="mt-4 flex w-full items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2.5 text-start text-sm hover:bg-[var(--surface-3)]"
               data-testid="overview-last-release"
             >
@@ -248,12 +268,12 @@ export function ProjectWorkspace() {
             })}</p>
           </SectionCard>
           <div className="xl:col-span-2">
-            <SectionCard title={t("pc.hours.title")} action={<button type="button" className="text-sm text-[var(--brand-primary)]" onClick={() => setTab("hours")}>{t("pc.hours.openTab")}</button>}>
+            <SectionCard title={t("pc.hours.title")} action={<button type="button" className="text-sm text-[var(--brand-primary)]" onClick={() => goTab("hours")}>{t("pc.hours.openTab")}</button>}>
               <ProjectHoursSummary hours={hours} failed={hoursFailed} nameOf={nameOf} compact />
             </SectionCard>
           </div>
           {canViewFinance ? (
-            <SectionCard title={t("finance.section")} action={<button type="button" className="text-sm text-[var(--brand-primary)]" onClick={() => setTab("finance")}>{t("finance.openTab")}</button>}>
+            <SectionCard title={t("finance.section")} action={<button type="button" className="text-sm text-[var(--brand-primary)]" onClick={() => goTab("finance")}>{t("finance.openTab")}</button>}>
               <p className="flex justify-between text-sm"><span>{t("finance.totalDue")}</span><span>{formatIls(finance.totalDue)}</span></p>
               <p className="mt-1 flex justify-between text-sm"><span>{t("finance.paid")}</span><span>{formatIls(finance.paid)}</span></p>
               <p className="mt-1 flex justify-between text-sm font-medium"><span>{t("finance.balance")}</span><span>{formatIls(finance.balanceDue)}</span></p>

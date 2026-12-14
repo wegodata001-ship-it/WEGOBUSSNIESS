@@ -20,10 +20,11 @@ import { TaskWorkCard } from "@/components/tasks/task-work-card";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { clientTypesOf } from "@/lib/clients/client-types";
 import { formatIls, money } from "@/lib/finance/money";
+import { confirmDelete as askDelete } from "@/components/ui/confirm-delete";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { changeBusinessTaskStatus, decideBusinessTask, mutateBusiness, saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
-import { TaskPriorityPicker, TaskStatusPicker } from "@/components/tasks/task-inline-fields";
+import { TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
 import {
   taskMatchesCompletedMonthFilter,
@@ -40,7 +41,7 @@ import { daysBetween, isArchivedTaskStatus, isOverdue, isTaskWorkDone } from "@/
 import { listDeletedBusinessTasks } from "@/lib/data/tasks";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { startTask, finishTask } from "@/lib/tasks/actions";
-import { displayTaskStatus, isDoneTaskStatus, isPendingApproval, TASK_PRIORITIES, type Task, type TaskPriority, type TaskStatus } from "@/types/task";
+import { displayTaskStatus, isDoneTaskStatus, isPendingApproval, type Task, type TaskStatus } from "@/types/task";
 
 type TabId = "all" | "mine" | "shared" | "approval" | "review" | "progress" | "overdue" | "done" | "deleted";
 
@@ -54,7 +55,6 @@ export function TasksManageView() {
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
-  const [priority, setPriority] = useState("");
   const [employeeId, setEmployeeId] = useState("");
   const [projectId, setProjectId] = useState("");
   const [dateFrom, setDateFrom] = useState(searchParams.get("dateFrom") ?? "");
@@ -95,7 +95,6 @@ export function TasksManageView() {
   function canDeleteTaskRow(task: { createdByUserId: string }) {
     return canDelete || (canCreateTask && task.createdByUserId === user.id);
   }
-  const [deleteTarget, setDeleteTarget] = useState<Task | "bulk" | null>(null);
   const [deletedTasks, setDeletedTasks] = useState<Task[]>([]);
   const [deletedLoading, setDeletedLoading] = useState(false);
 
@@ -157,7 +156,6 @@ export function TasksManageView() {
       if (query && !task.title.includes(query) && !task.description.includes(query)) return false;
       if (statusChip && !taskMatchesStatusFilter(task, statusChip, data.taskStatuses)) return false;
       if (status && task.status !== status) return false;
-      if (priority && task.priority !== priority) return false;
       if (employeeId && !isEmployeeOnTask(task, employeeId)) return false;
       if (projectId && task.projectId !== projectId) return false;
       if (!taskMatchesDateFilters(task, { dateFrom, dateTo, monthYear })) return false;
@@ -173,7 +171,7 @@ export function TasksManageView() {
       if (maxPrice && (task.priceBeforeVat ?? Number.POSITIVE_INFINITY) > Number(maxPrice)) return false;
       return true;
     });
-  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, priority, projectId, query, status, statusChip, tab, tasks, today, user.id]);
+  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, projectId, query, status, statusChip, tab, tasks, today, user.id]);
 
   const selectedTasks = rows.filter((task) => selected.includes(task.id));
   const selectedUnpriced = selectedTasks.filter((task) => task.priceIncludingVat === null);
@@ -198,8 +196,12 @@ export function TasksManageView() {
     return t("tasks.network");
   }
 
-  async function confirmDelete() {
-    if (!business?.id || !deleteTarget) return;
+  /** Asks first (the shared delete confirmation); deleted tasks can be restored by a manager. */
+  async function requestDelete(deleteTarget: Task | "bulk") {
+    if (!business?.id) return;
+    if (deleteTarget === "bulk" && !selected.length) return;
+    const name = deleteTarget === "bulk" ? t("confirmDelete.selectedTasks", { count: String(selected.length) }) : deleteTarget.title;
+    if (!(await askDelete(name, { message: t("confirmDelete.taskBody", { name }) }))) return;
     setBusy(true);
     try {
       if (deleteTarget === "bulk") {
@@ -218,7 +220,6 @@ export function TasksManageView() {
         if (details?.id === deleteTarget.id) setDetails(null);
         setToast(t("tasks.deleted"));
       }
-      setDeleteTarget(null);
       await reload({ silent: true });
     } catch (error) {
       setToast(deleteErrorMessage(error instanceof Error ? error.message : "NETWORK"));
@@ -327,36 +328,6 @@ export function TasksManageView() {
     patchTask(task.id, { status: action === "approve" ? "TODO" : "REJECTED" });
     setBusyId(task.id);
     const result = await decideBusinessTask({ businessId: business.id, id: task.id, action });
-    setBusyId(null);
-    if (!result.ok) {
-      patchTask(task.id, previous);
-      setToast(taskMutationMessage(result.error, t));
-      return;
-    }
-    await reload({ silent: true });
-    patchTask(task.id, null);
-  }
-
-  async function changePriority(task: Task, priority: TaskPriority) {
-    if (!business?.id) return;
-    const previous = { priority: task.priority };
-    patchTask(task.id, { priority });
-    setBusyId(task.id);
-    const result = await saveBusinessTask({
-      businessId: business.id,
-      id: task.id,
-      data: {
-        ...taskDraftPayload(draftFromTask(task, today)),
-        status: isPendingApproval(task.status)
-          ? "PENDING_APPROVAL"
-          : task.status === "REJECTED"
-            ? "REJECTED"
-            : isDoneTaskStatus(task.status)
-              ? "DONE"
-              : displayTaskStatus(task.status),
-        priority,
-      },
-    });
     setBusyId(null);
     if (!result.ok) {
       patchTask(task.id, previous);
@@ -481,10 +452,9 @@ export function TasksManageView() {
 
       <FilterBar
         testId="tasks-filters"
-        activeCount={[query, priority, employeeId, projectId, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
+        activeCount={[query, employeeId, projectId, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
         onClear={() => {
           setQuery("");
-          setPriority("");
           setEmployeeId("");
           setProjectId("");
           setStatus("");
@@ -498,12 +468,6 @@ export function TasksManageView() {
       >
         <FilterField label={t("filters.search")} wide>
           <input className={inputClass} placeholder={t("common.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
-        </FilterField>
-        <FilterField label={t("common.priority")}>
-          <select className={inputClass} value={priority} onChange={(event) => setPriority(event.target.value)}>
-            <option value="">{t("common.all")}</option>
-            {TASK_PRIORITIES.filter((item) => item !== "MEDIUM").map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
-          </select>
         </FilterField>
         {canManage ? (
           <FilterField label={t("common.employee")}>
@@ -598,7 +562,7 @@ export function TasksManageView() {
               <PrimaryButton disabled={!selectedPayable.length} onClick={() => setPaymentOpen(true)}>{t("work.receivePayment")}</PrimaryButton>
             ) : null}
             {tab !== "deleted" && canDelete ? (
-              <GhostButton onClick={() => setDeleteTarget("bulk")}>
+              <GhostButton onClick={() => void requestDelete("bulk")}>
                 <span className="inline-flex items-center gap-1 text-rose-700"><Trash2 className="h-3.5 w-3.5" />{t("tasks.deleteSelected")}</span>
               </GhostButton>
             ) : null}
@@ -607,7 +571,7 @@ export function TasksManageView() {
               {moreOpen ? (
                 <div className="absolute end-0 z-20 mt-1 w-48 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
                   {tab !== "deleted" && canDelete ? (
-                    <button type="button" className="block w-full rounded-lg px-3 py-2 text-start text-sm text-rose-700 hover:bg-rose-50" onClick={() => { setDeleteTarget("bulk"); setMoreOpen(false); }}>{t("tasks.deleteSelected")}</button>
+                    <button type="button" className="block w-full rounded-lg px-3 py-2 text-start text-sm text-rose-700 hover:bg-rose-50" onClick={() => { setMoreOpen(false); void requestDelete("bulk"); }}>{t("tasks.deleteSelected")}</button>
                   ) : null}
                   <button type="button" className="block w-full rounded-lg px-3 py-2 text-start text-sm hover:bg-slate-50" onClick={() => { setSelected([]); setMoreOpen(false); }}>{t("work.clearSelection")}</button>
                 </div>
@@ -646,7 +610,6 @@ export function TasksManageView() {
                 statusBusy={busyId === task.id}
                 onStatus={(status, statusId) => void changeStatus(task, status, statusId)}
                 onDecide={(action) => void decideStatus(task, action)}
-                onPriority={(priority) => void changePriority(task, priority)}
               />
               </div>
             ))}
@@ -665,7 +628,7 @@ export function TasksManageView() {
                       />
                     </th>
                   ) : null}
-                  {[t("work.task"), t("common.project"), t("work.participants"), t("work.dateColumn"), t("work.time"), t("common.priority"), t("common.status"), ...(canViewFinance ? [t("work.paymentStatus")] : []), t("common.actions")].map((item) => (
+                  {[t("work.task"), t("common.project"), t("work.participants"), t("work.dateColumn"), t("work.time"), t("common.status"), ...(canViewFinance ? [t("work.paymentStatus")] : []), t("common.actions")].map((item) => (
                     <th key={item} className="px-3 py-3 font-medium">{item}</th>
                   ))}
                 </tr>
@@ -708,14 +671,6 @@ export function TasksManageView() {
                       <td className="px-3 py-3 whitespace-nowrap">{taskWorkDateLabel(task)}</td>
                       <td className="px-3 py-3">{task.startTime ? `${task.startTime}${task.endTime ? `–${task.endTime}` : ""}` : task.dueDate ?? "—"}{left !== null ? ` · ${t("work.daysShort", { count: String(left) })}` : ""}</td>
                       <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
-                        <TaskPriorityPicker
-                          task={task}
-                          canEdit={canManage}
-                          busy={busyId === task.id}
-                          onPriority={(priority) => void changePriority(task, priority)}
-                        />
-                      </td>
-                      <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
                         <TaskStatusPicker
                           task={task}
                           today={today}
@@ -751,7 +706,7 @@ export function TasksManageView() {
                             </>
                           ) : null}
                           {tab !== "deleted" && canDeleteTaskRow(task) ? (
-                            <GhostButton disabled={busy} onClick={() => setDeleteTarget(task)}>
+                            <GhostButton disabled={busy} onClick={() => void requestDelete(task)}>
                               <span className="inline-flex items-center gap-1 text-rose-700"><Trash2 className="h-3.5 w-3.5" />{t("common.delete")}</span>
                             </GhostButton>
                           ) : null}
@@ -778,28 +733,12 @@ export function TasksManageView() {
             {canSetPrice ? <GhostButton onClick={() => setPriceOpen(true)}>{t("work.setAmount")}</GhostButton> : null}
             {canReceivePayment ? <PrimaryButton disabled={!selectedPayable.length} onClick={() => setPaymentOpen(true)}>{t("work.receivePayment")}</PrimaryButton> : null}
             {canDelete ? (
-              <GhostButton onClick={() => setDeleteTarget("bulk")}>
+              <GhostButton onClick={() => void requestDelete("bulk")}>
                 <span className="inline-flex items-center gap-1 text-rose-700"><Trash2 className="h-3.5 w-3.5" />{t("common.delete")}</span>
               </GhostButton>
             ) : null}
           </div>
         </div>
-      ) : null}
-
-      {deleteTarget ? (
-        <Modal title={deleteTarget === "bulk" ? t("tasks.confirmDeleteSelected") : t("tasks.confirmDeleteTitle")} onClose={() => setDeleteTarget(null)}>
-          <p className="text-sm text-slate-700">
-            {deleteTarget === "bulk"
-              ? t("work.selectedCount", { count: String(selected.length) })
-              : deleteTarget.title}
-          </p>
-          <div className="mt-5 flex justify-end gap-2">
-            <GhostButton onClick={() => setDeleteTarget(null)}>{t("common.cancel")}</GhostButton>
-            <PrimaryButton disabled={busy || (deleteTarget === "bulk" && !selected.length)} onClick={() => void confirmDelete()}>
-              {t("common.delete")}
-            </PrimaryButton>
-          </div>
-        </Modal>
       ) : null}
 
       {toast ? (

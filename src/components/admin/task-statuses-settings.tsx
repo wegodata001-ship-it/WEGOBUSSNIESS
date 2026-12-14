@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import { ColorPicker } from "@/components/admin/form-chips";
 import { Field, GhostButton, Modal, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -9,6 +10,16 @@ import type { CalendarColor } from "@/lib/admin/palette";
 import { labelOf } from "@/lib/admin/labels";
 import type { TaskStatusDefinition, TaskStatusType } from "@/types/task-status";
 import { TASK_STATUS_TYPES } from "@/types/task-status";
+
+type StatusDraft = {
+  id?: string;
+  name: string;
+  nameAr: string;
+  color: CalendarColor;
+  type: TaskStatusType;
+  isActive: boolean;
+};
+const BLANK_STATUS: StatusDraft = { name: "", nameAr: "", color: "BLUE", type: "TODO", isActive: true };
 
 export function TaskStatusesSettings({
   statuses,
@@ -22,20 +33,27 @@ export function TaskStatusesSettings({
   onReorder: (ids: string[]) => Promise<void>;
 }) {
   const { t, locale } = useI18n();
-  const [draft, setDraft] = useState<{
-    id?: string;
-    name: string;
-    nameAr: string;
-    color: CalendarColor;
-    type: TaskStatusType;
-    isActive: boolean;
-  } | null>(null);
+  const [draft, setDraft] = useState<StatusDraft | null>(null);
+  const [opened, setOpened] = useState<StatusDraft>(BLANK_STATUS);
+  const win = useWindowDraft<StatusDraft>({
+    form: "taskStatus",
+    recordId: draft?.id,
+    enabled: Boolean(draft),
+    value: draft ?? BLANK_STATUS,
+    baseline: opened,
+    onRestore: (next) => setDraft(next),
+    onClose: () => setDraft(null),
+  });
+  function openStatus(next: StatusDraft) {
+    setOpened(next);
+    setDraft(next);
+  }
   const [dragId, setDragId] = useState<string | null>(null);
 
   return (
     <>
       <div className="mb-4 flex justify-end">
-        <PrimaryButton onClick={() => setDraft({ name: "", nameAr: "", color: "BLUE", type: "TODO", isActive: true })}>
+        <PrimaryButton onClick={() => openStatus({ name: "", nameAr: "", color: "BLUE", type: "TODO", isActive: true })}>
           {t("settings.newStatus")}
         </PrimaryButton>
       </div>
@@ -48,7 +66,7 @@ export function TaskStatusesSettings({
             </div>
             <p className="mt-2 text-sm text-slate-600">{labelOf(item.type)}</p>
             <div className="mt-3">
-              <GhostButton onClick={() => setDraft({
+              <GhostButton onClick={() => openStatus({
                 id: item.id,
                 name: item.name,
                 nameAr: item.nameAr,
@@ -96,7 +114,7 @@ export function TaskStatusesSettings({
                 <td className="py-2">{labelOf(item.type)}</td>
                 <td className="py-2">{item.isActive ? t("settings.statusActive") : t("settings.statusInactive")}</td>
                 <td className="py-2">
-                  <GhostButton onClick={() => setDraft({
+                  <GhostButton onClick={() => openStatus({
                     id: item.id,
                     name: item.name,
                     nameAr: item.nameAr,
@@ -111,8 +129,9 @@ export function TaskStatusesSettings({
         </table>
       </div>
       {draft ? (
-        <Modal title={draft.id ? t("common.edit") : t("settings.newStatus")} onClose={() => setDraft(null)}>
+        <Modal title={draft.id ? t("common.edit") : t("settings.newStatus")} onClose={win.requestClose}>
           <div className="grid gap-3">
+            {win.notice}
             <Field label={t("settings.statusName")}>
               <input className={inputClass} value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
             </Field>
@@ -137,9 +156,10 @@ export function TaskStatusesSettings({
               {t("settings.statusActive")}
             </label>
           </div>
-          <div className="mt-5 flex justify-end gap-2">
-            <GhostButton onClick={() => setDraft(null)}>{t("common.cancel")}</GhostButton>
-            <PrimaryButton disabled={busy || !draft.name.trim()} onClick={() => void onSave(draft).then(() => setDraft(null))}>{t("common.save")}</PrimaryButton>
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+            {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+            <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
+            <PrimaryButton disabled={busy || !draft.name.trim()} onClick={() => void onSave(draft).then(() => { win.forget(); setDraft(null); })}>{t("common.save")}</PrimaryButton>
           </div>
         </Modal>
       ) : null}

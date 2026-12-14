@@ -6,9 +6,9 @@ import { DatePicker, Field, GhostButton, Modal, ModalSection, PrimaryButton, inp
 import { useI18n } from "@/components/providers/i18n-provider";
 import { employeeName, projectName } from "@/lib/admin/catalog";
 import { labelOf } from "@/lib/admin/labels";
-import { formatDateDisplay, meetingParticipants } from "@/lib/admin/meeting-time";
-import { isDateOnly } from "@/lib/dates/format";
+import { formatDateDisplay, formatMeetingWhen, meetingParticipants } from "@/lib/admin/meeting-time";
 import type { MessageKey } from "@/lib/i18n";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import type { Department, Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
 import {
@@ -32,17 +32,6 @@ function locationLabel(value: string, t: (key: MessageKey) => string) {
   if (value === "אצל לקוח") return t("meetings.locationClient");
   if (value === "אחר") return t("common.other");
   return value;
-}
-
-function formatMeetingDay(dateOnly: string, locale: string) {
-  if (!isDateOnly(dateOnly)) return "";
-  const [year, month, day] = dateOnly.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-IL-u-nu-latn" : "he-IL-u-nu-latn", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
 export type MeetingDraft = {
@@ -111,18 +100,24 @@ export function MeetingFormModal({
   busy: boolean;
   onChange: (next: MeetingDraft) => void;
   onClose: () => void;
-  onSave: () => void;
+  /** Resolves true when saved (the browser draft is then removed). */
+  onSave: () => void | Promise<boolean | void>;
   error?: string | null;
 }) {
   void _departments;
   const { t } = useI18n();
+  const win = useWindowDraft({ form: "meeting", recordId: draft.id, value: draft, onRestore: onChange, onClose });
+  async function save() {
+    if (await onSave()) win.markSaved();
+  }
   const locationOptions = MEETING_LOCATIONS.includes(draft.location as (typeof MEETING_LOCATIONS)[number])
     ? MEETING_LOCATIONS
     : [draft.location, ...MEETING_LOCATIONS];
 
   return (
-    <Modal title={draft.id ? t("common.edit") : t("create.meeting")} onClose={onClose}>
+    <Modal title={draft.id ? t("common.edit") : t("create.meeting")} onClose={win.requestClose}>
       <div className="grid gap-3">
+      {win.notice}
       <ModalSection title={t("modalSection.when")}>
       <div className="grid gap-3 md:grid-cols-2">
         <div className="md:col-span-2">
@@ -192,9 +187,10 @@ export function MeetingFormModal({
       </ModalSection>
       </div>
       {error ? <p className="mt-4 text-sm text-red-600">{error}</p> : null}
-      <div className="mt-5 flex justify-end gap-2">
-        <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
-        <PrimaryButton disabled={busy || !draft.title.trim()} onClick={onSave}>{busy ? t("meetings.saving") : t("meetings.save")}</PrimaryButton>
+      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+        {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+        <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
+        <PrimaryButton disabled={busy || !draft.title.trim()} onClick={() => void save()}>{busy ? t("meetings.saving") : t("meetings.save")}</PrimaryButton>
       </div>
     </Modal>
   );
@@ -231,10 +227,16 @@ export function MeetingQuickView({
   return (
     <Modal title={meeting.title} onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <p className="text-slate-600">
-          {formatMeetingDay(meeting.date, locale)}
-          <span className="ms-2" dir="ltr">{meeting.startTime}{meeting.endTime ? `–${meeting.endTime}` : ""}</span>
-        </p>
+        {(() => {
+          const when = formatMeetingWhen(meeting.date, meeting.startTime, meeting.endTime, locale);
+          return (
+            <p className="flex flex-wrap items-center gap-x-2 text-slate-600" data-testid="meeting-when">
+              <span>{when.day}</span>
+              {when.day && when.time ? <span aria-hidden className="text-slate-400">·</span> : null}
+              {when.time ? <bdi dir="ltr" className="tabular-nums">{when.time}</bdi> : null}
+            </p>
+          );
+        })()}
         <section>
           <p className="mb-1 text-xs font-medium text-slate-500">{t("meetings.participants")}</p>
           {people.length

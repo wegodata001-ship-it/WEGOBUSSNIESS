@@ -15,6 +15,7 @@ import {
 import { DEFAULT_BUSINESS_VAT_RATE } from "@/lib/finance/vat";
 import type { Business } from "@/types/business";
 import { BUSINESS_LEGAL_TYPES, type BusinessService, type BusinessSettings } from "@/types/notification";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 function saveErrorKey(code: string): MessageKey {
   if (code === "NAME_REQUIRED") return "settings.nameRequired";
@@ -307,7 +308,7 @@ export function BusinessSettingsForm({
               <GhostButton disabled={index === services.length - 1} onClick={() => moveService(index, 1)}>
                 <span className="inline-flex items-center gap-1"><ArrowDown className="h-4 w-4" /> {t("settings.down")}</span>
               </GhostButton>
-              <GhostButton onClick={() => setServices((current) => current.filter((item) => item.id !== service.id).map((item, order) => ({ ...item, order })))}>
+              <GhostButton onClick={() => void confirmDelete(service.name).then((ok) => { if (ok) setServices((current) => current.filter((item) => item.id !== service.id).map((item, order) => ({ ...item, order }))); })}>
                 <span className="inline-flex items-center gap-1"><Trash2 className="h-4 w-4" /> {t("common.delete")}</span>
               </GhostButton>
             </div>

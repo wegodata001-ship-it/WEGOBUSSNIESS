@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { ClientType } from "@/lib/clients/client-types";
+import type { ClientUseKind } from "@/lib/clients/client-usage";
 import { fetchPickers, type PickerClient, type PickerTask } from "@/lib/work-log/client";
 
-type Outcome<T> = ({ ok: true } & T) | { ok: false; error: string };
+type Outcome<T> = ({ ok: true } & T) | { ok: false; error: string; name?: string; usedBy?: ClientUseKind[] };
 
 async function post<T>(businessId: string, action: string, data: Record<string, unknown>): Promise<Outcome<T>> {
   try {
@@ -14,8 +15,10 @@ async function post<T>(businessId: string, action: string, data: Record<string, 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ businessId, action, data }),
     });
-    const payload = (await response.json().catch(() => ({}))) as T & { error?: string };
-    if (!response.ok || payload.error) return { ok: false, error: payload.error || "SAVE_FAILED" };
+    const payload = (await response.json().catch(() => ({}))) as T & { error?: string; name?: string; usedBy?: ClientUseKind[] };
+    if (!response.ok || payload.error) {
+      return { ok: false, error: payload.error || "SAVE_FAILED", name: payload.name, usedBy: payload.usedBy };
+    }
     return { ok: true, ...payload };
   } catch {
     return { ok: false, error: "NETWORK" };
@@ -28,6 +31,17 @@ export function createClientRequest(businessId: string, name: string, clientType
 
 export function setClientTypesRequest(businessId: string, clientId: string, clientTypes: ClientType[]) {
   return post<{ id: string }>(businessId, "setClientTypes", { clientId, clientTypes });
+}
+
+export type ClientUsageRow = { clientId: string; name: string; usedBy: ClientUseKind[] };
+
+/** Clients this person may fix / delete, with what still uses each. */
+export function clientUsageRequest(businessId: string) {
+  return post<{ clients: ClientUsageRow[] }>(businessId, "clientUsage", {});
+}
+
+export function updateClientRequest(businessId: string, clientId: string, name: string, clientTypes: ClientType[]) {
+  return post<{ id: string; name: string; clientTypes: ClientType[] }>(businessId, "updateClient", { clientId, name, clientTypes });
 }
 
 export function createProjectRequest(businessId: string, input: { name: string; clientId: string | null; clientName: string }) {

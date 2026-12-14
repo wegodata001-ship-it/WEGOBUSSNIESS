@@ -16,6 +16,7 @@ import { labelOf } from "@/lib/admin/labels";
 import { getI18nLocale, translate } from "@/lib/i18n";
 import { formatIls } from "@/lib/finance/money";
 import { BUSINESS_DOC_KINDS, type BusinessDocKind, type BusinessDocumentRecord } from "@/types/business-doc";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 export function DocumentsHub() {
   const { t } = useI18n();
@@ -66,6 +67,7 @@ export function DocumentsHub() {
 
   async function act(action: string, doc: BusinessDocumentRecord) {
     if (!business?.id) return;
+    if (action === "deleteBusinessDoc" && !(await confirmDelete(doc.title || doc.number))) return;
     setBusy(true);
     try {
       const result = await mutateBusiness({ businessId: business.id, action, id: doc.id });

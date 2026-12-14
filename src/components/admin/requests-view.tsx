@@ -5,7 +5,9 @@ import { Truck } from "lucide-react";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { DateField } from "@/components/ui/date-fields";
 import { EmptyState } from "@/components/ui/empty-state";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import { Spinner } from "@/components/ui/spinner";
 import { mutateBusiness } from "@/lib/admin/api";
 import { employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
@@ -26,6 +28,28 @@ export function RequestsView() {
   const [requestDate, setRequestDate] = useState(today);
   const [busy, setBusy] = useState(false);
   const [response, setResponse] = useState<Record<string, string>>({});
+  const win = useWindowDraft({
+    form: "request",
+    recordId: "new",
+    enabled: open,
+    value: { title, details, type, amount, requestDate },
+    baseline: { title: "", details: "", type: "OTHER", amount: "", requestDate: today },
+    onRestore: (draft) => {
+      setTitle(draft.title);
+      setDetails(draft.details);
+      setType(draft.type);
+      setAmount(draft.amount);
+      setRequestDate(draft.requestDate || today);
+    },
+    onClose: () => {
+      setOpen(false);
+      setTitle("");
+      setDetails("");
+      setType("OTHER");
+      setAmount("");
+      setRequestDate(today);
+    },
+  });
 
   if (loading) return <Spinner label={t("requests.loading")} />;
 
@@ -38,9 +62,13 @@ export function RequestsView() {
         action: "createRequest",
         data: { title, details, type, amount: amount ? Number(amount) : null, requestDate },
       });
+      win.forget();
       setOpen(false);
       setTitle("");
       setDetails("");
+      setType("OTHER");
+      setAmount("");
+      setRequestDate(today);
       await reload();
     } finally {
       setBusy(false);
@@ -109,8 +137,9 @@ export function RequestsView() {
       )}
 
       {open ? (
-        <Modal title={t("requests.new")} onClose={() => setOpen(false)}>
+        <Modal title={t("requests.new")} onClose={win.requestClose}>
           <div className="grid gap-3">
+            {win.notice}
             <Field label={t("common.type")}>
               <select className={inputClass} value={type} onChange={(event) => setType(event.target.value)}>
                 {REQUEST_TYPES.map((item) => <option key={item} value={item}>{labelOf(item)}</option>)}
@@ -118,10 +147,11 @@ export function RequestsView() {
             </Field>
             <Field label={t("docs.title")}><input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} /></Field>
             <Field label={t("requests.details")}><textarea className={`${inputClass} h-24 py-2`} value={details} onChange={(event) => setDetails(event.target.value)} /></Field>
-            <Field label={t("common.date")}><input className={inputClass} value={requestDate} onChange={(event) => setRequestDate(event.target.value)} /></Field>
+            <Field label={t("common.date")}><DateField value={requestDate} today={today} onChange={(next) => setRequestDate(next || today)} /></Field>
             <Field label={t("requests.amountOptional")}><input className={inputClass} value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
-            <div className="flex justify-end gap-2">
-              <GhostButton onClick={() => setOpen(false)}>{t("common.cancel")}</GhostButton>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+              <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
               <PrimaryButton disabled={busy} onClick={() => void create()}>{t("common.send")}</PrimaryButton>
             </div>
           </div>

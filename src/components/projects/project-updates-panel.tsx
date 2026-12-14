@@ -18,6 +18,8 @@ import { parseDurationInput } from "@/lib/work-log/rules";
 import type { MessageKey } from "@/lib/i18n/types";
 import type { Employee } from "@/types/employee";
 import type { Task } from "@/types/task";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 export type ProjectUpdatesState = {
   fixes: ProjectFix[];
@@ -101,6 +103,36 @@ export function ProjectUpdatesPanel({
   const { t, locale } = useI18n();
   const [fixDraft, setFixDraft] = useState<FixDraft | null>(null);
   const [releaseDraft, setReleaseDraft] = useState<ReleaseDraft | null>(null);
+  const blankFix: FixDraft = { date: today, description: "", doerEmployeeId: myEmployeeId ?? "", duration: "", taskId: "" };
+  const blankRelease: ReleaseDraft = { date: today, name: "", notes: "", link: "", fixIds: [], file: null };
+  const fixWin = useWindowDraft<FixDraft>({
+    form: "projectFix",
+    recordId: projectId,
+    enabled: Boolean(fixDraft),
+    value: fixDraft ?? blankFix,
+    baseline: blankFix,
+    onRestore: (draft) => setFixDraft(draft),
+    onClose: () => setFixDraft(null),
+  });
+  // The attached document is never part of the draft — only the typed fields.
+  const { file: _releaseFile, ...releaseFields } = releaseDraft ?? blankRelease;
+  void _releaseFile;
+  const { file: _blankFile, ...blankReleaseFields } = blankRelease;
+  void _blankFile;
+  const releaseWin = useWindowDraft<Omit<ReleaseDraft, "file">>({
+    form: "projectRelease",
+    recordId: projectId,
+    enabled: Boolean(releaseDraft),
+    value: releaseFields,
+    baseline: blankReleaseFields,
+    // Fixes taken by another release since the draft was written are left out.
+    onRestore: (draft) => setReleaseDraft((current) => ({
+      ...draft,
+      fixIds: draft.fixIds.filter((id) => unassignedFixes(updates?.fixes ?? []).some((fix) => fix.id === id)),
+      file: current?.file ?? null,
+    })),
+    onClose: () => setReleaseDraft(null),
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -154,6 +186,7 @@ export function ProjectUpdatesPanel({
       setError(errorText(failure));
       return;
     }
+    fixWin.forget();
     setFixDraft(null);
     await reload();
   }
@@ -180,6 +213,7 @@ export function ProjectUpdatesPanel({
         setError(errorText(payload.error || "FAILED"));
         return;
       }
+      releaseWin.forget();
       setReleaseDraft(null);
       await reload();
     } catch {
@@ -190,7 +224,7 @@ export function ProjectUpdatesPanel({
   }
 
   async function remove(kind: "fix" | "release", id: string, label: string) {
-    if (!window.confirm(t(kind === "release" ? "pc.updates.deleteReleaseConfirm" : "pc.updates.deleteFixConfirm", { name: label }))) return;
+    if (!(await confirmDelete(label))) return;
     setBusy(true);
     setError("");
     const failure = await postJson({ action: "delete", kind, id });
@@ -344,10 +378,11 @@ export function ProjectUpdatesPanel({
       {fixDraft ? (
         <Modal
           title={t("pc.updates.addFix")}
-          onClose={() => setFixDraft(null)}
+          onClose={fixWin.requestClose}
           footer={
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <GhostButton onClick={() => setFixDraft(null)}>{t("common.cancel")}</GhostButton>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
+              {fixWin.unsavedLabel ? <div className="sm:me-auto">{fixWin.unsavedLabel}</div> : null}
+              <GhostButton onClick={fixWin.requestClose}>{t("common.cancel")}</GhostButton>
               <PrimaryButton disabled={busy || !fixDraft.description.trim() || durationInvalid} onClick={() => void saveFix()}>
                 {busy ? t("work.saving") : t("common.save")}
               </PrimaryButton>
@@ -355,6 +390,7 @@ export function ProjectUpdatesPanel({
           }
         >
           <div className="grid gap-4 md:grid-cols-2" data-testid="fix-form">
+            {fixWin.notice ? <div className="md:col-span-2">{fixWin.notice}</div> : null}
             <Field label={t("pc.updates.date")}>
               <DateField value={fixDraft.date} today={today} onChange={(date) => setFixDraft({ ...fixDraft, date: date || today })} />
             </Field>
@@ -387,12 +423,12 @@ export function ProjectUpdatesPanel({
       {releaseDraft ? (
         <Modal
           title={t("pc.updates.addRelease")}
-          onClose={() => setReleaseDraft(null)}
+          onClose={releaseWin.requestClose}
           footer={
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-              {!docOk ? <p className="text-xs text-slate-500 sm:me-auto">{t("pc.updates.docNeededHint")}</p> : null}
+              {!docOk ? <p className="text-xs text-slate-500 sm:me-auto">{t("pc.updates.docNeededHint")}</p> : releaseWin.unsavedLabel ? <div className="sm:me-auto">{releaseWin.unsavedLabel}</div> : null}
               <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                <GhostButton onClick={() => setReleaseDraft(null)}>{t("common.cancel")}</GhostButton>
+                <GhostButton onClick={releaseWin.requestClose}>{t("common.cancel")}</GhostButton>
                 <PrimaryButton disabled={busy || !docOk || !releaseDraft.name.trim()} onClick={() => void saveRelease()}>
                   {busy ? t("work.saving") : t("common.save")}
                 </PrimaryButton>
@@ -401,6 +437,7 @@ export function ProjectUpdatesPanel({
           }
         >
           <div className="grid gap-4 md:grid-cols-2" data-testid="release-form">
+            {releaseWin.notice ? <div className="md:col-span-2">{releaseWin.notice}</div> : null}
             <Field label={t("pc.updates.date")}>
               <DateField value={releaseDraft.date} today={today} onChange={(date) => setReleaseDraft({ ...releaseDraft, date: date || today })} />
             </Field>

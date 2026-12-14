@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { MeetingFormModal, MeetingQuickView, draftFromMeeting, emptyMeetingDraft, type MeetingDraft } from "@/components/admin/meeting-modals";
-import { MeetingTimeGrid } from "@/components/admin/meeting-time-grid";
+import { CalendarLegend, MeetingTimeGrid, calendarEventStyle } from "@/components/admin/meeting-time-grid";
 import { TaskFormModal, emptyTaskDraft, draftFromTask, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { GhostButton, Modal, PrimaryButton } from "@/components/admin/ui";
 import { DateField } from "@/components/ui/date-fields";
@@ -14,7 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { deleteBusinessMeeting, meetingMutationMessage, mutateBusiness, saveBusinessMeeting, saveBusinessTask, taskMutationMessage } from "@/lib/admin/api";
 import { meetingToEvent, taskToEvent, type CalendarEvent } from "@/lib/admin/calendar-events";
 import { employeeName, projectName, useBusinessCatalog } from "@/lib/admin/catalog";
-import { CALENDAR_COLOR_META, asCalendarColor, colorByIndex } from "@/lib/admin/palette";
+import { CALENDAR_COLOR_META, asCalendarColor, colorByIndex, employeeColorMap, warmEventTone } from "@/lib/admin/palette";
 import {
   formatDateDisplay,
   meetingParticipants,
@@ -30,6 +30,7 @@ import type { Project } from "@/types/department";
 import type { Employee } from "@/types/employee";
 import type { Meeting } from "@/types/meeting";
 import type { Task } from "@/types/task";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 type CalendarView = "month" | "week" | "day" | "three" | "agenda";
 
@@ -258,11 +259,12 @@ export function MeetingsView() {
     setBusy(false);
     if (!result.ok) {
       setFormError(meetingMutationMessage(result.error, t));
-      return;
+      return false;
     }
     setDraft(null);
     setToast(t("meetings.saved"));
     await reload({ silent: true });
+    return true;
   }
 
   async function persistMeeting(meeting: Meeting, patch: Record<string, unknown>) {
@@ -299,6 +301,7 @@ export function MeetingsView() {
 
   async function removeMeeting(meeting: Meeting) {
     if (!business?.id) return;
+    if (!(await confirmDelete(meeting.title))) return;
     setBusy(true);
     const result = await deleteBusinessMeeting(business.id, meeting.id);
     setBusy(false);
@@ -455,6 +458,7 @@ export function MeetingsView() {
               anchor={anchor}
               today={today}
               events={filtered}
+              employees={data.employees}
               onDay={(date) => {
                 setAnchor(date);
                 setView("day");
@@ -481,6 +485,10 @@ export function MeetingsView() {
               onSlot={canCreate ? openCreate : canCreateTask ? openTaskCreate : () => undefined}
               onSelect={openEvent}
               onMove={(event, date, startTime, endTime) => void persistEvent(event, date, startTime, endTime)}
+              onDayOpen={(date) => {
+                setAnchor(date);
+                setView("day");
+              }}
             />
           )}
         </div>
@@ -512,7 +520,7 @@ export function MeetingsView() {
           busy={busy}
           onChange={setDraft}
           onClose={() => setDraft(null)}
-          onSave={() => void saveDraft()}
+          onSave={() => saveDraft()}
           error={formError}
         />
       ) : null}
@@ -582,8 +590,7 @@ export function MeetingsView() {
               setToast(t("tasks.forbidden"));
               return;
             }
-            if (!window.confirm(`${t("tasks.confirmDeleteTitle")}\n${quickTask.title}`)) return;
-            void mutateBusiness({ businessId: business.id, action: "deleteTask", id: quickTask.id }).then(() => {
+            void confirmDelete(quickTask.title, { message: t("confirmDelete.taskBody", { name: quickTask.title }) }).then(async (ok) => { if (!ok) return; await mutateBusiness({ businessId: business.id, action: "deleteTask", id: quickTask.id }).then(() => {
               setQuickTask(null);
               return reload({ silent: true });
             }).catch((error: unknown) => {
@@ -596,7 +603,7 @@ export function MeetingsView() {
                         : code === "FORBIDDEN" ? t("tasks.forbidden")
                           : t("tasks.network"),
               );
-            });
+            }); });
           }}
         />
       ) : null}
@@ -724,19 +731,24 @@ function MonthGrid({
   anchor,
   today,
   events,
+  employees,
   onDay,
   onSelect,
 }: {
   anchor: string;
   today: string;
   events: CalendarEvent[];
+  employees: Employee[];
   onDay: (date: string) => void;
   onSelect: (event: CalendarEvent) => void;
 }) {
   const { t } = useI18n();
+  const colors = employeeColorMap(employees.map((employee) => employee.id));
   const weekLetters = [t("cal.sun"), t("cal.mon"), t("cal.tue"), t("cal.wed"), t("cal.thu"), t("cal.fri"), t("cal.sat")];
   const cells = monthCells(anchor);
   return (
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+    <CalendarLegend />
     <div className="grid min-h-0 flex-1 grid-cols-7 overflow-hidden rounded-2xl border border-slate-200 bg-white">
       {weekLetters.map((day) => (
         <div key={day} className="border-b border-s border-slate-100 bg-slate-50 px-2 py-2 text-center text-xs font-medium text-slate-500">
@@ -748,26 +760,34 @@ function MonthGrid({
         const shown = dayMeetings.slice(0, 3);
         const extra = dayMeetings.length - shown.length;
         return (
-          <div key={cell ?? `e-${index}`} className={`min-h-28 border-b border-s border-slate-100 p-1.5 ${cell === today ? "bg-sky-50" : ""}`}>
+          <div key={cell ?? `e-${index}`} className={`min-h-28 min-w-0 border-b border-s border-slate-100 p-1.5 ${cell === today ? "bg-[rgb(229_169_60/0.1)]" : ""}`}>
             {cell ? (
               <>
-                <button type="button" onClick={() => onDay(cell)} className={`mb-1 h-7 w-7 rounded-full text-sm ${cell === today ? "bg-[var(--brand-primary)] font-semibold text-white" : "text-slate-700"}`}>
+                <button type="button" onClick={() => onDay(cell)} className={`mb-1 h-7 w-7 rounded-full text-sm tabular-nums ${cell === today ? "bg-[var(--brand-primary)] font-bold text-white" : "text-slate-700 hover:bg-slate-100"}`}>
                   {Number(cell.slice(8))}
                 </button>
                 <div className="space-y-1">
-                  {shown.map((event) => (
-                    <button
-                      key={`${event.kind}-${event.id}`}
-                      type="button"
-                      onClick={() => onSelect(event)}
-                      className={`block w-full truncate rounded-lg border-s-2 px-1.5 py-0.5 text-start text-[11px] ${CALENDAR_COLOR_META[event.color].bg} ${CALENDAR_COLOR_META[event.color].text} ${CALENDAR_COLOR_META[event.color].border}`}
-                    >
-                      <span dir="ltr">{event.startTime}</span> {event.title}
-                    </button>
-                  ))}
+                  {shown.map((event) => {
+                    const owner = event.people.find((id) => colors.has(id));
+                    const hex = owner ? colors.get(owner)! : warmEventTone(event.color).hex;
+                    return (
+                      <button
+                        key={`${event.kind}-${event.id}`}
+                        type="button"
+                        onClick={() => onSelect(event)}
+                        title={`${event.startTime} ${event.title}`}
+                        className={`flex w-full min-w-0 items-center gap-1 overflow-hidden rounded-md px-1.5 py-0.5 text-start text-[11px] ${event.kind === "task" ? "text-slate-900 dark:text-slate-100" : ""}`}
+                        style={calendarEventStyle(event.kind, hex)}
+                        data-kind={event.kind}
+                      >
+                        <span className="shrink-0 font-semibold tabular-nums" dir="ltr">{event.startTime}</span>
+                        <span className="min-w-0 truncate">{event.title}</span>
+                      </button>
+                    );
+                  })}
                   {extra > 0 ? (
-                    <button type="button" onClick={() => onDay(cell)} className="text-[11px] text-slate-500">
-                      {t("meetings.moreMeetings", { count: String(extra) })}
+                    <button type="button" onClick={() => onDay(cell)} className="inline-flex h-5 items-center rounded-full bg-[var(--brand-primary)] px-2 text-[11px] font-bold text-white hover:brightness-110" data-testid="calendar-month-more">
+                      {t("meetings.moreCount", { count: String(extra) })}
                     </button>
                   ) : null}
                 </div>
@@ -776,6 +796,7 @@ function MonthGrid({
           </div>
         );
       })}
+    </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { Field, GhostButton, PrimaryButton, inputClass } from "@/components/admin/ui";
@@ -49,6 +50,16 @@ export function EmployeeTaskSheet({
   const [scheduledDate, setScheduledDate] = useState(task.scheduledDate || task.startDate || task.dueDate || "");
   const [startTime, setStartTime] = useState(task.startTime || "");
   const [notes, setNotes] = useState(task.description || "");
+  // Date and time save at once; the note waits for "save note", so it is kept as a draft.
+  const win = useWindowDraft({
+    form: "taskNote",
+    recordId: task.id,
+    enabled: canWork,
+    value: { notes },
+    baseline: { notes: task.description || "" },
+    onRestore: (draft) => setNotes(draft.notes),
+    onClose,
+  });
 
   useEffect(() => {
     setScheduledDate(task.scheduledDate || task.startDate || task.dueDate || "");
@@ -56,27 +67,20 @@ export function EmployeeTaskSheet({
     setNotes(task.description || "");
   }, [task]);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const progress = progressFromStatus(task.status);
   const status = displayTaskStatus(task.status);
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-end">
-      <button type="button" className="absolute inset-0 bg-slate-900/30" aria-label={t("common.close")} onClick={onClose} />
+      <div aria-hidden className="absolute inset-0 bg-slate-900/30" data-window-backdrop />
       <aside className="relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-xl lg:h-full lg:max-h-none lg:max-w-md lg:rounded-none">
         <div className="modal-head flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div>
             <p className="text-xs text-slate-500">{t("work.taskDetails")}</p>
             <h2 className="text-lg font-semibold text-[#0F172A]">{task.title}</h2>
           </div>
-          <button type="button" onClick={onClose} className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-50">
+          <button type="button" onClick={win.requestClose} className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-50">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -140,11 +144,15 @@ export function EmployeeTaskSheet({
               </select>
             </Field>
           </div>
+          {win.notice}
           <Field label={t("common.notes")}>
             <textarea className={`${inputClass} h-28 py-2`} value={notes} disabled={!canWork} onChange={(event) => setNotes(event.target.value)} />
           </Field>
           {canWork ? (
-            <GhostButton onClick={() => onSaveWork({ description: notes })}>{t("work.saveNote")}</GhostButton>
+            <div className="flex flex-wrap items-center gap-2">
+              <GhostButton onClick={() => onSaveWork({ description: notes })}>{t("work.saveNote")}</GhostButton>
+              {win.unsavedLabel}
+            </div>
           ) : null}
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
         </div>
@@ -165,7 +173,7 @@ export function EmployeeTaskSheet({
             <Link href={`/tasks?taskId=${task.id}`} className="inline-flex h-10 items-center rounded-xl border border-slate-200 px-3 text-sm font-medium text-slate-700">
               {t("work.openFull")}
             </Link>
-            <GhostButton onClick={onClose}>{t("common.close")}</GhostButton>
+            <GhostButton onClick={win.requestClose}>{t("common.close")}</GhostButton>
           </div>
         </div>
       </aside>

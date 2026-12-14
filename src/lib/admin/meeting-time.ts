@@ -2,8 +2,11 @@ import { DEFAULT_TIMEZONE } from "@/lib/env";
 import { isDateOnly, isTimeOnly, shiftDateOnly, type DateOnly, type TimeOnly } from "@/lib/dates/format";
 import type { Meeting } from "@/types/meeting";
 
-export const CALENDAR_HOUR_START = 7;
-export const CALENDAR_HOUR_END = 22;
+/** The whole day is reachable; the grid opens scrolled to the working hours (see WORK_HOUR_*). */
+export const CALENDAR_HOUR_START = 0;
+export const CALENDAR_HOUR_END = 23;
+export const WORK_HOUR_START = 8;
+export const WORK_HOUR_END = 18;
 export const PX_PER_HOUR = 72;
 export const SNAP_MINUTES = 15;
 
@@ -225,4 +228,23 @@ export function rangeTitle(view: "month" | "week" | "day" | "three" | "agenda", 
 
 export function nowClock(timeZone = DEFAULT_TIMEZONE) {
   return dateTimeInZone(new Date(), timeZone);
+}
+
+/**
+ * "יום שני, 14 בדצמבר" and "10:00–11:00" for a meeting's details, kept apart
+ * (shown as "יום שני, 14 בדצמבר · 10:00–11:00"; the time stays left-to-right).
+ */
+export function formatMeetingWhen(dateOnly: string, startTime: string | null | undefined, endTime: string | null | undefined, locale: string) {
+  let day = "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateOnly)) {
+    const [year, month, date] = dateOnly.split("-").map(Number);
+    day = new Intl.DateTimeFormat(locale === "ar" ? "ar-IL-u-nu-latn" : "he-IL-u-nu-latn", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(year, month - 1, date, 12)));
+  }
+  const time = startTime ? `${startTime}${endTime ? `–${endTime}` : ""}` : "";
+  return { day, time, text: [day, time].filter(Boolean).join(" · ") };
 }

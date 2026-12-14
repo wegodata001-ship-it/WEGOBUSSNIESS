@@ -10,6 +10,7 @@ import { displayTaskStatus, TASK_WRITE_STATUSES, type Task, type TaskWriteStatus
 import type { Employee } from "@/types/employee";
 import type { Project } from "@/types/department";
 import { DateField } from "@/components/ui/date-fields";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 function progressFromStatus(status: string) {
   if (status === "DONE" || status === "COMPLETED") return 100;
@@ -72,32 +73,36 @@ export function WorkTaskPanel({
   const { t } = useI18n();
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // Compared with the task as stored: once a save lands, the draft goes away by itself.
+  const win = useWindowDraft({
+    form: "taskQuickEdit",
+    recordId: task.id,
+    enabled: canManage,
+    value: draft,
+    baseline: draftFromWorkTask(task),
+    onRestore: onChange,
+    onClose,
+  });
 
   const project = projects.find((item) => item.id === (draft.projectId || task.projectId));
   const client = project?.clientName?.trim() || "—";
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end">
-      <button type="button" className="absolute inset-0 bg-slate-900/30" aria-label={t("common.close")} onClick={onClose} />
+      <div aria-hidden className="absolute inset-0 bg-slate-900/30" data-window-backdrop />
       <aside className={`relative flex h-full w-full max-w-md flex-col bg-white shadow-xl transition ${mounted ? "translate-x-0" : "translate-x-4"}`}>
         <div className="modal-head flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div>
             <p className="text-xs text-slate-500">{t("work.quickEdit")}</p>
             <h2 className="text-lg font-semibold text-[#0F172A]">{t("work.task")}</h2>
           </div>
-          <button type="button" onClick={onClose} className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-50">
+          <button type="button" onClick={win.requestClose} className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-50">
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {win.notice}
           <Field label={t("work.taskName")}>
             <input className={inputClass} value={draft.title} disabled={!canManage} onChange={(event) => onChange({ ...draft, title: event.target.value })} />
           </Field>
@@ -164,8 +169,9 @@ export function WorkTaskPanel({
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-4">
           <Link href={`/tasks?taskId=${task.id}`} className="text-sm font-medium text-[var(--brand-primary)]">{t("work.fullPage")}</Link>
-          <div className="flex gap-2">
-            <GhostButton onClick={onClose}>{t("common.cancel")}</GhostButton>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {win.unsavedLabel}
+            <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
             {canManage ? <PrimaryButton disabled={busy || !draft.title.trim()} onClick={onSave}>{t("common.save")}</PrimaryButton> : null}
           </div>
         </div>

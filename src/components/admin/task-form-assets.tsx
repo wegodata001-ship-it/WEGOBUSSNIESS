@@ -17,6 +17,7 @@ import {
 import { reviveSessionDates } from "@/lib/session/serialize";
 import type { TaskAttachment, TaskLink } from "@/types/task";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { confirmDelete } from "@/components/ui/confirm-delete";
 
 export type FormFileItem = {
   key: string;
@@ -112,7 +113,7 @@ export function TaskFormAssets({
 
   async function removeFile(item: FormFileItem) {
     if (item.attachmentId) {
-      if (!window.confirm(t("work.confirmDeleteFile"))) return;
+      if (!(await confirmDelete(item.name))) return;
       if (!taskId) return;
       const result = await deleteTaskAttachment({ businessId, taskId, attachmentId: item.attachmentId });
       if (!result.ok) {
@@ -125,7 +126,7 @@ export function TaskFormAssets({
 
   async function removeLink(item: FormLinkItem) {
     if (item.linkId) {
-      if (!window.confirm(t("work.confirmDeleteLink"))) return;
+      if (!(await confirmDelete(item.title || item.url))) return;
       if (!taskId) return;
       const result = await deleteTaskLink({ businessId, taskId, linkId: item.linkId });
       if (!result.ok) {

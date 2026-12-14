@@ -4,6 +4,7 @@ import { Building2, Home, LogIn, MapPin, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 import { GEO_TIMEOUT_MS } from "@/lib/attendance/workplace";
 import { fetchPickers, type PickerClient } from "@/lib/work-log/client";
 import type { GeoStatus, Workplace } from "@/types/work-hours";
@@ -76,6 +77,18 @@ export function ClockInModal({
   const [clientText, setClientText] = useState("");
   const [shareLocation, setShareLocation] = useState(true);
   const [locating, setLocating] = useState(false);
+  // Only the typed text is kept as a draft — never the place choice or the location.
+  const win = useWindowDraft({
+    form: "clockIn",
+    recordId: "note",
+    value: { clientText },
+    onRestore: (draft) => {
+      setClientText(draft.clientText);
+      // The text is the client typed for "at a client": show it there.
+      if (draft.clientText) setWorkplace("CLIENT");
+    },
+    onClose: onCancel,
+  });
 
   useEffect(() => {
     if (workplace !== "CLIENT" || clients) return;
@@ -103,6 +116,7 @@ export function ClockInModal({
       workplaceClientName: workplace === "CLIENT" ? (picked?.name ?? clientText.trim()) || null : null,
       ...location,
     });
+    win.forget();
   }
 
   const working = busy || locating;
@@ -110,10 +124,11 @@ export function ClockInModal({
   return (
     <Modal
       title={t("attendance.workplace.title")}
-      onClose={working ? () => undefined : onCancel}
+      onClose={working ? () => undefined : win.requestClose}
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <GhostButton disabled={working} onClick={onCancel}>{t("attendance.cancel")}</GhostButton>
+          {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+          <GhostButton disabled={working} onClick={win.requestClose}>{t("attendance.cancel")}</GhostButton>
           <PrimaryButton disabled={working} onClick={() => void confirm()}>
             <span className="inline-flex items-center gap-1.5">
               <LogIn className="h-4 w-4" />
@@ -124,6 +139,7 @@ export function ClockInModal({
       }
     >
       <div className="space-y-4" data-testid="clock-in-modal">
+        {win.notice}
         <div>
           <p className="mb-2 text-sm font-medium text-slate-700">{t("attendance.workplace.label")}</p>
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={t("attendance.workplace.label")}>

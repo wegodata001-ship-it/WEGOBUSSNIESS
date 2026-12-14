@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Share, SquarePlus, X } from "lucide-react";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -77,14 +77,6 @@ export function InstallAppButton({
 function IosInstallDialog({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const steps = [
     { icon: Share, text: t("pwa.iosStepShare") },
     { icon: SquarePlus, text: t("pwa.iosStepAdd") },
@@ -92,7 +84,7 @@ function IosInstallDialog({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center" data-testid="ios-install-dialog">
-      <button type="button" className="absolute inset-0 bg-slate-900/50" aria-label={t("common.close")} onClick={onClose} />
+      <div aria-hidden className="absolute inset-0 bg-slate-900/50" data-window-backdrop />
       <div
         role="dialog"
         aria-modal="true"

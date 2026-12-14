@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { ConfirmDeleteHost } from "@/components/ui/confirm-delete";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/components/providers/auth-provider";
 import { MobileNav } from "@/components/layout/mobile-nav";
@@ -67,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <MobileNav onMore={() => setMenuOpen(true)} />
           </div>
         </div>
+        <ConfirmDeleteHost />
       </NotificationProvider>
     </RouteGuard>
   );

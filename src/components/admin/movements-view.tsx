@@ -16,6 +16,7 @@ import { todayInTimeZone } from "@/lib/dates/format";
 import { PAYMENT_METHODS, type PaymentMethod } from "@/types/payment";
 import type { MovementType } from "@/types/movement";
 import { DateField } from "@/components/ui/date-fields";
+import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 export function MovementsView() {
   const { t } = useI18n();
@@ -28,7 +29,7 @@ export function MovementsView() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [draft, setDraft] = useState({
+  const blankMovement = {
     type: "INCOME" as MovementType,
     amount: "",
     date: today,
@@ -37,6 +38,19 @@ export function MovementsView() {
     description: "",
     paymentMethod: "" as PaymentMethod | "",
     note: "",
+  };
+  const [draft, setDraft] = useState(blankMovement);
+  const win = useWindowDraft({
+    form: "movement",
+    recordId: "new",
+    enabled: open,
+    value: draft,
+    baseline: blankMovement,
+    onRestore: setDraft,
+    onClose: () => {
+      setOpen(false);
+      setDraft(blankMovement);
+    },
   });
 
   const liveIds = useMemo(() => ({
@@ -81,7 +95,9 @@ export function MovementsView() {
       setError(payload.error === "FORBIDDEN" ? t("pay.forbidden") : t("pay.failed"));
       return;
     }
+    win.forget();
     setOpen(false);
+    setDraft(blankMovement);
     await reload({ silent: true });
   }
 
@@ -130,8 +146,9 @@ export function MovementsView() {
       )}
 
       {open ? (
-        <Modal title={t("move.new")} onClose={() => setOpen(false)}>
+        <Modal title={t("move.new")} onClose={win.requestClose}>
           <div className="grid gap-3">
+            {win.notice}
             <div className="flex gap-2">
               {(["INCOME", "EXPENSE"] as MovementType[]).map((type) => (
                 <button
@@ -176,8 +193,9 @@ export function MovementsView() {
             </Field>
           </div>
           {error ? <p className="mt-3 text-sm text-red-600">{error}</p> : null}
-          <div className="mt-5 flex justify-end gap-2">
-            <GhostButton onClick={() => setOpen(false)}>{t("common.cancel")}</GhostButton>
+          <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+            {win.unsavedLabel ? <div className="me-auto">{win.unsavedLabel}</div> : null}
+            <GhostButton onClick={win.requestClose}>{t("common.cancel")}</GhostButton>
             <PrimaryButton disabled={busy || !draft.amount} onClick={() => void save()}>{t("move.save")}</PrimaryButton>
           </div>
         </Modal>
