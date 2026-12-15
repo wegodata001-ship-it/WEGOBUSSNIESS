@@ -25,6 +25,8 @@ import { PaymentModal } from "@/components/tasks/payment-modal";
 import { PriceModal } from "@/components/tasks/price-modal";
 import { TaskDetailDrawer } from "@/components/tasks/task-detail-drawer";
 import { TaskWorkCard } from "@/components/tasks/task-work-card";
+import { TaskTimeCell } from "@/components/tasks/task-time";
+import { taskTableDateLabel } from "@/lib/tasks/task-schedule";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { clientTypesOf } from "@/lib/clients/client-types";
 import { formatIls, money } from "@/lib/finance/money";
@@ -44,8 +46,8 @@ import { statusDefinitionName } from "@/lib/admin/task-status-label";
 import { filterStatusChips, taskMatchesStatusFilter } from "@/lib/admin/task-status-resolve";
 import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask, taskParticipantIds } from "@/lib/admin/task-team";
-import { taskMatchesDateFilters, taskWorkDateLabel } from "@/lib/admin/task-date-filter";
-import { daysBetween, isArchivedTaskStatus, isOverdue, isTaskWorkDone } from "@/lib/admin/time";
+import { taskMatchesDateFilters } from "@/lib/admin/task-date-filter";
+import { isArchivedTaskStatus, isOverdue, isTaskWorkDone } from "@/lib/admin/time";
 import { listDeletedBusinessTasks } from "@/lib/data/tasks";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { startTask, finishTask } from "@/lib/tasks/actions";
@@ -656,6 +658,8 @@ export function TasksManageView() {
                 canManage={canManage}
                 canChangeStatus={canChangeStatus(task)}
                 onUndoDone={canUndoDone(task) ? () => undoFromTag(task) : undefined}
+                canEditTimes={tab !== "deleted" && canUndoDone(task)}
+                onTimesSaved={() => void reload({ silent: true })}
                 statusBusy={busyId === task.id}
                 onStatus={(status, statusId) => void changeStatus(task, status, statusId)}
                 onDecide={(action) => void decideStatus(task, action)}
@@ -684,8 +688,6 @@ export function TasksManageView() {
               </thead>
               <tbody>
                 {rows.map((task) => {
-                  // A repeating task has no single deadline: no "days left" from its first day.
-                  const left = task.dueDate && !isRepeating(task.repeat) ? daysBetween(today, task.dueDate) : null;
                   return (
                     <tr key={task.id} className="border-t border-slate-100 hover:bg-slate-50/70">
                       {canSelectRows ? (
@@ -721,8 +723,17 @@ export function TasksManageView() {
                           <CollaboratorAvatars employees={data.employees} ids={task.collaboratorIds} />
                         </div>
                       </td>
-                      <td className="px-3 py-3 whitespace-nowrap">{taskWorkDateLabel(task)}</td>
-                      <td className="px-3 py-3">{task.startTime ? `${task.startTime}${task.endTime ? `–${task.endTime}` : ""}` : task.dueDate ?? "—"}{left !== null ? ` · ${t("work.daysShort", { count: String(left) })}` : ""}</td>
+                      <td className="px-3 py-3 whitespace-nowrap"><bdi dir="ltr" className="tabular-nums">{taskTableDateLabel(task, today)}</bdi></td>
+                      <td className="px-3 py-3">
+                        <TaskTimeCell
+                          task={task}
+                          day={today}
+                          today={today}
+                          businessId={business?.id}
+                          canEdit={tab !== "deleted" && canUndoDone(task)}
+                          onSaved={() => void reload({ silent: true })}
+                        />
+                      </td>
                       <td className="px-3 py-3" onClick={(event) => event.stopPropagation()}>
                         <TaskStatusPicker
                           task={task}

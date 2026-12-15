@@ -25,9 +25,9 @@ export function taskOnDate(task: Pick<Task, "scheduledDate" | "startDate" | "due
  */
 export function taskForDate<T extends Task>(task: T, date: string): T {
   if (!isRepeating(task.repeat)) return task;
-  // Hours changed "רק להיום" show on that day only.
+  // Each day shows its own hours: changed "רק להיום", kept from before a series change, or the series'.
   const times = timesOnDate(task, date);
-  const dated = times.exception ? { ...task, startTime: times.startTime, endTime: times.endTime } : task;
+  const dated = task.occurrenceTimes?.[date] ? { ...task, startTime: times.startTime, endTime: times.endTime } : task;
   return isDoneOn(task.occurrenceDone, date) ? { ...dated, status: "COMPLETED" } : dated;
 }
 

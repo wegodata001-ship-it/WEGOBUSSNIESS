@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sanitizeOccurrenceTimes, timesOnDate } from "@/lib/tasks/task-schedule";
+import { sanitizeOccurrenceTimes, taskDayHistory, timesOnDate } from "@/lib/tasks/task-schedule";
 import { sanitizeTaskTypeId } from "@/lib/tasks/task-types";
 import type { DocumentData, Firestore, QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import { FieldValue } from "firebase-admin/firestore";
@@ -481,6 +481,11 @@ export type PickerTask = {
   /** HH:MM set on the task (its day is scheduledDate, or today for a repeating task). */
   startTime: string | null;
   endTime: string | null;
+  /**
+   * A repeating task: its hours on each of its recent days (today and up to two weeks back), so a row
+   * added to a past day's log gets that day's hours.
+   */
+  dayTimes?: Record<string, { startTime: string; endTime: string }>;
   /** ISO time the task was added; orders "what to report today". */
   createdAt: string | null;
   /** "סוג משימה" id ("GENERAL" = no type). */
@@ -488,6 +493,25 @@ export type PickerTask = {
 };
 
 const TASK_CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** Each recent day of a repeating task with its own hours (a day without full hours is left out). */
+function pickerDayTimes(data: DocumentData, repeat: ReturnType<typeof sanitizeRepeat>, scheduledDate: string | null, today: string) {
+  const rows = taskDayHistory({
+    repeat,
+    scheduledDate,
+    dueDate: typeof data.dueDate === "string" ? data.dueDate : null,
+    startTime: typeof data.startTime === "string" ? data.startTime : null,
+    endTime: typeof data.endTime === "string" ? data.endTime : null,
+    occurrenceTimes: sanitizeOccurrenceTimes(data.occurrenceTimes),
+  }, today);
+  const out: Record<string, { startTime: string; endTime: string }> = {};
+  for (const row of rows) {
+    if (row.startTime && row.endTime && TASK_CLOCK.test(row.startTime) && TASK_CLOCK.test(row.endTime)) {
+      out[row.date] = { startTime: row.startTime, endTime: row.endTime };
+    }
+  }
+  return out;
+}
 
 function normalizeName(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -568,6 +592,7 @@ export async function getPickers(actor: ServerActor) {
       "estimatedHours",
       "startTime",
       "endTime",
+      "occurrenceTimes",
       "createdAt",
     ).get();
     const today = todayInTimeZone(await businessTimeZone(db, actor.businessId));
@@ -610,6 +635,7 @@ export async function getPickers(actor: ServerActor) {
             endTime: typeof times.endTime === "string" && TASK_CLOCK.test(times.endTime) ? times.endTime : null,
           };
         })(),
+        ...(repeating ? { dayTimes: pickerDayTimes(data, repeat, scheduledDate, today) } : {}),
         createdAt: toSafeDate(data.createdAt)?.toISOString() ?? null,
         taskType: sanitizeTaskTypeId(data.taskType ?? data.type),
       });
