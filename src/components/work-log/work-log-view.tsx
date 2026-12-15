@@ -46,7 +46,7 @@ import {
   type SavePayload,
   type TimerSuggestion,
 } from "@/lib/work-log/client";
-import { fillEmptyTime, nextRowStart, orderEntries, taskTimesOn } from "@/lib/work-log/entry-time";
+import { fillEmptyTime, nextRowStart, orderEntries, taskHoursForRow, taskTimesOn } from "@/lib/work-log/entry-time";
 import {
   attendanceGap,
   emptyEntry,
@@ -402,11 +402,11 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     // The new task goes straight into the row it was opened from (or a new row).
     if (rowId && entriesRef.current.some((entry) => entry.id === rowId)) {
       const current = entriesRef.current.find((entry) => entry.id === rowId)!;
-      const hours = state ? taskTimesOn(created, state.date, state.today) : null;
+      const hours = taskHoursForRow(current, state ? taskTimesOn(created, state.date, state.today) : null);
       updateEntry(rowId, {
         ...subjectFromTask(created, clients),
         description: current.description || created.title,
-        ...(hours ? fillEmptyTime(current, hours) : {}),
+        ...(hours ?? {}),
       });
     } else {
       addTask(created);

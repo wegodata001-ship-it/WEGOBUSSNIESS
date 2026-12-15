@@ -8,6 +8,7 @@ import {
   orderEntries,
   settleTime,
   subtractMinutesFromClock,
+  taskHoursForRow,
   taskTimesOn,
   timeIssue,
   type DerivedClock,
@@ -117,12 +118,58 @@ assert.equal(clockDuration(5), "0:05");
   assert.equal(moved.time.endTime, "11:00");
   assert.equal(moved.time.minutes, 60);
 }
+// ---------------------------------------------------------------- deleting a field
+const FULL: TimeFields = { timeMode: "RANGE", startTime: "09:00", endTime: "10:30", minutes: 90 };
 {
-  // Clearing the start keeps the end and the duration.
-  const { time } = play(EMPTY, [{ field: "start", value: "09:00" }, { field: "minutes", value: 45 }, { field: "start", value: null }]);
-  assert.equal(time.startTime, null);
-  assert.equal(time.endTime, "09:45");
-  assert.equal(entryMinutes(time), 45);
+  // Deleting "how long?" also deletes the end; the start stays.
+  const { time, derived } = play(FULL, [{ field: "minutes", value: 0 }], "end");
+  assert.deepEqual(time, { timeMode: "DURATION", startTime: "09:00", endTime: null, minutes: 0 });
+  assert.equal(derived, null);
+  assert.equal(entryMinutes(time), 0, "the duration does not come back from the clocks");
+}
+{
+  // Deleting the end also deletes "how long?".
+  const { time } = play(FULL, [{ field: "end", value: null }]);
+  assert.deepEqual(time, { timeMode: "DURATION", startTime: "09:00", endTime: null, minutes: 0 });
+}
+{
+  // Deleting the start keeps "how long?" and deletes the end.
+  const { time } = play(FULL, [{ field: "start", value: null }]);
+  assert.deepEqual(time, { timeMode: "DURATION", startTime: null, endTime: null, minutes: 90 });
+  // Same when the start had been computed from the end.
+  const computed = play(EMPTY, [{ field: "end", value: "17:00" }, { field: "minutes", value: 60 }, { field: "start", value: null }]);
+  assert.deepEqual(computed.time, { timeMode: "DURATION", startTime: null, endTime: null, minutes: 60 });
+}
+{
+  // A quick button after deleting: works from the start that stayed.
+  const cleared = play(FULL, [{ field: "minutes", value: 0 }]);
+  const quick = play(cleared.time, [{ field: "minutes", value: 30 }], cleared.derived);
+  assert.deepEqual(quick.time, { timeMode: "RANGE", startTime: "09:00", endTime: "09:30", minutes: 30 });
+  // After deleting the end, a quick button computes a new end too.
+  const noEnd = play(FULL, [{ field: "end", value: null }, { field: "minutes", value: 120 }]);
+  assert.equal(noEnd.time.endTime, "11:00");
+  // After deleting the start, a quick button just sets the duration (no clocks appear by themselves).
+  const noStart = play(FULL, [{ field: "start", value: null }, { field: "minutes", value: 15 }]);
+  assert.deepEqual(noStart.time, { timeMode: "DURATION", startTime: null, endTime: null, minutes: 15 });
+}
+{
+  // Typing a new end after deleting: the duration is computed again from the typed clocks.
+  const { time } = play(FULL, [{ field: "end", value: null }, { field: "end", value: "11:00" }]);
+  assert.equal(time.minutes, 120);
+}
+
+// A task's hours: first pick in an untouched row only; whatever the employee typed or deleted wins.
+{
+  const hours = { startTime: "12:00", endTime: "13:00" };
+  assert.deepEqual(
+    taskHoursForRow({ taskId: null, timeEdited: false }, hours),
+    { timeMode: "RANGE", startTime: "12:00", endTime: "13:00", minutes: 60 },
+    "replaces a start that only came from the previous row",
+  );
+  assert.equal(taskHoursForRow({ taskId: null, timeEdited: true }, hours), null, "deleted/typed times are not filled again");
+  assert.equal(taskHoursForRow({ taskId: "t1", timeEdited: false }, hours), null, "only the first task picked in the row");
+  assert.equal(taskHoursForRow({ taskId: null }, null), null);
+  assert.equal(taskHoursForRow({ taskId: null }, hours)?.startTime, "12:00", "older rows without the flag count as untouched");
 }
 {
   // Past midnight: the start and the duration both stay.
@@ -226,6 +273,27 @@ assert.deepEqual(taskTimesOn({ ...task, repeating: true, scheduledDate: "2026-01
   const resent = sanitizeEntries([{ ...reloaded.entries[0], ...again.time }, reloaded.entries[1]]);
   assert.equal(resent[0].minutes, 120);
   assert.equal(summarizeEntries(resent).totalMinutes, 150);
+
+  // Deleting on a saved row: the empty fields are saved empty and stay empty after a refresh.
+  const savedRow = reloaded.entries[0];
+  const deleted = play(savedRow, [{ field: "end", value: null }]);
+  const afterDelete = sanitizeEntries(JSON.parse(JSON.stringify([{ ...savedRow, ...deleted.time, timeEdited: true }, reloaded.entries[1]])));
+  assert.equal(afterDelete[0].startTime, "09:00");
+  assert.equal(afterDelete[0].endTime, null);
+  assert.equal(afterDelete[0].minutes, 0);
+  assert.equal(afterDelete[0].timeEdited, true, "the 'employee touched the times' mark is saved");
+  const refreshed = toWorkLog("e1_2026-12-15", { entries: JSON.parse(JSON.stringify(afterDelete)), status: "SAVED", version: 4 });
+  assert.equal(refreshed.entries[0].endTime, null, "a deleted end does not come back after a refresh");
+  assert.equal(entryMinutes(refreshed.entries[0]), 0, "a deleted duration does not come back after a refresh");
+  assert.equal(refreshed.entries[0].timeEdited, true);
+  assert.equal(refreshed.totalMinutes, 30, "the total drops with the deleted row time");
+  assert.equal(taskHoursForRow(refreshed.entries[0], { startTime: "12:00", endTime: "13:00" }), null, "task hours do not refill it");
+  // Deleting the start of a saved row: duration stays, end goes, also after a refresh.
+  const noStart = play(savedRow, [{ field: "start", value: null }]);
+  const [keptDuration] = sanitizeEntries(JSON.parse(JSON.stringify([{ ...savedRow, ...noStart.time, timeEdited: true }])));
+  assert.deepEqual([keptDuration.startTime, keptDuration.endTime, keptDuration.minutes], [null, null, 90]);
+  // Older stored rows have no flag: read as untouched.
+  assert.equal(sanitizeEntries([{ ...stored, timeEdited: undefined }])[0].timeEdited, false);
 
   // A start alone with a duration (no end) is kept as typed too.
   const startOnly = sanitizeEntries([{ ...stored, ...settleTime({ startTime: "07:00", endTime: null, minutes: 45 }) }])[0];

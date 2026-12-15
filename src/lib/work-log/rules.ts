@@ -52,6 +52,7 @@ export function emptyEntry(id = newEntryId()): WorkLogEntry {
     startTime: null,
     endTime: null,
     minutes: 0,
+    timeEdited: false,
   };
 }
 
@@ -122,6 +123,7 @@ export function sanitizeEntry(raw: unknown): WorkLogEntry | null {
     startTime,
     endTime,
     minutes: 0,
+    timeEdited: data.timeEdited === true,
   };
   entry.minutes = timeMode === "RANGE" ? rangeMinutes(startTime, endTime) ?? 0 : clampMinutes(data.minutes);
   return entry;

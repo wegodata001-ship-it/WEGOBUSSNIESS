@@ -67,6 +67,18 @@ export function applyTimeEdit(
   const end = validClock(current.endTime);
   const minutes = entryMinutes(current);
 
+  // Clearing a field also clears what was computed from it, so nothing comes straight back:
+  // duration → end goes (start stays); end → duration goes; start → end goes (duration stays).
+  if (edit.field === "minutes" && !(edit.value > 0)) {
+    return { time: settleTime({ startTime: start, endTime: null, minutes: 0 }), derived: null };
+  }
+  if (edit.field === "end" && !validClock(edit.value)) {
+    return { time: settleTime({ startTime: start, endTime: null, minutes: 0 }), derived: null };
+  }
+  if (edit.field === "start" && !validClock(edit.value)) {
+    return { time: settleTime({ startTime: null, endTime: null, minutes }), derived: null };
+  }
+
   if (edit.field === "minutes") {
     const value = edit.value;
     // A typed start anchors the row: the end follows the duration.
@@ -86,11 +98,7 @@ export function applyTimeEdit(
   }
 
   if (edit.field === "start") {
-    const value = validClock(edit.value);
-    if (!value) {
-      // Clearing the start keeps the end and the duration.
-      return { time: settleTime({ startTime: null, endTime: end, minutes }), derived: derived === "start" ? null : derived };
-    }
+    const value = validClock(edit.value)!;
     if (end && derived !== "end") return { time: settleTime({ startTime: value, endTime: end, minutes }), derived: null };
     if (minutes > 0) {
       const nextEnd = addMinutesToClock(value, minutes);
@@ -100,10 +108,7 @@ export function applyTimeEdit(
     return { time: settleTime({ startTime: value, endTime: end, minutes }), derived: null };
   }
 
-  const value = validClock(edit.value);
-  if (!value) {
-    return { time: settleTime({ startTime: start, endTime: null, minutes }), derived: derived === "end" ? null : derived };
-  }
+  const value = validClock(edit.value)!;
   if (start && derived !== "start") return { time: settleTime({ startTime: start, endTime: value, minutes }), derived: null };
   if (minutes > 0) {
     const nextStart = subtractMinutesFromClock(value, minutes);
@@ -133,6 +138,19 @@ export function fillEmptyTime(
   if (startTime && !endTime && minutes > 0) endTime = addMinutesToClock(startTime, minutes);
   if (!startTime && endTime && minutes > 0) startTime = subtractMinutesFromClock(endTime, minutes);
   return settleTime({ startTime, endTime, minutes });
+}
+
+/**
+ * A task's hours go into a row only on the first task picked in it, and only while the employee
+ * has not typed, picked or cleared any of its times. Replaces automatic values (a start taken from
+ * the previous row). Null = leave the times alone.
+ */
+export function taskHoursForRow(
+  row: Pick<WorkLogEntry, "taskId" | "timeEdited">,
+  hours: { startTime: string; endTime: string } | null,
+): TimeFields | null {
+  if (!hours || row.taskId || row.timeEdited) return null;
+  return settleTime({ startTime: hours.startTime, endTime: hours.endTime, minutes: 0 });
 }
 
 export type TimeIssue = "END_BEFORE_START";

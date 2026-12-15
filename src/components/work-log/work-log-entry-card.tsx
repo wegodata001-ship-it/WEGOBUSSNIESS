@@ -11,7 +11,7 @@ import type { PickerClient, PickerTask } from "@/lib/work-log/client";
 import {
   applyTimeEdit,
   clockDuration,
-  fillEmptyTime,
+  taskHoursForRow,
   taskTimesOn,
   timeIssue,
   type DerivedClock,
@@ -88,7 +88,8 @@ export function WorkLogEntryCard({
   function editTime(edit: TimeEdit) {
     const result = applyTimeEdit(entry, edit, derived);
     setDerived(result.derived);
-    onChange(result.time);
+    // From now on the employee's times win: nothing fills them automatically again.
+    onChange({ ...result.time, timeEdited: true });
   }
 
   function setQuick(next: number) {
@@ -98,6 +99,11 @@ export function WorkLogEntryCard({
 
   function commitTyped(raw: string) {
     setTyped(raw);
+    // An emptied field is a deletion (it also clears the end computed from it).
+    if (!raw.trim()) {
+      editTime({ field: "minutes", value: 0 });
+      return;
+    }
     const parsed = parseDurationInput(raw);
     if (parsed !== null) editTime({ field: "minutes", value: parsed });
   }
@@ -140,14 +146,14 @@ export function WorkLogEntryCard({
         invalid={problem === "TARGET"}
         onNewTask={onNewTask}
         onChange={(subject) => {
-          // A task with its own hours for this day fills the empty time fields (never typed ones).
+          // A task with its own hours for this day fills them on the first pick in an untouched row only.
           const task = subject.taskId ? tasks.find((item) => item.id === subject.taskId) : undefined;
-          const hours = task ? taskTimesOn(task, date, today) : null;
+          const hours = taskHoursForRow(entry, task ? taskTimesOn(task, date, today) : null);
           onChange({
             ...subject,
             // A task gives the row a ready description; anything typed by hand is kept.
             description: entry.description || subject.taskTitle,
-            ...(hours ? fillEmptyTime(entry, hours) : {}),
+            ...(hours ?? {}),
           });
         }}
       />
