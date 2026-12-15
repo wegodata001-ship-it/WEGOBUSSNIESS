@@ -14,6 +14,8 @@ export type TeamRow = {
   open: boolean;
   places: DayPlace[];
   topWork: Array<{ label: string; minutes: number }>;
+  /** Days with logged time and no attendance at all ("work without clock-in"). */
+  noClockInDates: string[];
 };
 
 /** Sunday of the date's week (the business week starts on Sunday). */
@@ -40,11 +42,11 @@ export function workTeamRows(input: {
   to: string;
   filtered?: boolean;
 }): TeamRow[] {
-  const rows = new Map<string, { reported: number; days: Set<string>; work: Map<string, number> }>();
+  const rows = new Map<string, { reported: number; days: Set<string>; work: Map<string, number>; reportedByDay: Map<string, number> }>();
   const ensure = (employeeId: string) => {
     const existing = rows.get(employeeId);
     if (existing) return existing;
-    const row = { reported: 0, days: new Set<string>(), work: new Map<string, number>() };
+    const row = { reported: 0, days: new Set<string>(), work: new Map<string, number>(), reportedByDay: new Map<string, number>() };
     rows.set(employeeId, row);
     return row;
   };
@@ -56,6 +58,7 @@ export function workTeamRows(input: {
     for (const entry of entries) {
       const minutes = entryMinutes(entry);
       row.reported += minutes;
+      row.reportedByDay.set(log.date, (row.reportedByDay.get(log.date) ?? 0) + minutes);
       const label = workLabel(entry);
       if (label) row.work.set(label, (row.work.get(label) ?? 0) + minutes);
     }
@@ -93,6 +96,13 @@ export function workTeamRows(input: {
         gap: input.filtered ? null : attendanceGap(row.reported, attendance),
         open,
         places,
+        noClockInDates: input.filtered ? [] : [...row.reportedByDay.entries()]
+          .filter(([date, minutes]) => {
+            const day = input.attendance[`${employeeId}_${date}`];
+            return minutes > 0 && !day?.minutes && !day?.open;
+          })
+          .map(([date]) => date)
+          .sort(),
         topWork: [...row.work.entries()]
           .map(([label, minutes]) => ({ label, minutes }))
           .sort((a, b) => b.minutes - a.minutes)

@@ -1,8 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AttendanceCard } from "@/components/admin/attendance-card";
 import { AttendanceGapReport } from "@/components/admin/attendance-gap-report";
+import { AttendanceRequestsPanel } from "@/components/attendance/attendance-requests-panel";
+import { fetchAttendanceRequests } from "@/lib/attendance/requests-client";
+import { isManualShift } from "@/lib/attendance/manual-request";
 import { MapLink, WorkplaceBadge } from "@/components/admin/workplace-badge";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { DateRangeField } from "@/components/ui/date-fields";
@@ -30,13 +34,16 @@ function csvEscape(value: string) {
 
 export function AttendanceView() {
   const { t, locale } = useI18n();
-  const { business, membership, can } = useBusinessContext();
+  const { business, membership, can, isSuperAdmin } = useBusinessContext();
+  const searchParams = useSearchParams();
   const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
   const today = todayInTimeZone(business?.timezone);
   const weekFrom = shiftDateOnly(today, -6);
   const monthFrom = `${today.slice(0, 7)}-01`;
   const canManage = can("workHours.manage") || membership?.role === "BUSINESS_OWNER";
   const viewAll = can("workHours.viewAll") || canManage;
+  // Completion requests: owners, managers and whoever manages work hours.
+  const canReview = isSuperAdmin || canManage || membership?.role === "MANAGER";
   const myEmployeeId = membership?.employeeId ?? null;
   const [from, setFrom] = useState(today);
   const [to, setTo] = useState(today);
@@ -49,7 +56,25 @@ export function AttendanceView() {
   const [clockOut, setClockOut] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"sheet" | "gaps">("sheet");
+  const [tab, setTab] = useState<"sheet" | "gaps" | "requests">(() => (searchParams.get("tab") === "requests" ? "requests" : "sheet"));
+  const [pendingCount, setPendingCount] = useState(0);
+  const onPendingCount = useCallback((count: number) => setPendingCount(count), []);
+  const businessIdForCount = business?.id ?? null;
+  useEffect(() => {
+    if (!canReview || !businessIdForCount) return;
+    let alive = true;
+    void fetchAttendanceRequests(businessIdForCount, "all").then((result) => {
+      if (alive && result.ok) setPendingCount(result.pendingCount);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [businessIdForCount, canReview]);
+  const tabs = [
+    "sheet" as const,
+    ...(viewAll ? ["gaps" as const] : []),
+    ...(canReview ? ["requests" as const] : []),
+  ];
   const editWin = useWindowDraft({
     form: "attendanceEdit",
     recordId: edit?.id,
@@ -188,9 +213,9 @@ export function AttendanceView() {
         }
       />
 
-      {viewAll ? (
+      {tabs.length > 1 ? (
         <div className="flex gap-1 rounded-2xl border border-slate-200 bg-white p-1" role="tablist">
-          {(["sheet", "gaps"] as const).map((key) => (
+          {tabs.map((key) => (
             <button
               key={key}
               type="button"
@@ -202,13 +227,25 @@ export function AttendanceView() {
                 tab === key ? "bg-[var(--brand-primary)] text-white" : "text-slate-600 hover:bg-slate-50"
               }`}
             >
-              {t(key === "sheet" ? "attendance.tab.sheet" : "attendance.tab.gaps")}
+              {t(key === "sheet" ? "attendance.tab.sheet" : key === "gaps" ? "attendance.tab.gaps" : "attReq.tab")}
+              {key === "requests" && pendingCount ? (
+                <span className={`ms-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold ${tab === key ? "bg-white/25 text-white" : "bg-amber-100 text-amber-800"}`} data-testid="attendance-requests-count">
+                  {pendingCount}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
       ) : null}
 
-      {viewAll && tab === "gaps" ? (
+      {canReview && tab === "requests" ? (
+        <AttendanceRequestsPanel
+          businessId={businessId}
+          employees={data.employees}
+          onApproved={() => void reload({ silent: true })}
+          onPendingCount={onPendingCount}
+        />
+      ) : viewAll && tab === "gaps" ? (
         <AttendanceGapReport businessId={businessId} today={today} employees={data.employees} sessions={data.sessions} />
       ) : (
       <>
@@ -308,7 +345,10 @@ export function AttendanceView() {
                 <td className="px-3 py-2 tabular-nums">{session.startTime}</td>
                 <td className="px-3 py-2 tabular-nums">{session.endTime ?? "—"}</td>
                 <td className="px-3 py-2">{formatMinutes(sessionMinutes(session))}</td>
-                <td className="px-3 py-2">{attendanceStatusLabel(session.status, wordsLocale)}</td>
+                <td className="px-3 py-2">
+                  {attendanceStatusLabel(session.status, wordsLocale)}
+                  {isManualShift(session) ? <ManualTag /> : null}
+                </td>
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <WorkplaceBadge workplace={session.workplace} clientName={session.workplaceClientName} />
@@ -373,6 +413,7 @@ export function AttendanceView() {
             <p className="mt-3 text-sm">{t("attendance.total")}: {formatDurationWords(sessionMinutes(session), wordsLocale)}</p>
             <p className="mt-1 text-xs text-emerald-700">
               {session.status === "CLOSED" ? `✓ ${t("attendance.completed")}` : t("attendance.working")}
+              {isManualShift(session) ? <ManualTag /> : null}
             </p>
           </button>
         ))}
@@ -408,6 +449,16 @@ export function AttendanceView() {
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+/** "Completed manually": the shift came from an approved completion request. */
+function ManualTag() {
+  const { t } = useI18n();
+  return (
+    <span className="ms-1.5 inline-flex rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+      {t("hoursReport.manual")}
+    </span>
   );
 }
 

@@ -299,6 +299,14 @@ export function TeamWorkLogsView() {
                         <td className="px-2 py-2.5 font-semibold text-slate-900">
                           {nameOf(row.employeeId)}
                           {row.open ? <span className="ms-2 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">{t("workLog.team.atWork")}</span> : null}
+                          {row.noClockInDates.length ? (
+                            <span
+                              className="ms-2 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                              title={row.noClockInDates.map((date) => formatDateDisplay(date)).join(", ")}
+                            >
+                              {t("hoursReport.noClockIn")}{row.noClockInDates.length > 1 ? ` · ${row.noClockInDates.length}` : ""}
+                            </span>
+                          ) : null}
                         </td>
                         <td className="px-2 py-2.5 tabular-nums">{row.attendance ? formatHoursMinutes(row.attendance) : "—"}</td>
                         <td className="px-2 py-2.5 tabular-nums">{row.reported ? formatHoursMinutes(row.reported) : <span className="text-slate-400">{t("workLog.team.notReported")}</span>}</td>
@@ -453,6 +461,9 @@ function LogArticle({
         <span className="font-semibold text-slate-900">{name}</span>
         {onToggle ? <span className="text-slate-500">{formatDateDisplay(log.date)}</span> : null}
         <StatusPill status={log.status} />
+        {minutes > 0 && !day?.minutes && !day?.open ? (
+          <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{t("hoursReport.noClockIn")}</span>
+        ) : null}
         {where ? <span className="inline-flex items-center gap-1 text-xs text-slate-500"><MapPin className="h-3 w-3" /> {where}</span> : null}
         {log.editedAfterFinishAt ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">

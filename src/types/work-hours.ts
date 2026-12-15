@@ -19,6 +19,34 @@ export type WorkSessionGeo = {
   capturedAt: string;
 };
 
+/** How a shift came to exist. Missing on clock-in shifts (the default). */
+export const WORK_SESSION_SOURCES = ["MANUAL_REQUEST"] as const;
+export type WorkSessionSource = (typeof WORK_SESSION_SOURCES)[number];
+
+export const ATTENDANCE_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
+export type AttendanceRequestStatus = (typeof ATTENDANCE_REQUEST_STATUSES)[number];
+
+/** businesses/{bid}/attendanceRequests/{id} — an employee asks to add a shift they did not clock. */
+export type AttendanceRequest = {
+  id: string;
+  businessId: string;
+  employeeId: string;
+  userId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  workplace: Workplace;
+  reason: string;
+  status: AttendanceRequestStatus;
+  reviewedByUserId: string | null;
+  reviewedAt: Date | null;
+  reviewNote: string;
+  /** The shift created on approval. */
+  sessionId: string | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+};
+
 export type WorkSession = {
   id: string;
   businessId: string;
@@ -40,6 +68,11 @@ export type WorkSession = {
   workplaceClientName: string | null;
   geo: WorkSessionGeo | null;
   geoStatus: GeoStatus | null;
+  /** Added on approval of an attendance request ("completed manually"); missing on clock-in shifts. */
+  source: WorkSessionSource | null;
+  requestId: string | null;
+  approvedBy: string | null;
+  approvedAt: Date | null;
   createdAt: Date | null;
   updatedAt: Date | null;
 };

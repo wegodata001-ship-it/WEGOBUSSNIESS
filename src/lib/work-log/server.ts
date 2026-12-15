@@ -252,6 +252,24 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
   };
 }
 
+/** Read-only: the employee's own logs in a date range (hours report). Does not close drafts. */
+export async function listOwnLogs(actor: ServerActor, params: URLSearchParams) {
+  if (!canUseOwnWorkLog(actor)) return fail(actor.employeeId ? "FORBIDDEN" : "NO_EMPLOYEE", 403);
+  const db = getAdminDb();
+  const today = todayInTimeZone(await businessTimeZone(db, actor.businessId));
+  const from = isDateOnlyValue(params.get("from")) ? params.get("from")! : today;
+  const to = isDateOnlyValue(params.get("to")) ? params.get("to")! : from;
+  if (to < from) return fail("BAD_RANGE", 400);
+  if (shiftDateOnly(from, MAX_RANGE_DAYS) < to) return fail("RANGE_TOO_LONG", 400);
+  // Equality on employeeId only (no composite index); the range is applied here.
+  const snap = await db.collection(workLogsPath(actor.businessId)).where("employeeId", "==", actor.employeeId).get();
+  const logs = snap.docs
+    .map((docSnap) => toWorkLog(docSnap.id, docSnap.data()))
+    .filter((log) => log.date >= from && log.date <= to)
+    .sort((left, right) => right.date.localeCompare(left.date));
+  return { ok: true as const, today, from, to, logs };
+}
+
 type SaveInput = {
   date: unknown;
   entries: unknown;

@@ -23,6 +23,18 @@ function csvEscape(value: string) {
   return `"${value.replaceAll("\"", "\"\"")}"`;
 }
 
+/** "Work without clock-in" / "completed manually" next to a day. */
+function DayTags({ row }: { row: GapRow }) {
+  const { t } = useI18n();
+  if (!row.noClockIn && !row.manual) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {row.noClockIn ? <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{t("hoursReport.noClockIn")}</span> : null}
+      {row.manual ? <span className="inline-flex rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{t("hoursReport.manual")}</span> : null}
+    </span>
+  );
+}
+
 export function AttendanceGapReport({
   businessId,
   today,
@@ -87,6 +99,7 @@ export function AttendanceGapReport({
       t("attendance.gaps.gap"),
       t("attendance.workplace.label"),
       t("attendance.workplace.map"),
+      "",
     ];
     const lines = [header, ...rows.map((row) => [
       employeeName(employees, row.employeeId),
@@ -96,6 +109,7 @@ export function AttendanceGapReport({
       gapLabel(row.gap),
       placeText(row),
       mapLink(row.geo) ?? "",
+      [row.noClockIn ? t("hoursReport.noClockIn") : "", row.manual ? t("hoursReport.manual") : ""].filter(Boolean).join(" · "),
     ])];
     const blob = new Blob([`﻿${lines.map((line) => line.map(csvEscape).join(",")).join("\n")}`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -174,7 +188,10 @@ export function AttendanceGapReport({
                   {rows.map((row) => (
                     <tr key={row.key} className="border-t border-slate-100">
                       <td className="px-3 py-2 font-medium text-slate-800">{employeeName(employees, row.employeeId)}</td>
-                      <td className="px-3 py-2 tabular-nums" dir="ltr">{row.date}</td>
+                      <td className="px-3 py-2">
+                        <span className="block tabular-nums" dir="ltr">{row.date}</span>
+                        <DayTags row={row} />
+                      </td>
                       <td className="px-3 py-2 tabular-nums" dir="ltr">
                         {clockMinutes(row.attendanceMinutes)}
                         {row.open ? <span className="ms-1 inline-block h-2 w-2 rounded-full bg-emerald-500" title={t("attendance.working")} /> : null}
@@ -203,6 +220,7 @@ export function AttendanceGapReport({
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-slate-800">{employeeName(employees, row.employeeId)}</p>
                       <p className="text-xs tabular-nums text-slate-500" dir="ltr">{row.date}</p>
+                      <DayTags row={row} />
                     </div>
                     <span className="text-lg font-semibold"><GapValue gap={row.gap} flagged={row.flagged} /></span>
                   </div>

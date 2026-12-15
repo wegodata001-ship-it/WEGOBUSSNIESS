@@ -30,6 +30,7 @@ export const businessCollections = {
   movements: "movements",
   leads: "leads",
   workLogs: "workLogs",
+  attendanceRequests: "attendanceRequests",
 } as const;
 
 export function userDocPath(userId: string) {
@@ -309,4 +310,13 @@ export function workLogsPath(businessId: string) {
 
 export function workLogDocPath(businessId: string, logId: string) {
   return `${workLogsPath(businessId)}/${logId}`;
+}
+
+/** Employee requests to add a missed attendance shift (server routes only). */
+export function attendanceRequestsPath(businessId: string) {
+  return businessScopedPath(businessId, businessCollections.attendanceRequests);
+}
+
+export function attendanceRequestDocPath(businessId: string, requestId: string) {
+  return `${attendanceRequestsPath(businessId)}/${requestId}`;
 }

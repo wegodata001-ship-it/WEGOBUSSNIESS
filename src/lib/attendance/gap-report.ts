@@ -14,6 +14,10 @@ export type GapRow = {
   flagged: boolean;
   places: Array<{ workplace: Workplace; clientName: string | null }>;
   geo: WorkSessionGeo | null;
+  /** Work logged on a day with no attendance at all ("work without clock-in"). */
+  noClockIn: boolean;
+  /** A shift of the day was added from an approved completion request. */
+  manual: boolean;
 };
 
 type LogLike = { employeeId: string; date: string; totalMinutes: number };
@@ -47,7 +51,8 @@ export function buildGapRows(input: {
     const attendanceMinutes = day?.minutes ?? 0;
     const reportedMinutes = log?.totalMinutes ?? 0;
     const { gap, flagged } = attendanceGap(reportedMinutes, attendanceMinutes);
-    const { places, geo } = dayWorkplaces(dayShifts(input.sessions, employeeId, date));
+    const shifts = dayShifts(input.sessions, employeeId, date);
+    const { places, geo } = dayWorkplaces(shifts);
     rows.push({
       key,
       employeeId,
@@ -60,6 +65,8 @@ export function buildGapRows(input: {
       flagged,
       places,
       geo,
+      noClockIn: reportedMinutes > 0 && attendanceMinutes === 0 && !day?.open,
+      manual: shifts.some((shift) => shift.source === "MANUAL_REQUEST"),
     });
   }
   return rows.sort((left, right) => right.date.localeCompare(left.date) || left.employeeId.localeCompare(right.employeeId));
