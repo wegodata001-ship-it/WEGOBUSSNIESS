@@ -1410,6 +1410,8 @@ export const ar: Record<MessageKey, string> = {
   "workLog.dur.120": "ساعتان",
   "workLog.howLong": "كم من الوقت؟",
   "workLog.typeDuration": "إدخال الوقت (مثلًا 1:30)",
+  "workLog.durationPlaceholder": "مثلًا 1:30",
+  "workLog.endBeforeStart": "وقت النهاية قبل وقت البداية",
   "workLog.more": "المزيد",
   "workLog.newTask": "مهمة جديدة",
   "workLog.noOpenTasks": "لا توجد مهام مفتوحة",

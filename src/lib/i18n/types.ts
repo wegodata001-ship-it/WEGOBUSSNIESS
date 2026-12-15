@@ -1564,6 +1564,8 @@ export type MessageKey =
   | "workLog.dur.120"
   | "workLog.howLong"
   | "workLog.typeDuration"
+  | "workLog.durationPlaceholder"
+  | "workLog.endBeforeStart"
   | "workLog.more"
   | "workLog.newTask"
   | "workLog.noOpenTasks"

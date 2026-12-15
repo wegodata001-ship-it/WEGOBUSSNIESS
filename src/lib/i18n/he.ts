@@ -1410,6 +1410,8 @@ export const he: Record<MessageKey, string> = {
   "workLog.dur.120": "שעתיים",
   "workLog.howLong": "כמה זמן?",
   "workLog.typeDuration": "הקלדת זמן (למשל 1:30)",
+  "workLog.durationPlaceholder": "למשל 1:30",
+  "workLog.endBeforeStart": "שעת הסיום לפני שעת ההתחלה",
   "workLog.more": "עוד",
   "workLog.newTask": "משימה חדשה",
   "workLog.noOpenTasks": "אין משימות פתוחות",

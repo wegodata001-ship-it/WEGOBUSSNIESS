@@ -8,6 +8,15 @@ import { WorkSubjectPicker } from "@/components/work-log/work-subject-picker";
 import { formatHoursMinutes } from "@/lib/admin/work-duration";
 import type { MessageKey } from "@/lib/i18n/types";
 import type { PickerClient, PickerTask } from "@/lib/work-log/client";
+import {
+  applyTimeEdit,
+  clockDuration,
+  fillEmptyTime,
+  taskTimesOn,
+  timeIssue,
+  type DerivedClock,
+  type TimeEdit,
+} from "@/lib/work-log/entry-time";
 import { entryMinutes, parseDurationInput, type EntryProblem } from "@/lib/work-log/rules";
 import { WORK_LOG_ACTIVITY_TYPES, type WorkLogEntry } from "@/types/work-log";
 
@@ -44,6 +53,8 @@ export function WorkLogEntryCard({
   index,
   clients,
   tasks,
+  date,
+  today,
   editable,
   problem,
   onChange,
@@ -55,6 +66,9 @@ export function WorkLogEntryCard({
   index: number;
   clients: PickerClient[];
   tasks: PickerTask[];
+  /** Day of the log and today in the business zone (a task brings its hours only for its own day). */
+  date: string;
+  today: string;
   editable: boolean;
   problem: EntryProblem | null;
   onChange: (patch: Partial<WorkLogEntry>) => void;
@@ -64,19 +78,28 @@ export function WorkLogEntryCard({
 }) {
   const { t } = useI18n();
   const minutes = entryMinutes(entry);
-  // "עוד" starts open when the row already uses its fields (timer clock times, an activity type).
-  const [more, setMore] = useState(() => entry.timeMode === "RANGE" || Boolean(entry.activityType));
+  // "עוד" starts open when the row already has an activity type.
+  const [more, setMore] = useState(() => Boolean(entry.activityType));
   const [typed, setTyped] = useState<string | null>(null);
+  // Which clock field this screen computed, so it keeps following while the employee types.
+  const [derived, setDerived] = useState<DerivedClock>(null);
+  const issue = timeIssue(entry);
+
+  function editTime(edit: TimeEdit) {
+    const result = applyTimeEdit(entry, edit, derived);
+    setDerived(result.derived);
+    onChange(result.time);
+  }
 
   function setQuick(next: number) {
     setTyped(null);
-    onChange({ timeMode: "DURATION", minutes: next, startTime: null, endTime: null });
+    editTime({ field: "minutes", value: next });
   }
 
   function commitTyped(raw: string) {
     setTyped(raw);
     const parsed = parseDurationInput(raw);
-    if (parsed !== null) onChange({ timeMode: "DURATION", minutes: parsed, startTime: null, endTime: null });
+    if (parsed !== null) editTime({ field: "minutes", value: parsed });
   }
 
   return (
@@ -116,11 +139,17 @@ export function WorkLogEntryCard({
         disabled={!editable}
         invalid={problem === "TARGET"}
         onNewTask={onNewTask}
-        onChange={(subject) => onChange({
-          ...subject,
-          // A task gives the row a ready description; anything typed by hand is kept.
-          description: entry.description || subject.taskTitle,
-        })}
+        onChange={(subject) => {
+          // A task with its own hours for this day fills the empty time fields (never typed ones).
+          const task = subject.taskId ? tasks.find((item) => item.id === subject.taskId) : undefined;
+          const hours = task ? taskTimesOn(task, date, today) : null;
+          onChange({
+            ...subject,
+            // A task gives the row a ready description; anything typed by hand is kept.
+            description: entry.description || subject.taskTitle,
+            ...(hours ? fillEmptyTime(entry, hours) : {}),
+          });
+        }}
       />
 
       <input
@@ -141,8 +170,8 @@ export function WorkLogEntryCard({
               key={item.minutes}
               type="button"
               disabled={!editable}
-              aria-pressed={entry.timeMode === "DURATION" && entry.minutes === item.minutes}
-              className={chipClass(entry.timeMode === "DURATION" && entry.minutes === item.minutes)}
+              aria-pressed={minutes === item.minutes}
+              className={chipClass(minutes === item.minutes)}
               onClick={() => setQuick(item.minutes)}
             >
               {t(item.key)}
@@ -152,12 +181,12 @@ export function WorkLogEntryCard({
             dir="ltr"
             inputMode="decimal"
             disabled={!editable}
-            value={typed ?? (entry.timeMode === "DURATION" && minutes ? formatHoursMinutes(minutes) : "")}
+            value={typed ?? (minutes ? clockDuration(minutes) : "")}
             onChange={(event) => commitTyped(event.target.value)}
             onBlur={() => setTyped(null)}
-            placeholder="1:30"
+            placeholder={t("workLog.durationPlaceholder")}
             aria-label={t("workLog.typeDuration")}
-            className={`${inputClass} w-24 text-center tabular-nums ${problem === "TIME" ? "border-red-200 ring-2 ring-red-200" : ""}`}
+            className={`${inputClass} w-28 text-center tabular-nums placeholder:text-slate-300 dark:placeholder:text-slate-600 ${problem === "TIME" ? "border-red-200 ring-2 ring-red-200" : ""}`}
           />
           <button
             type="button"
@@ -168,32 +197,40 @@ export function WorkLogEntryCard({
             {t("workLog.more")} <ChevronDown className={`h-3.5 w-3.5 transition ${more ? "rotate-180" : ""}`} />
           </button>
         </div>
+
+        {/* Start and end: own labels, a clear gap and an arrow; one under the other on a phone. */}
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-3" data-testid="work-log-clock">
+          <label className="block sm:w-36">
+            <span className="mb-1 block text-xs font-medium text-slate-600">{t("common.start")}</span>
+            <input
+              type="time"
+              value={entry.startTime ?? ""}
+              disabled={!editable}
+              onChange={(event) => editTime({ field: "start", value: event.target.value || null })}
+              className={`${inputClass} tabular-nums`}
+            />
+          </label>
+          <span aria-hidden className="hidden h-11 items-center px-1 text-lg text-slate-400 sm:flex">←</span>
+          <label className="block sm:w-36">
+            <span className="mb-1 block text-xs font-medium text-slate-600">{t("common.end")}</span>
+            <input
+              type="time"
+              value={entry.endTime ?? ""}
+              disabled={!editable}
+              onChange={(event) => editTime({ field: "end", value: event.target.value || null })}
+              className={`${inputClass} tabular-nums ${issue ? "border-red-200 ring-2 ring-red-200" : ""}`}
+            />
+          </label>
+          {minutes > 0 ? (
+            <span className="flex items-center text-sm font-semibold tabular-nums text-slate-700 sm:h-11" dir="ltr">= {clockDuration(minutes)}</span>
+          ) : null}
+        </div>
+        {issue ? <p className="mt-1 text-xs font-medium text-red-600" role="alert">{t("workLog.endBeforeStart")}</p> : null}
       </div>
 
       {more ? (
         <div className="mt-3 grid gap-3 rounded-xl bg-slate-50 p-3 lg:grid-cols-2">
-          <div>
-            <span className="mb-1.5 block text-xs font-medium text-slate-600">{t("workLog.timeRange")}</span>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="time"
-                value={entry.startTime ?? ""}
-                disabled={!editable}
-                onChange={(event) => onChange({ timeMode: "RANGE", startTime: event.target.value || null })}
-                className={`${inputClass} tabular-nums`}
-                aria-label={t("common.start")}
-              />
-              <input
-                type="time"
-                value={entry.endTime ?? ""}
-                disabled={!editable}
-                onChange={(event) => onChange({ timeMode: "RANGE", endTime: event.target.value || null })}
-                className={`${inputClass} tabular-nums`}
-                aria-label={t("common.end")}
-              />
-            </div>
-          </div>
-          <div>
+          <div className="lg:col-span-2">
             <span className="mb-1.5 block text-xs font-medium text-slate-600">{t("workLog.activityType")}</span>
             <div className="flex flex-wrap gap-1.5">
               {WORK_LOG_ACTIVITY_TYPES.map((type) => (

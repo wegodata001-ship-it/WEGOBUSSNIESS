@@ -46,6 +46,7 @@ import {
   type SavePayload,
   type TimerSuggestion,
 } from "@/lib/work-log/client";
+import { fillEmptyTime, nextRowStart, orderEntries, taskTimesOn } from "@/lib/work-log/entry-time";
 import {
   attendanceGap,
   emptyEntry,
@@ -79,8 +80,7 @@ function withMinutes(entry: WorkLogEntry): WorkLogEntry {
 }
 
 function timerToEntry(timer: TimerSuggestion, clients: PickerClient[]): WorkLogEntry {
-  const range = timer.endTime ? rangeMinutes(timer.startTime, timer.endTime) : null;
-  return {
+  const base = {
     ...emptyEntry(),
     clientId: clients.find((group) => group.name === timer.clientName)?.clientId ?? null,
     clientName: timer.clientName,
@@ -90,17 +90,14 @@ function timerToEntry(timer: TimerSuggestion, clients: PickerClient[]): WorkLogE
     taskTitle: timer.taskTitle,
     sourceSessionId: timer.sessionId,
     description: timer.taskTitle,
-    activityType: "WORK",
-    // Same-day timers keep their clock times; otherwise the stored duration is used.
-    timeMode: range ? "RANGE" : "DURATION",
-    startTime: range ? timer.startTime : null,
-    endTime: range ? timer.endTime : null,
-    minutes: range ?? timer.minutes,
+    activityType: "WORK" as const,
   };
+  // The timer's clock times and duration (same-day timers; otherwise the stored duration).
+  return { ...base, ...fillEmptyTime(base, { startTime: timer.startTime, endTime: timer.endTime, minutes: timer.minutes }) };
 }
 
-function taskToEntry(task: PickerTask, clients: PickerClient[]): WorkLogEntry {
-  return {
+function taskToEntry(task: PickerTask, clients: PickerClient[], hours: { startTime: string; endTime: string } | null, start: string | null): WorkLogEntry {
+  const base: WorkLogEntry = {
     ...emptyEntry(),
     ...subjectFromTask(task, clients),
     description: task.title,
@@ -108,6 +105,16 @@ function taskToEntry(task: PickerTask, clients: PickerClient[]): WorkLogEntry {
     // The task's estimate is a starting point; the quick buttons change it in one tap.
     minutes: task.estimatedHours ? Math.min(24 * 60, Math.round(task.estimatedHours * 60)) : 0,
   };
+  // The task's own hours for this day win; otherwise the row starts where the day's last row ended.
+  if (hours) return { ...base, ...fillEmptyTime({ ...base, minutes: 0 }, hours) };
+  return { ...base, ...fillEmptyTime(base, { startTime: start }) };
+}
+
+/** A new empty row, starting where the day's last row ended (or at clock-in on the first row). */
+function blankRow(rows: WorkLogEntry[], attendanceStart: string | null) {
+  const entry = emptyEntry();
+  const startTime = nextRowStart(rows.filter((row) => !isBlankEntry(row)), attendanceStart);
+  return startTime ? { ...entry, startTime } : entry;
 }
 
 export function WorkLogView({ initialDate, onDateChange }: { initialDate: string | null; onDateChange?: (date: string | null) => void }) {
@@ -163,8 +170,9 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     dirtyRef.current = false;
     editableRef.current = next.editable;
     dateRef.current = next.date;
+    // Rows by start time (rows without one after them, in the order they were added).
     // An editable empty day starts with one blank row (blank rows are dropped on final save).
-    const visible = rows.length || !next.editable ? rows : [emptyEntry()];
+    const visible = rows.length || !next.editable ? orderEntries(rows) : [blankRow([], next.attendance.firstStart)];
     entriesRef.current = visible;
     setEntries(visible);
     setStatus(next.log?.status ?? "DRAFT");
@@ -335,14 +343,25 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     setRows([...rows.slice(0, index + 1), copy, ...rows.slice(index + 1)]);
   }
 
+  /** Start for a row added now: the day's last end, or the clock-in time on the first row. */
+  function rowStart() {
+    return nextRowStart(entriesRef.current.filter((row) => !isBlankEntry(row)), state?.attendance.firstStart ?? null);
+  }
+
+  // New rows always go to the bottom.
   function addEntry() {
-    setRows([...entriesRef.current, emptyEntry()]);
+    setRows([...entriesRef.current, blankRow(entriesRef.current, state?.attendance.firstStart ?? null)]);
   }
 
   function addReady(entry: WorkLogEntry) {
     // A lone blank row is replaced instead of left above the ready row.
     const rows = entriesRef.current.filter((item) => !isBlankEntry(item));
     setRows([...rows, entry]);
+  }
+
+  function addTask(task: PickerTask) {
+    const hours = state ? taskTimesOn(task, state.date, state.today) : null;
+    addReady(taskToEntry(task, clients, hours, rowStart()));
   }
 
   function addTimer(timer: TimerSuggestion) {
@@ -381,12 +400,16 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     const created = taskId ? fresh.find((task) => task.id === taskId) : undefined;
     if (!created) return;
     // The new task goes straight into the row it was opened from (or a new row).
-    const ready = taskToEntry(created, clients);
     if (rowId && entriesRef.current.some((entry) => entry.id === rowId)) {
       const current = entriesRef.current.find((entry) => entry.id === rowId)!;
-      updateEntry(rowId, { ...subjectFromTask(created, clients), description: current.description || created.title });
+      const hours = state ? taskTimesOn(created, state.date, state.today) : null;
+      updateEntry(rowId, {
+        ...subjectFromTask(created, clients),
+        description: current.description || created.title,
+        ...(hours ? fillEmptyTime(current, hours) : {}),
+      });
     } else {
-      addReady(ready);
+      addTask(created);
     }
   }
 
@@ -459,7 +482,11 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
   const taskSuggestions = useMemo(() => {
     if (!state || !editable || state.date !== state.today) return [];
     const used = new Set(entries.map((entry) => entry.taskId).filter(Boolean));
-    return tasks.filter((task) => task.today && !used.has(task.id)).slice(0, 12);
+    // In the order the tasks were added.
+    return tasks
+      .filter((task) => task.today && !used.has(task.id))
+      .sort((left, right) => (left.createdAt ?? "9999").localeCompare(right.createdAt ?? "9999"))
+      .slice(0, 12);
   }, [editable, entries, state, tasks]);
 
   const noOpenTasks = !tasks.some((task) => !task.doneToday);
@@ -619,7 +646,7 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
               <button
                 key={task.id}
                 type="button"
-                onClick={() => addReady(taskToEntry(task, clients))}
+                onClick={() => addTask(task)}
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-start text-xs text-slate-700 hover:bg-slate-50"
               >
                 {task.repeating
@@ -674,6 +701,8 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
             index={index}
             clients={clients}
             tasks={tasks}
+            date={state.date}
+            today={state.today}
             editable={editable}
             problem={problems[entry.id] ?? null}
             onChange={(patch) => updateEntry(entry.id, patch)}

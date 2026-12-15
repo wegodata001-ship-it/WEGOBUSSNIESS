@@ -101,8 +101,9 @@ export function sanitizeEntry(raw: unknown): WorkLogEntry | null {
   const id = text(data.id, 64);
   if (!ENTRY_ID.test(id)) return null;
   const timeMode = data.timeMode === "RANGE" ? "RANGE" : "DURATION";
-  const startTime = timeMode === "RANGE" && CLOCK.test(text(data.startTime, 5)) ? text(data.startTime, 5) : null;
-  const endTime = timeMode === "RANGE" && CLOCK.test(text(data.endTime, 5)) ? text(data.endTime, 5) : null;
+  // Clock times are kept in both modes: a row may have a start (or an end) and a typed duration.
+  const startTime = CLOCK.test(text(data.startTime, 5)) ? text(data.startTime, 5) : null;
+  const endTime = CLOCK.test(text(data.endTime, 5)) ? text(data.endTime, 5) : null;
   const activityType = WORK_LOG_ACTIVITY_TYPES.includes(data.activityType as WorkLogActivityType)
     ? (data.activityType as WorkLogActivityType)
     : null;
@@ -154,14 +155,13 @@ export function sanitizeIdList(raw: unknown, max = MAX_DELETED_IDS): string[] {
 
 // ---------------------------------------------------------------- validation
 
+/** Nothing reported yet. A clock time alone (often filled in automatically) does not count. */
 export function isBlankEntry(entry: WorkLogEntry) {
   return !entry.clientName
     && !entry.projectName
     && !entry.taskId
     && !entry.description
-    && entryMinutes(entry) === 0
-    && !entry.startTime
-    && !entry.endTime;
+    && entryMinutes(entry) === 0;
 }
 
 export type EntryProblem = "TARGET" | "DESCRIPTION" | "TIME";
@@ -327,7 +327,7 @@ function comparable(entry: WorkLogEntry) {
     task: entry.taskTitle,
     description: entry.description,
     activity: entry.activityType ?? "",
-    time: entry.timeMode === "RANGE" ? `${entry.startTime ?? ""}-${entry.endTime ?? ""}` : String(entryMinutes(entry)),
+    time: `${entry.startTime ?? ""}-${entry.endTime ?? ""}|${entryMinutes(entry)}`,
   };
 }
 
