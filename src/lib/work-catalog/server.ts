@@ -266,7 +266,7 @@ export async function updateClient(actor: ServerActor, data: Record<string, unkn
     action: "updateClient",
     entityType: "client",
     entityId: clientId,
-    message: renaming ? `שם לקוח תוקן: ${guard.name} ← ${name}` : `עודכן סוג לקוח: ${name}`,
+    message: renaming ? `שם לקוח תוקן: ${guard.name} ← ${name}` : `עודכנו שירותים ללקוח: ${name}`,
   });
   return { ok: true, id: clientId, name, clientTypes };
 }

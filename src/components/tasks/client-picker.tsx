@@ -416,6 +416,7 @@ export function ClientPicker({
 
       <div>
         <span className={formLabelClass}>{t("taskForm.clientType")}</span>
+        <p className="-mt-1 mb-1.5 text-xs text-slate-500">{t("taskForm.clientServicesHint")}</p>
         <div className="grid grid-cols-2 gap-2">
           {CLIENT_TYPES.map((type) => {
             const on = Boolean(current?.clientTypes.includes(type));

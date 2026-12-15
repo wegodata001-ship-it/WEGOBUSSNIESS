@@ -515,6 +515,7 @@ export function TaskFormModal({
               canManage={canManageTypes}
               onChange={(taskType) => patchDraft({ taskType })}
             />
+            <p className="mt-1.5 text-xs text-slate-500">{t("taskForm.taskTypeHint")}</p>
           </div>
           {draft.freeText ? (
             <label className="flex items-center gap-2 text-sm text-slate-700 md:col-span-2">

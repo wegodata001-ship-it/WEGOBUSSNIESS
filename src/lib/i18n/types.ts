@@ -1521,6 +1521,8 @@ export type MessageKey =
   | "taskForm.newClient"
   | "taskForm.newClientName"
   | "taskForm.clientType"
+  | "taskForm.clientServicesHint"
+  | "taskForm.taskTypeHint"
   | "taskForm.noProjectForClient"
   | "taskForm.newProject"
   | "taskForm.projectPending"
