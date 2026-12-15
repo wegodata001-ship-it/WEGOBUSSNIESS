@@ -37,6 +37,7 @@ export function TaskWorkCard({
   statusBusy,
   onStatus,
   onDecide,
+  onUndoDone,
 }: {
   task: Task;
   /** "מערכות" / "הנהלת חשבונות" of the task's client. */
@@ -60,6 +61,8 @@ export function TaskWorkCard({
   statuses?: TaskStatusDefinition[];
   onStatus?: (status: TaskStatus, statusId: string) => void;
   onDecide?: (action: "approve" | "reject") => void;
+  /** "בוצע היום" on a repeating task asks "לבטל את הסימון?" and then calls this. */
+  onUndoDone?: () => Promise<void> | void;
 }) {
   void _departments;
   const { t } = useI18n();
@@ -81,7 +84,7 @@ export function TaskWorkCard({
             ) : null}
             <span className="mt-1 flex flex-wrap items-center gap-1">
               <TaskTypeTag businessId={task.businessId} id={task.taskType} />
-              <RepeatTag task={task} today={today} />
+              <RepeatTag task={task} today={today} onUndo={onUndoDone} />
             </span>
             <p className="mt-1 text-xs text-slate-500">
               {people.map((id) => employeeName(employees, id)).slice(0, 2).join(", ") || t("common.unassigned")}

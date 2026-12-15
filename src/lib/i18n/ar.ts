@@ -1705,4 +1705,10 @@ export const ar: Record<MessageKey, string> = {
   "taskWhen.errOrder": "يجب أن يكون وقت النهاية بعد وقت البداية",
   "taskWhen.errDay": "المهمة لا تقع في هذا اليوم",
   "taskWhen.errForbidden": "لا توجد صلاحية لتغيير ساعات هذه المهمة",
+  "undoDone.marked": "تم التعليم كمنجز اليوم",
+  "undoDone.undo": "تراجع",
+  "undoDone.failed": "تعذّر إلغاء التعليم – حاولوا مرة أخرى",
+  "undoDone.question": "إلغاء التعليم؟",
+  "undoDone.undoToday": "إلغاء تعليم 'أُنجز اليوم'",
+  "undoDone.undoTask": "إلغاء تعليم 'أُنجز'",
 };

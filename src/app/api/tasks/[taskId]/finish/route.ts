@@ -5,6 +5,7 @@ import { isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { syncProjectProgressFromTasks } from "@/lib/admin/project-progress-sync";
 import { taskCompletionPatch } from "@/lib/admin/task-completion";
 import { repeatingStatusPatch } from "@/lib/tasks/occurrence-server";
+import { beforeDoneFields } from "@/lib/tasks/undo-done";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { durationMinutesBetween } from "@/lib/admin/work-duration";
 import { actorCan, requireActor } from "@/lib/auth/server-actor";
@@ -89,6 +90,8 @@ export async function POST(
   });
   await taskRef.set({
     ...completion,
+    // Kept so "ביטול" can return a one-time task to exactly the status it had.
+    ...beforeDoneFields(task, "COMPLETED"),
     updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true });
   await syncProjectProgressFromTasks(businessId, typeof task.projectId === "string" ? task.projectId : null);

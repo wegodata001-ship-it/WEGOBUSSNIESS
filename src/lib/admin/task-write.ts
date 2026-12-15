@@ -25,6 +25,8 @@ import { canCreateTask, canEditTaskDoc, canManageTasks, resolveTaskCreateStatus 
 import { clientDocPath, departmentDocPath, employeeDocPath, projectDocPath, taskDocPath, tasksPath } from "@/lib/firebase/paths";
 import { sanitizeRepeat } from "@/lib/tasks/recurrence";
 import { sanitizeTaskTypeId } from "@/lib/tasks/task-types";
+import { beforeDoneFields, undoDonePlan } from "@/lib/tasks/undo-done";
+import { businessToday } from "@/lib/tasks/occurrence-server";
 import { canEditTaskTimes, readTimesEdit, timesEditPatch, type TimesEditError } from "@/lib/tasks/task-schedule";
 import { FieldValue } from "firebase-admin/firestore";
 import { isPendingApproval, type TaskStatus } from "@/types/task";
@@ -186,12 +188,15 @@ export async function upsertTask(input: {
     status = (existingStatus || "TODO") as TaskStatus;
   }
 
-  const completion = taskCompletionPatch({
-    previousStatus: existingStatus,
-    nextStatus: status,
-    actorUserId: actor.uid,
-    now,
-  });
+  const completion = {
+    ...taskCompletionPatch({
+      previousStatus: existingStatus,
+      nextStatus: status,
+      actorUserId: actor.uid,
+      now,
+    }),
+    ...(isUpdate ? beforeDoneFields(existing, status) : {}),
+  };
 
   let billingPatch: Record<string, unknown> = {};
   if (canSetTaskPrice(actor) && (data.billingMode !== undefined || data.priceBeforeVat !== undefined || data.priceVatMode !== undefined || data.vatMode !== undefined)) {
@@ -623,6 +628,7 @@ export async function changeTaskWorkStatus(input: {
   // Work status only — do not auto-approve finance/hours or mutate legacy approval audit fields.
   await ref.set({
     ...completion,
+    ...beforeDoneFields(existing, next),
     statusId: input.statusId === undefined ? (typeof existing.statusId === "string" ? existing.statusId : next) : (input.statusId || next),
     updatedAt: now,
   }, { merge: true });
@@ -749,7 +755,7 @@ export async function updateTaskWork(input: {
       nextStatus: next,
       actorUserId: input.actor.uid,
       now,
-    }));
+    }), beforeDoneFields(existing, next));
   }
 
   await ref.set(patch, { merge: true });
@@ -765,6 +771,51 @@ export async function updateTaskWork(input: {
     message: input.data.scheduledDate
       ? `העביר/ה משימה ל-${input.data.scheduledDate}`
       : timesMessage || (input.data.description !== undefined ? "עדכן/ה הערות" : "עדכן/ה את יום העבודה"),
+  });
+  return { ok: true, id: input.taskId };
+}
+
+/**
+ * "ביטול סימון 'בוצע'": a repeating task loses only that day's mark; a one-time task goes back to the
+ * status it had before. Allowed to whoever may mark it: managers/owners, the creator, the doers.
+ */
+export async function undoTaskDone(input: {
+  actor: ServerActor;
+  businessId: string;
+  taskId: string;
+  date?: string;
+}): Promise<TaskWriteResult | { ok: false; error: "NOT_DONE" | "INVALID_DATE"; status: number }> {
+  const db = getAdminDb();
+  const ref = db.doc(taskDocPath(input.businessId, input.taskId));
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, error: "NOT_FOUND", status: 404 };
+  const existing = snap.data() ?? {};
+  if (isTaskSoftDeleted(existing)) return { ok: false, error: "NOT_FOUND", status: 404 };
+  const allowed = canEditTaskTimes({
+    uid: input.actor.uid,
+    employeeId: input.actor.employeeId,
+    canManage: canManageTasks(input.actor) || input.actor.isSuperAdmin,
+  }, {
+    createdByUserId: text(existing.createdByUserId),
+    assigneeId: typeof existing.assigneeId === "string" ? existing.assigneeId : null,
+    assigneeEmployeeId: typeof existing.assigneeEmployeeId === "string" ? existing.assigneeEmployeeId : null,
+    collaboratorIds: Array.isArray(existing.collaboratorIds) ? existing.collaboratorIds : [],
+    assigneeEmployeeIds: Array.isArray(existing.assigneeEmployeeIds) ? existing.assigneeEmployeeIds : [],
+    participantIds: Array.isArray(existing.participantIds) ? existing.participantIds : [],
+  });
+  if (!allowed) return { ok: false, error: "FORBIDDEN", status: 403 };
+  const date = input.date && isDateOnly(input.date) ? input.date : await businessToday(db, input.businessId);
+  const plan = undoDonePlan(existing, { date, remove: FieldValue.delete() });
+  if (!plan.ok) return { ok: false, error: plan.error, status: 409 };
+  await ref.set({ ...plan.patch, updatedAt: new Date() }, { merge: true });
+  await syncProjectProgressFromTasks(input.businessId, typeof existing.projectId === "string" ? existing.projectId : null);
+  await writeTaskActivity({
+    businessId: input.businessId,
+    taskId: input.taskId,
+    actorUserId: input.actor.uid,
+    actorEmployeeId: input.actor.employeeId,
+    type: "status",
+    message: plan.kind === "day" ? `סימון "בוצע" בוטל (${plan.date})` : `סימון "בוצע" בוטל`,
   });
   return { ok: true, id: input.taskId };
 }

@@ -1705,4 +1705,10 @@ export const he: Record<MessageKey, string> = {
   "taskWhen.errOrder": "שעת הסיום צריכה להיות אחרי שעת ההתחלה",
   "taskWhen.errDay": "המשימה לא חלה ביום הזה",
   "taskWhen.errForbidden": "אין הרשאה לשנות את השעות של המשימה הזו",
+  "undoDone.marked": "סומן כבוצע היום",
+  "undoDone.undo": "ביטול",
+  "undoDone.failed": "לא הצלחנו לבטל את הסימון – נסו שוב",
+  "undoDone.question": "לבטל את הסימון?",
+  "undoDone.undoToday": "ביטול סימון 'בוצע היום'",
+  "undoDone.undoTask": "ביטול סימון 'בוצע'",
 };

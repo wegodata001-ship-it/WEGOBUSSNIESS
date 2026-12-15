@@ -15,6 +15,8 @@ import { TaskFilesPanel } from "@/components/tasks/task-files-panel";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { TaskTypeTag } from "@/components/tasks/task-type-field";
 import { TaskWhenSection } from "@/components/tasks/task-when-section";
+import { useUndoDone } from "@/components/tasks/undo-done";
+import { isDoneOn, isRepeating } from "@/lib/tasks/recurrence";
 import type { ClientType } from "@/lib/clients/client-types";
 import { canEditTaskTimes } from "@/lib/tasks/task-schedule";
 import { hasTaskType } from "@/lib/tasks/task-types";
@@ -32,6 +34,7 @@ import {
   postTaskComment,
   saveTaskPrice,
   saveTaskWork,
+  undoTaskDone,
   uploadTaskAttachments,
   voidBusinessPayment,
 } from "@/lib/business/api";
@@ -143,6 +146,23 @@ export function TaskDetailDrawer({
   const [notesOpen, setNotesOpen] = useState(false);
   const [notesDraft, setNotesDraft] = useState("");
   const [notesError, setNotesError] = useState("");
+  const repeating = isRepeating(task.repeat);
+  // Done here = this day of a repeating task, or the task itself.
+  const doneHere = repeating ? isDoneOn(task.occurrenceDone, today) : isDoneTaskStatus(task.status);
+  const undoDone = useUndoDone(businessId, onChanged);
+  const [undoError, setUndoError] = useState("");
+
+  async function undoMark() {
+    setBusy(true);
+    setUndoError("");
+    const result = await undoTaskDone({ businessId, id: task.id });
+    setBusy(false);
+    if (!result.ok) {
+      setUndoError(t("undoDone.failed"));
+      return;
+    }
+    onChanged();
+  }
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const loadAssets = useCallback(async () => {
@@ -291,9 +311,11 @@ export function TaskDetailDrawer({
 
   async function setStatus(status: string) {
     setBusy(true);
-    await changeBusinessTaskStatus({ businessId, id: task.id, status });
+    const wasDone = doneHere;
+    const result = await changeBusinessTaskStatus({ businessId, id: task.id, status });
     setBusy(false);
     onChanged();
+    if (result.ok && status === "COMPLETED" && !wasDone) undoDone.show(task.id);
   }
 
   const visibleComments = comments.filter((item) => !item.deletedAt || item.authorUserId);
@@ -548,11 +570,20 @@ export function TaskDetailDrawer({
                 </section>
               ) : null}
 
+              {doneHere && canEditTimes ? (
+                <div className="space-y-1">
+                  <GhostButton disabled={busy} onClick={() => void undoMark()}>
+                    <span data-testid="task-undo-done">{repeating ? t("undoDone.undoToday") : t("undoDone.undoTask")}</span>
+                  </GhostButton>
+                  {undoError ? <p className="text-xs text-red-600">{undoError}</p> : null}
+                </div>
+              ) : null}
+
               {!isPendingApproval(task.status) && task.status !== "REJECTED" ? (
                 <div className="flex flex-wrap gap-2">
                   {task.status !== "IN_PROGRESS" ? <GhostButton disabled={busy} onClick={() => void setStatus("IN_PROGRESS")}>{t("status.IN_PROGRESS")}</GhostButton> : null}
                   {task.status !== "WAITING" ? <GhostButton disabled={busy} onClick={() => void setStatus("WAITING")}>{t("status.WAITING")}</GhostButton> : null}
-                  {task.status !== "COMPLETED" && task.status !== "DONE" ? <GhostButton disabled={busy} onClick={() => void setStatus("COMPLETED")}>{t("status.COMPLETED")}</GhostButton> : null}
+                  {task.status !== "COMPLETED" && task.status !== "DONE" && !doneHere ? <GhostButton disabled={busy} onClick={() => void setStatus("COMPLETED")}>{t("status.COMPLETED")}</GhostButton> : null}
                 </div>
               ) : null}
             </div>
@@ -680,6 +711,7 @@ export function TaskDetailDrawer({
           ) : null}
         </div>
       </aside>
+      {undoDone.toast}
       {payOpen ? (
         <PaymentModal
           tasks={[task]}

@@ -487,3 +487,18 @@ export async function deleteBusinessMeeting(businessId: string, id: string): Pro
   }
   return { ok: true, id: payload.id || id };
 }
+
+/** "ביטול סימון 'בוצע'". A repeating task: only `date` (default: today in the business zone). */
+export async function undoTaskDone(input: { businessId: string; id: string; date?: string }): Promise<BusinessMutationResult> {
+  const response = await fetch(`/api/business/tasks/${input.id}/undo-done`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ businessId: input.businessId, date: input.date }),
+  });
+  const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; id?: string; error?: string };
+  if (!response.ok || payload.error) {
+    return { ok: false, error: payload.error || "NETWORK", status: response.status };
+  }
+  return { ok: true, id: payload.id || input.id };
+}

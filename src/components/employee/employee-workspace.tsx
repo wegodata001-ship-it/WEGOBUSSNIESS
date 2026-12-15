@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useUndoDone } from "@/components/tasks/undo-done";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -25,7 +26,7 @@ import { ClockInModal, type ClockInChoice } from "@/components/admin/clock-in-mo
 import { WORK_LOG_HREF, WorkLogShortcut } from "@/components/work-log/work-log-shortcut";
 import { formatHoursMinutes } from "@/lib/admin/work-duration";
 import { hebrewCalendarDate } from "@/lib/dates/hebrew-date";
-import { isRepeating } from "@/lib/tasks/recurrence";
+import { isDoneOn, isRepeating } from "@/lib/tasks/recurrence";
 import { fetchOwnLog, type OwnLogState } from "@/lib/work-log/client";
 import { attendanceGap, entryMinutes, gapLabel } from "@/lib/work-log/rules";
 import { useBusinessContext } from "@/components/providers/business-context";
@@ -321,6 +322,12 @@ export function EmployeeWorkspace() {
     await reload({ silent: true });
   }
 
+  // "סומן כבוצע היום" + "ביטול" for 10 seconds after marking a task done here.
+  const undoDone = useUndoDone(business?.id, async () => {
+    setLocalTasks(null);
+    await reload({ silent: true });
+  });
+
   async function saveTask(next: TaskDraft) {
     if (!business?.id || !next.title.trim()) return { ok: false as const };
     setBusy(true);
@@ -358,6 +365,7 @@ export function EmployeeWorkspace() {
 
   async function complete(task: Task) {
     if (!business?.id) return;
+    const wasDone = isRepeating(task.repeat) ? isDoneOn(task.occurrenceDone, today) : isDoneTaskStatus(task.status);
     if (isRepeating(task.repeat)) {
       patchLocal(task.id, { occurrenceDone: { ...(task.occurrenceDone ?? {}), [today]: { at: new Date().toISOString(), byUserId: user.id } } });
     } else {
@@ -366,6 +374,7 @@ export function EmployeeWorkspace() {
     try {
       await finishTask(business.id, task.id);
       await refresh();
+      if (!wasDone) undoDone.show(task.id);
     } catch {
       setLocalTasks(null);
       setToast(t("tasks.network"));
@@ -710,6 +719,7 @@ export function EmployeeWorkspace() {
         />
       ) : null}
 
+      {undoDone.toast}
       {toast ? (
         <div className="fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-sm text-white shadow-lg lg:bottom-8">
           {toast}
