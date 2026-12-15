@@ -146,3 +146,11 @@ export async function fetchLogHistory(businessId: string, logId: string) {
   if (!result.ok) return { ok: false as const, error: result.error };
   return { ok: true as const, items: result.data.items.map((item) => toWorkLogHistoryItem(String(item.id ?? ""), item)) };
 }
+
+/** Own logs in a range (hours report). */
+export async function fetchOwnLogs(businessId: string, from: string, to: string) {
+  const params = new URLSearchParams({ businessId, from, to });
+  const result = await call<{ logs: Record<string, unknown>[] }>(`/api/business/work-logs/mine?${params}`);
+  if (!result.ok) return { ok: false as const, error: result.error };
+  return { ok: true as const, logs: result.data.logs.map((item) => readLog(item)!).filter(Boolean) };
+}

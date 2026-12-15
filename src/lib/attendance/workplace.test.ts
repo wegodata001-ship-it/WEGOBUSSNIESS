@@ -42,7 +42,8 @@ assert.equal(mapLink({ lat: 32.1, lng: 34.8, accuracy: null, capturedAt: "" }), 
 const base: WorkSession = {
   id: "s", businessId: "b", employeeId: "e1", userId: "u", taskId: null, kind: "ATTENDANCE", date: "2026-12-13",
   startTime: "08:00", endTime: null, startedAt: null, endedAt: null, durationMinutes: null, status: "OPEN", note: null,
-  workplace: null, workplaceClientId: null, workplaceClientName: null, geo: null, geoStatus: null, createdAt: null, updatedAt: null,
+  workplace: null, workplaceClientId: null, workplaceClientName: null, geo: null, geoStatus: null,
+  source: null, requestId: null, approvedBy: null, approvedAt: null, createdAt: null, updatedAt: null,
 };
 const sessions: WorkSession[] = [
   { ...base, id: "2", startTime: "13:00", workplace: "CLIENT", workplaceClientName: "א", geo: { lat: 1, lng: 2, accuracy: null, capturedAt: "" } },

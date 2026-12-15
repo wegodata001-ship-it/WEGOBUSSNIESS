@@ -36,8 +36,8 @@ import type { TaskTemplate } from "@/types/task-template";
 import { taskLibraryKey } from "@/lib/admin/task-library";
 import { isDoneTaskStatus, TASK_BILLING_MODES, TASK_PRIORITIES, TASK_STATUSES } from "@/types/task";
 import type { AppUser } from "@/types/user";
-import type { GeoStatus, Workplace, WorkSession, WorkSessionGeo, WorkSessionKind, WorkSessionStatus } from "@/types/work-hours";
-import { GEO_STATUSES, WORK_SESSION_KINDS, WORK_SESSION_STATUSES, WORKPLACES } from "@/types/work-hours";
+import type { GeoStatus, Workplace, WorkSession, WorkSessionGeo, WorkSessionKind, WorkSessionSource, WorkSessionStatus } from "@/types/work-hours";
+import { GEO_STATUSES, WORK_SESSION_KINDS, WORK_SESSION_SOURCES, WORK_SESSION_STATUSES, WORKPLACES } from "@/types/work-hours";
 import { REQUEST_STATUSES } from "@/types/logistics";
 import { MEETING_STATUSES, MEETING_TYPES } from "@/types/meeting";
 import { dateTimeInZone, toSafeDate, zonedDateTime } from "@/lib/admin/meeting-time";
@@ -510,6 +510,10 @@ export function toWorkSession(id: string, data: DocumentData): WorkSession {
     workplaceClientName: asNullableString(data.workplaceClientName),
     geo: toSessionGeo(data.geo),
     geoStatus: asOptionalOneOf<GeoStatus>(data.geoStatus, GEO_STATUSES),
+    source: asOptionalOneOf<WorkSessionSource>(data.source, WORK_SESSION_SOURCES),
+    requestId: asNullableString(data.requestId),
+    approvedBy: asNullableString(data.approvedBy),
+    approvedAt: toDate(data.approvedAt),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };

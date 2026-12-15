@@ -11,6 +11,7 @@ import {
   Clock3,
   CloudOff,
   History,
+  ListPlus,
   NotebookPen,
   Plus,
   RefreshCw,
@@ -46,6 +47,7 @@ import {
   type SavePayload,
   type TimerSuggestion,
 } from "@/lib/work-log/client";
+import { buildAllTaskRows, tasksNotInLog } from "@/lib/work-log/add-all-tasks";
 import { fillEmptyTime, nextRowStart, orderEntries, taskHoursForRow, taskTimesOn } from "@/lib/work-log/entry-time";
 import {
   attendanceGap,
@@ -368,6 +370,23 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
     addReady(timerToEntry(timer, clients));
   }
 
+  /** Adds a row for every task of today that has none yet. Rows only — no task is marked done. */
+  function addAllToday() {
+    if (!state) return;
+    const rows = entriesRef.current.filter((item) => !isBlankEntry(item));
+    const added = buildAllTaskRows({
+      tasks,
+      entries: rows,
+      date: state.date,
+      today: state.today,
+      attendanceStart: state.attendance.firstStart,
+      toEntry: (task) => ({ ...emptyEntry(), ...subjectFromTask(task, clients), description: task.title, activityType: "WORK" }),
+    });
+    if (!added.length) return;
+    setRows([...rows, ...added]);
+    setNotice(t("workLog.addedAll", { count: String(added.length) }));
+  }
+
   function openNewTask(rowId: string | null) {
     if (!state) return;
     setTaskError(null);
@@ -481,12 +500,8 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
   // "מה לדווח היום?": today's tasks (repeating ones included) that are not in the log yet.
   const taskSuggestions = useMemo(() => {
     if (!state || !editable || state.date !== state.today) return [];
-    const used = new Set(entries.map((entry) => entry.taskId).filter(Boolean));
     // In the order the tasks were added.
-    return tasks
-      .filter((task) => task.today && !used.has(task.id))
-      .sort((left, right) => (left.createdAt ?? "9999").localeCompare(right.createdAt ?? "9999"))
-      .slice(0, 12);
+    return tasksNotInLog(tasks, entries);
   }, [editable, entries, state, tasks]);
 
   const noOpenTasks = !tasks.some((task) => !task.doneToday);
@@ -640,9 +655,21 @@ export function WorkLogView({ initialDate, onDateChange }: { initialDate: string
 
       {editable && (taskSuggestions.length || timers.length || (isToday && noOpenTasks)) ? (
         <section className="rounded-2xl border border-[var(--line)] bg-slate-50 p-3" data-testid="work-log-suggestions">
-          <p className="mb-2 text-sm font-semibold text-slate-800">{t("workLog.reportToday")}</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-slate-800">{t("workLog.reportToday")}</p>
+            {taskSuggestions.length ? (
+              <button
+                type="button"
+                onClick={addAllToday}
+                className="inline-flex h-9 items-center gap-1 rounded-full border border-[var(--brand-primary)] bg-white px-3 text-xs font-semibold text-[var(--brand-primary)] hover:bg-[rgb(var(--brand-primary-rgb)/0.06)]"
+                data-testid="work-log-add-all"
+              >
+                <ListPlus className="h-3.5 w-3.5" /> {t("workLog.addAllToday", { count: String(taskSuggestions.length) })}
+              </button>
+            ) : null}
+          </div>
           <div className="flex flex-wrap gap-2">
-            {taskSuggestions.map((task) => (
+            {taskSuggestions.slice(0, 12).map((task) => (
               <button
                 key={task.id}
                 type="button"
