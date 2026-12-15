@@ -21,11 +21,16 @@ export type WorkLogEntry = {
   description: string;
   activityType: WorkLogActivityType | null;
   timeMode: WorkLogTimeMode;
-  /** HH:MM, only for RANGE. */
+  /** HH:MM. Both set → RANGE; one of them may also sit on a DURATION row (a start with a typed duration). */
   startTime: string | null;
   endTime: string | null;
   /** Always set: entered directly (DURATION) or derived from the range (RANGE). */
   minutes: number;
+  /**
+   * The employee typed, picked or cleared a time field of this row. From then on nothing fills
+   * its times automatically (task hours, previous row, clock-in). Missing on older rows = false.
+   */
+  timeEdited?: boolean;
 };
 
 /** businesses/{bid}/workLogs/{employeeId}_{date} */

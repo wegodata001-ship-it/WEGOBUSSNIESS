@@ -6,6 +6,7 @@ import { isAttendanceSession, sessionMinutes } from "@/lib/admin/attendance";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
 import { actorCan, requireActor, type ServerActor } from "@/lib/auth/server-actor";
 import { shiftDateOnly, todayInTimeZone } from "@/lib/dates/format";
+import { toSafeDate } from "@/lib/dates/timestamp";
 import { DEFAULT_TIMEZONE } from "@/lib/env";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { toWorkSession } from "@/lib/firebase/converters";
@@ -457,7 +458,14 @@ export type PickerTask = {
   /** Already marked done for today (repeating) or completed today. */
   doneToday: boolean;
   estimatedHours: number | null;
+  /** HH:MM set on the task (its day is scheduledDate, or today for a repeating task). */
+  startTime: string | null;
+  endTime: string | null;
+  /** ISO time the task was added; orders "what to report today". */
+  createdAt: string | null;
 };
+
+const TASK_CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 function normalizeName(value: string) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
@@ -536,6 +544,9 @@ export async function getPickers(actor: ServerActor) {
       "repeat",
       "occurrenceDone",
       "estimatedHours",
+      "startTime",
+      "endTime",
+      "createdAt",
     ).get();
     const today = todayInTimeZone(await businessTimeZone(db, actor.businessId));
     const todayLimit = shiftDateOnly(today, -1);
@@ -567,6 +578,9 @@ export async function getPickers(actor: ServerActor) {
         today: repeating ? occursOn(repeat, scheduledDate, today) : scheduledDate === today || data.dueDate === today,
         doneToday: repeating ? isDoneOn(sanitizeOccurrenceDone(data.occurrenceDone), today) : data.completedDate === today,
         estimatedHours: typeof data.estimatedHours === "number" ? data.estimatedHours : null,
+        startTime: typeof data.startTime === "string" && TASK_CLOCK.test(data.startTime) ? data.startTime : null,
+        endTime: typeof data.endTime === "string" && TASK_CLOCK.test(data.endTime) ? data.endTime : null,
+        createdAt: toSafeDate(data.createdAt)?.toISOString() ?? null,
       });
     }
     tasks.sort((left, right) => (left.scheduledDate ?? "9999").localeCompare(right.scheduledDate ?? "9999"));
