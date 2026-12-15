@@ -300,6 +300,7 @@ export function ProjectWorkspace() {
           nameOf={nameOf}
           clientTypes={projectClientTypes}
           onNewTask={canCreateTasks && business?.id ? openNewTask : undefined}
+          today={today}
         />
       ) : null}
 

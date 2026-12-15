@@ -20,6 +20,8 @@ import {
   Sun,
 } from "lucide-react";
 import { EmployeeTaskSheet } from "@/components/employee/employee-task-sheet";
+import { TaskTimeCell } from "@/components/tasks/task-time";
+import { canEditTaskTimes, taskTimesForDay } from "@/lib/tasks/task-schedule";
 import { TaskFormModal, draftFromTask, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { PrimaryButton } from "@/components/admin/ui";
 import { ClockInModal, type ClockInChoice } from "@/components/admin/clock-in-modal";
@@ -228,6 +230,11 @@ export function EmployeeWorkspace() {
 
   function canEditOwnTask(task: Task) {
     return canCreateTask && task.createdByUserId === user.id;
+  }
+
+  /** "עריכת שעות" from a card: managers/owners, whoever created the task, its doers/participants. */
+  function canEditTimes(task: Task) {
+    return canEditTaskTimes({ uid: user.id, employeeId, canManage: canEditTeam }, task);
   }
 
   function canDeleteOwnTask(task: Task) {
@@ -673,6 +680,9 @@ export function EmployeeWorkspace() {
             onFinish={(task) => void complete(task)}
             onNewTask={canCreateTask ? () => setDraft(emptyTaskDraft(selectedDate)) : null}
             showLogLink={logAllowed}
+            businessId={businessId}
+            canEditTimes={canEditTimes}
+            onTimesSaved={() => void refresh()}
           />
         </div>
       ) : (
@@ -687,6 +697,9 @@ export function EmployeeWorkspace() {
           onOpen={setOpenTask}
           onFinish={(task) => void complete(task)}
           onStatus={(task, status) => void changeStatus(task, status)}
+          businessId={businessId}
+          canEditTimes={canEditTimes}
+          onTimesSaved={() => void refresh()}
           statuses={data.taskStatuses}
           canChangeStatus={(task) => (
             canWork
@@ -710,6 +723,11 @@ export function EmployeeWorkspace() {
           onFinish={() => void complete(openTask)}
           onStatus={(status) => void changeStatus(openTask, status)}
           onSaveWork={(payload) => void changeWork(openTask, payload)}
+          businessId={businessId}
+          day={mode === "board" ? selectedDate : today}
+          today={today}
+          canEditTimes={canEditTimes(openTask)}
+          onTimesSaved={() => void refresh()}
           onEdit={() => {
             const task = mine.find((item) => item.id === openTask.id) ?? openTask;
             setOpenTask(null);
@@ -933,6 +951,9 @@ function DayDetails({
   onFinish,
   onNewTask,
   showLogLink,
+  businessId,
+  canEditTimes,
+  onTimesSaved,
   className = "",
 }: {
   date: string;
@@ -948,6 +969,9 @@ function DayDetails({
   onFinish: (task: Task) => void;
   onNewTask: (() => void) | null;
   showLogLink: boolean;
+  businessId: string | null;
+  canEditTimes: (task: Task) => boolean;
+  onTimesSaved: () => void;
   className?: string;
 }) {
   const { t } = useI18n();
@@ -960,12 +984,15 @@ function DayDetails({
   const taskCount = taskRows.length;
   const meetingCount = meetingRows.length;
   const empty = !taskCount && !meetingCount;
-  const card = (task: Task, time?: string) => (
+  const card = (task: Task) => (
     <TaskCard
       key={task.id}
       task={task}
       today={today}
-      time={time}
+      date={date}
+      businessId={businessId}
+      canEditTimes={canEditTimes(task)}
+      onTimesSaved={onTimesSaved}
       project={projectName(projects, task.projectId)}
       canDrag={canDrag}
       // Quick "done" marks today's occurrence, so it is offered on today's card only for repeating tasks.
@@ -988,7 +1015,7 @@ function DayDetails({
               <ShowMoreList
                 heading={meetingRows.length ? t("dash.tasksHeading") : undefined}
                 limit={5}
-                items={taskRows.map((row) => card(row.task, row.time))}
+                items={taskRows.map((row) => card(row.task))}
                 testId="dash-day-tasks"
               />
             ) : null}
@@ -1067,7 +1094,10 @@ function ShowMoreList({ heading, items, limit, testId }: { heading?: string; ite
 function TaskCard({
   task,
   today,
-  time,
+  date,
+  businessId,
+  canEditTimes,
+  onTimesSaved,
   project,
   canDrag,
   canFinish,
@@ -1077,7 +1107,11 @@ function TaskCard({
 }: {
   task: Task;
   today: string;
-  time?: string;
+  /** The day the card is shown on: its hours are that day's. */
+  date: string;
+  businessId: string | null;
+  canEditTimes: boolean;
+  onTimesSaved: () => void;
   project: string;
   canDrag: boolean;
   canFinish: boolean;
@@ -1088,6 +1122,7 @@ function TaskCard({
   const { t } = useI18n();
   const done = isTaskWorkDone(task);
   const late = !done && isOverdue(task, today);
+  const hasTimes = Boolean(taskTimesForDay(task, date).startTime);
   return (
     <div className={`flex items-start gap-3 rounded-xl border bg-white px-3 py-2.5 transition hover:border-[var(--line-strong)] ${late ? "border-[rgb(var(--brand-primary-rgb)/0.35)]" : "border-[var(--line)]"}`}>
       {canFinish ? (
@@ -1106,6 +1141,7 @@ function TaskCard({
           {done ? <Check className="h-3.5 w-3.5" /> : null}
         </span>
       )}
+      <div className="min-w-0 flex-1">
       <button
         type="button"
         draggable={canDrag}
@@ -1114,10 +1150,9 @@ function TaskCard({
           event.dataTransfer.setData("text/plain", task.id);
         }}
         onClick={onOpen}
-        className="min-w-0 flex-1 text-start"
+        className="block w-full min-w-0 text-start"
       >
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {time ? <span className="text-xs font-semibold tabular-nums text-slate-500">{time}</span> : null}
           <span className={`text-sm font-medium ${done ? "text-slate-500 line-through" : "text-slate-900"}`}>{task.title}</span>
           {isRepeating(task.repeat) ? <Repeat className="h-3.5 w-3.5 text-[#a86f12] dark:text-[#f0c56e]" aria-label={t("repeat.title")} /> : null}
         </span>
@@ -1127,6 +1162,18 @@ function TaskCard({
           {!done && !late && task.status === "IN_PROGRESS" ? <span className="rounded-full bg-[rgb(229_169_60/0.16)] px-2 py-0.5 font-medium text-[#a86f12] dark:text-[#f0c56e]">{labelOf("IN_PROGRESS")}</span> : null}
         </span>
       </button>
+      {hasTimes || canEditTimes ? (
+        <TaskTimeCell
+          task={task}
+          day={date}
+          today={today}
+          businessId={businessId}
+          canEdit={canEditTimes}
+          onSaved={onTimesSaved}
+          className="mt-0.5 text-xs font-semibold text-slate-500"
+        />
+      ) : null}
+      </div>
     </div>
   );
 }
@@ -1142,6 +1189,9 @@ function PersonalList({
   onOpen,
   onFinish,
   onStatus,
+  businessId,
+  canEditTimes,
+  onTimesSaved,
   statuses,
   canChangeStatus,
 }: {
@@ -1155,6 +1205,9 @@ function PersonalList({
   onOpen: (task: Task) => void;
   onFinish: (task: Task) => void;
   onStatus: (task: Task, status: TaskWriteStatus) => void;
+  businessId: string | null;
+  canEditTimes: (task: Task) => boolean;
+  onTimesSaved: () => void;
   statuses: import("@/types/task-status").TaskStatusDefinition[];
   canChangeStatus: (task: Task) => boolean;
 }) {
@@ -1220,7 +1273,7 @@ function PersonalList({
         <table className="w-full text-sm">
           <thead className="bg-[#F8FAFC] text-xs text-slate-500">
             <tr>
-              {[t("work.colTask"), t("common.project"), t("common.status"), t("work.workDayCol"), t("common.deadline")].map((label) => (
+              {[t("work.colTask"), t("common.project"), t("common.status"), t("work.workDayCol"), t("work.time"), t("common.deadline")].map((label) => (
                 <th key={label} className="px-3 py-2.5 text-start font-medium first:ps-4">{label}</th>
               ))}
             </tr>
@@ -1232,6 +1285,9 @@ function PersonalList({
                 <td className="px-3 py-2.5 text-slate-600">{projectName(projects, task.projectId)}</td>
                 <td className="px-3 py-2.5" onClick={(event) => event.stopPropagation()}>{statusSelect(task)}</td>
                 <td className="px-3 py-2.5 tabular-nums">{workDate(task) ? shortDay(workDate(task)!) : "—"}</td>
+                <td className="px-3 py-2.5 text-slate-600" onClick={(event) => event.stopPropagation()}>
+                  <TaskTimeCell task={task} day={today} today={today} businessId={businessId} canEdit={canEditTimes(task)} onSaved={onTimesSaved} />
+                </td>
                 <td className="px-3 py-2.5 tabular-nums">{task.dueDate ? shortDay(task.dueDate) : "—"}</td>
               </tr>
             ))}
@@ -1246,6 +1302,7 @@ function PersonalList({
               <p className="text-xs text-slate-500">{projectName(projects, task.projectId)}</p>
               <p className="mt-1 text-xs text-slate-500">{workDate(task) ? shortDay(workDate(task)!) : "—"}</p>
             </button>
+            <TaskTimeCell task={task} day={today} today={today} businessId={businessId} canEdit={canEditTimes(task)} onSaved={onTimesSaved} className="mt-1 text-xs text-slate-600" />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {statusSelect(task)}
               {!isDoneTaskStatus(task.status) ? (

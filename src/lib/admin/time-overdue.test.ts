@@ -153,6 +153,7 @@ assert.equal(dayLoad("2026-12-14", TODAY, [lateDaily], []), "overdue");
 const dashboardData = readFileSync("src/lib/data/dashboard.ts", "utf8");
 assert.ok(dashboardData.includes("tasks.data.filter((task) => isOverdue(task, today))"));
 const manageView = readFileSync("src/components/admin/tasks-manage-view.tsx", "utf8");
-assert.ok(manageView.includes("task.dueDate && !isRepeating(task.repeat) ? daysBetween(today, task.dueDate) : null"));
+// The "זמן" column shows hours only ("08:00–15:30 · 7:30") — no "days left" countdown for any task.
+assert.ok(!manageView.includes("daysBetween(today, task.dueDate)") && !manageView.includes("work.daysShort"));
 
 console.log("TIME_OVERDUE_TEST_PASS");

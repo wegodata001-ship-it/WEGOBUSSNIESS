@@ -193,12 +193,28 @@ export function nextRowStart(
   return entries.length ? null : validClock(attendanceStart);
 }
 
-/** A task's own hours, when they are set for the given day. */
+/**
+ * A task's own hours, when they are set for the given day. A repeating task uses that day's hours
+ * (changed "רק להיום" or the series'), so a row added from it gets the hours of the log's day.
+ */
 export function taskTimesOn(
-  task: { startTime?: string | null; endTime?: string | null; scheduledDate: string | null; repeating: boolean; today: boolean },
+  task: {
+    startTime?: string | null;
+    endTime?: string | null;
+    scheduledDate: string | null;
+    repeating: boolean;
+    today: boolean;
+    dayTimes?: Record<string, { startTime: string; endTime: string }>;
+  },
   date: string,
   today: string,
 ): { startTime: string; endTime: string } | null {
+  if (task.repeating && task.dayTimes) {
+    const own = task.dayTimes[date];
+    const ownStart = validClock(own?.startTime);
+    const ownEnd = validClock(own?.endTime);
+    return ownStart && ownEnd && rangeMinutes(ownStart, ownEnd) !== null ? { startTime: ownStart, endTime: ownEnd } : null;
+  }
   const startTime = validClock(task.startTime);
   const endTime = validClock(task.endTime);
   if (!startTime || !endTime || rangeMinutes(startTime, endTime) === null) return null;

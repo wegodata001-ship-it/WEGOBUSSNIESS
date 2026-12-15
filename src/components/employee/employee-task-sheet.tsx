@@ -13,6 +13,7 @@ import { displayTaskStatus, TASK_WRITE_STATUSES, type Task, type TaskWriteStatus
 import type { Employee } from "@/types/employee";
 import type { Project } from "@/types/department";
 import { DateField } from "@/components/ui/date-fields";
+import { TaskTimeCell } from "@/components/tasks/task-time";
 
 export function EmployeeTaskSheet({
   task,
@@ -29,6 +30,11 @@ export function EmployeeTaskSheet({
   onSaveWork,
   onEdit,
   onDelete,
+  businessId,
+  day,
+  today,
+  canEditTimes = false,
+  onTimesSaved,
 }: {
   task: Task;
   employees: Employee[];
@@ -44,11 +50,16 @@ export function EmployeeTaskSheet({
   onSaveWork: (data: { scheduledDate?: string | null; startTime?: string | null; description?: string }) => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  businessId?: string | null;
+  /** The day the sheet was opened on: a repeating task shows (and edits) that day's hours. */
+  day?: string;
+  today?: string;
+  canEditTimes?: boolean;
+  onTimesSaved?: () => void;
 }) {
   const { t } = useI18n();
   const project = projects.find((item) => item.id === task.projectId);
   const [scheduledDate, setScheduledDate] = useState(task.scheduledDate || task.startDate || task.dueDate || "");
-  const [startTime, setStartTime] = useState(task.startTime || "");
   const [notes, setNotes] = useState(task.description || "");
   // Date and time save at once; the note waits for "save note", so it is kept as a draft.
   const win = useWindowDraft({
@@ -63,7 +74,6 @@ export function EmployeeTaskSheet({
 
   useEffect(() => {
     setScheduledDate(task.scheduledDate || task.startDate || task.dueDate || "");
-    setStartTime(task.startTime || "");
     setNotes(task.description || "");
   }, [task]);
 
@@ -104,17 +114,17 @@ export function EmployeeTaskSheet({
               }}
             />
           </Field>
-          <Field label={t("work.hour")}>
-            <input
-              type="time"
-              className={inputClass}
-              value={startTime}
-              disabled={!canWork}
-              onChange={(event) => {
-                setStartTime(event.target.value);
-                onSaveWork({ startTime: event.target.value || null });
-              }}
-            />
+          <Field label={t("work.time")}>
+            <div className="text-sm text-slate-700" data-testid="sheet-task-time">
+              <TaskTimeCell
+                task={task}
+                day={day ?? today ?? ""}
+                today={today ?? day ?? ""}
+                businessId={businessId}
+                canEdit={canEditTimes}
+                onSaved={() => onTimesSaved?.()}
+              />
+            </div>
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={t("common.status")}>

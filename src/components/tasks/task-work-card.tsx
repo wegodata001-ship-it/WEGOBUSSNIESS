@@ -5,6 +5,8 @@ import { useI18n } from "@/components/providers/i18n-provider";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { RepeatTag } from "@/components/tasks/repeat-tag";
 import { TaskTypeTag } from "@/components/tasks/task-type-field";
+import { TaskTimeCell } from "@/components/tasks/task-time";
+import { taskTableDateLabel } from "@/lib/tasks/task-schedule";
 import type { ClientType } from "@/lib/clients/client-types";
 import { TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName } from "@/lib/admin/catalog";
@@ -38,6 +40,8 @@ export function TaskWorkCard({
   onStatus,
   onDecide,
   onUndoDone,
+  canEditTimes,
+  onTimesSaved,
 }: {
   task: Task;
   /** "מערכות" / "הנהלת חשבונות" of the task's client. */
@@ -63,6 +67,9 @@ export function TaskWorkCard({
   onDecide?: (action: "approve" | "reject") => void;
   /** "בוצע היום" on a repeating task asks "לבטל את הסימון?" and then calls this. */
   onUndoDone?: () => Promise<void> | void;
+  /** "עריכת שעות" from the card (managers/owners, the creator, the doers). */
+  canEditTimes?: boolean;
+  onTimesSaved?: () => void;
 }) {
   void _departments;
   const { t } = useI18n();
@@ -89,6 +96,17 @@ export function TaskWorkCard({
             <p className="mt-1 text-xs text-slate-500">
               {people.map((id) => employeeName(employees, id)).slice(0, 2).join(", ") || t("common.unassigned")}
             </p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-600" data-testid="task-card-when">
+              <bdi dir="ltr" className="tabular-nums">{taskTableDateLabel(task, today)}</bdi>
+              <TaskTimeCell
+                task={task}
+                day={today}
+                today={today}
+                businessId={task.businessId}
+                canEdit={Boolean(canEditTimes)}
+                onSaved={() => onTimesSaved?.()}
+              />
+            </div>
           </div>
         </div>
         <div className="flex flex-col items-end gap-1">
