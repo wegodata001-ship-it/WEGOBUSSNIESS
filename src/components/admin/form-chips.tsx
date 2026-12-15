@@ -1,35 +1,11 @@
 "use client";
 
 import {
-  Briefcase,
-  Camera,
-  Code2,
-  MoreHorizontal,
-  Phone,
-  Settings,
-  CircleDot,
-  Users,
-} from "lucide-react";
-import {
   CALENDAR_COLORS,
   CALENDAR_COLOR_META,
   PRIORITY_CHIPS,
-  TASK_TYPE_LABELS,
-  TASK_TYPES,
   type CalendarColor,
-  type TaskKind,
 } from "@/lib/admin/palette";
-
-const TYPE_ICONS: Record<TaskKind, typeof Users> = {
-  GENERAL: CircleDot,
-  WORK: Briefcase,
-  CALL: Phone,
-  MEETING: Users,
-  PHOTO: Camera,
-  SYSTEMS: Code2,
-  MANAGEMENT: Settings,
-  OTHER: MoreHorizontal,
-};
 
 export function ColorPicker({
   value,
@@ -53,38 +29,6 @@ export function ColorPicker({
             aria-label={meta.label}
           >
             <span className={`h-6 w-6 rounded-full ${meta.dot}`} />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-export function TaskTypePicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (next: TaskKind) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {TASK_TYPES.map((type) => {
-        const Icon = TYPE_ICONS[type];
-        const selected = value === type;
-        return (
-          <button
-            key={type}
-            type="button"
-            onClick={() => onChange(type)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${
-              selected
-                ? "border-[var(--brand-primary)] bg-sky-50 font-medium text-[var(--brand-primary)]"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            <Icon className="h-3.5 w-3.5" />
-            {TASK_TYPE_LABELS[type]}
           </button>
         );
       })}

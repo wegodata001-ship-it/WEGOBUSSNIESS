@@ -4,14 +4,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { Field, GhostButton, inputClass } from "@/components/admin/ui";
 import { filterTaskLibrary, groupTaskLibrary, type TaskLibraryItem } from "@/lib/admin/task-library";
-import { TASK_TYPES, taskTypeLabel } from "@/lib/admin/palette";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { useTaskTypeName, useTaskTypes } from "@/lib/tasks/task-types-client";
 
 export function TaskLibraryPicker({
+  businessId,
   items,
   onSelect,
   onFreeText,
 }: {
+  businessId?: string | null;
   items: TaskLibraryItem[];
   onSelect: (item: TaskLibraryItem) => void;
   onFreeText: () => void;
@@ -25,7 +27,9 @@ export function TaskLibraryPicker({
     () => filterTaskLibrary(items, query, typeFilter, ""),
     [items, query, typeFilter],
   );
-  const groups = useMemo(() => groupTaskLibrary(filtered), [filtered]);
+  const { types } = useTaskTypes(businessId);
+  const nameOf = useTaskTypeName(businessId);
+  const groups = useMemo(() => groupTaskLibrary(filtered, (type) => nameOf(type) || t("taskTypes.none")), [filtered, nameOf, t]);
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {
@@ -55,15 +59,15 @@ export function TaskLibraryPicker({
               <div className="border-b border-slate-100 p-2">
                 <select className={inputClass} value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                   <option value="">{t("work.allTypes")}</option>
-                  {TASK_TYPES.map((type) => (
-                    <option key={type} value={type}>{taskTypeLabel(type)}</option>
+                  {types.filter((type) => type.active).map((type) => (
+                    <option key={type.id} value={type.id}>{nameOf(type.id)}</option>
                   ))}
                 </select>
               </div>
               <div className="max-h-64 overflow-y-auto p-1">
                 {groups.length ? groups.map((group) => (
                   <div key={group.type} className="mb-1">
-                    <p className="px-3 py-1 text-xs font-semibold text-slate-500">{taskTypeLabel(group.type)}</p>
+                    <p className="px-3 py-1 text-xs font-semibold text-slate-500">{group.label}</p>
                     {group.items.map((item) => (
                       <button
                         key={item.id}

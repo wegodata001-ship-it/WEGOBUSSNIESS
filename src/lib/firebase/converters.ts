@@ -22,7 +22,9 @@ import type { Permission } from "@/types/permissions";
 import { PERMISSIONS } from "@/types/permissions";
 import type { BusinessRole, Locale, PlatformRole } from "@/types/roles";
 import { BUSINESS_ROLES, resolveLocale } from "@/types/roles";
-import { asCalendarColor, asTaskKind } from "@/lib/admin/palette";
+import { asCalendarColor } from "@/lib/admin/palette";
+import { sanitizeTaskTypeId } from "@/lib/tasks/task-types";
+import { sanitizeOccurrenceTimes } from "@/lib/tasks/task-schedule";
 import { toProjectSystemDetails } from "@/lib/admin/project-system-rules";
 import { normalizeTaskTeam } from "@/lib/admin/task-team";
 import type { PaymentAllocationTarget, PaymentMethod, PaymentRecord, PaymentRecordStatus, TaskPaymentStatus } from "@/types/payment";
@@ -268,7 +270,8 @@ export function toTask(id: string, data: DocumentData): Task {
     statusId,
     priority: asOneOf<TaskPriority>(data.priority === "MEDIUM" ? "NORMAL" : data.priority, TASK_PRIORITIES, "NORMAL"),
     color: asCalendarColor(data.color),
-    taskType: asTaskKind(data.taskType ?? data.type),
+    // Any id from the business's own list ("GENERAL" = no type); older ids are kept as they are.
+    taskType: sanitizeTaskTypeId(data.taskType ?? data.type),
     templateId: asNullableString(data.templateId),
     assigneeId: team.assigneeId,
     collaboratorIds: team.collaboratorIds,
@@ -327,6 +330,7 @@ export function toTask(id: string, data: DocumentData): Task {
     recurrence: asNullableString(data.recurrence),
     repeat: sanitizeRepeat(data.repeat),
     occurrenceDone: sanitizeOccurrenceDone(data.occurrenceDone),
+    occurrenceTimes: sanitizeOccurrenceTimes(data.occurrenceTimes),
     needsManagerReview: data.needsManagerReview === true,
     reviewedByUserId: asNullableString(data.reviewedByUserId),
     reviewedAt: toDate(data.reviewedAt),
@@ -781,7 +785,7 @@ export function toServiceItem(id: string, data: DocumentData): ServiceItem {
 
 export function toTaskTemplate(id: string, data: DocumentData): TaskTemplate {
   const title = asString(data.title);
-  const taskType = asTaskKind(data.taskType);
+  const taskType = sanitizeTaskTypeId(data.taskType);
   return {
     id,
     businessId: asString(data.businessId),

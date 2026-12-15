@@ -4,7 +4,10 @@ import type { Task } from "@/types/task";
 import type { TaskTemplate } from "@/types/task-template";
 
 assert.equal(taskLibraryKey("  בניית דף נחיתה  ", "SYSTEMS"), "בניית דף נחיתה|SYSTEMS");
-assert.equal(taskLibraryKey("בניית דף נחיתה", "OTHER_UNKNOWN"), "בניית דף נחיתה|GENERAL");
+// Types are the business's own list now: any id is kept; an empty or broken one means "no type".
+assert.equal(taskLibraryKey("בניית דף נחיתה", "c_custom1"), "בניית דף נחיתה|c_custom1");
+assert.equal(taskLibraryKey("בניית דף נחיתה", ""), "בניית דף נחיתה|GENERAL");
+assert.equal(taskLibraryKey("בניית דף נחיתה", "bad id!"), "בניית דף נחיתה|GENERAL");
 assert.equal(taskLibraryKey("בניית דף נחיתה", "SYSTEMS"), "בניית דף נחיתה|SYSTEMS");
 
 const templates: TaskTemplate[] = [{

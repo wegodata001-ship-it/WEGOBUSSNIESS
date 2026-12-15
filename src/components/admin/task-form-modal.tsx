@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { TaskTypePicker } from "@/components/admin/form-chips";
 import { EmployeeMultiSelect } from "@/components/admin/employee-multi-select";
 import { TaskLibraryPicker } from "@/components/admin/task-library-picker";
 import { loadTaskFormAssets, persistTaskFormAssets, TaskFormAssets, type FormFileItem, type FormLinkItem } from "@/components/admin/task-form-assets";
@@ -10,6 +9,7 @@ import { DatePicker, GhostButton, Modal, PrimaryButton, formLabelClass, inputCla
 import { ClientPicker } from "@/components/tasks/client-picker";
 import { ProjectField } from "@/components/tasks/project-field";
 import { RepeatEditor } from "@/components/tasks/repeat-editor";
+import { TaskTypeSelect } from "@/components/tasks/task-type-field";
 import { todayInTimeZone } from "@/lib/dates/format";
 import { ONCE, type TaskRepeat } from "@/lib/tasks/recurrence";
 import { useWorkCatalog } from "@/lib/work-catalog/client";
@@ -28,7 +28,6 @@ import { statusDefinitionName } from "@/lib/admin/task-status-label";
 import { logicalStatusFromType, type TaskStatusDefinition } from "@/types/task-status";
 import type { Task, TaskWriteStatus } from "@/types/task";
 import type { TaskTemplate } from "@/types/task-template";
-import type { TaskKind } from "@/lib/admin/palette";
 import {
   fieldsFromParticipantIds,
   participantWriteFields,
@@ -281,7 +280,9 @@ export function TaskFormModal({
   const libraryItems = useMemo(() => mergeTaskLibrary(taskTemplates, libraryTasks), [libraryTasks, taskTemplates]);
 
   // Unsaved work is kept in the browser per user + task (a new task: per preset project).
-  const { user } = useBusinessContext();
+  const { user, membership } = useBusinessContext();
+  // "+ סוג חדש" in the type list: owners and managers.
+  const canManageTypes = membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const [draftBaseline, setDraftBaseline] = useState<TaskDraft>(draft);
   const [newTaskScope] = useState(() => (draft.projectId ? `new-${draft.projectId}` : "new"));
   const taskDraft = useFormDraft({
@@ -474,6 +475,7 @@ export function TaskFormModal({
                 const group = catalog.clients.find((item) => (client.clientId ? item.clientId === client.clientId : item.name === client.clientName));
                 // A project of another client no longer fits.
                 const keepProject = !currentProject || !client.clientName || Boolean(group?.projects.some((item) => item.id === currentProject));
+                // The task type is never picked from the client's type: the user chooses it.
                 patchDraft({ clientId: client.clientId ?? "", clientName: client.clientName, projectId: keepProject ? currentProject : "" });
               }}
             />
@@ -489,7 +491,7 @@ export function TaskFormModal({
                 <button type="button" onClick={() => setReplacing(true)} className={linkButtonClass}>{t("work.replaceTask")}</button>
               </div>
             ) : (
-              <TaskLibraryPicker items={libraryItems} onSelect={applyLibraryItem} onFreeText={startFreeText} />
+              <TaskLibraryPicker businessId={businessId} items={libraryItems} onSelect={applyLibraryItem} onFreeText={startFreeText} />
             )}
           </div>
           <label className="block md:col-span-2">
@@ -505,6 +507,15 @@ export function TaskFormModal({
               })}
             />
           </label>
+          <div className="md:col-span-2">
+            <span className={formLabelClass}>{t("work.taskType")}</span>
+            <TaskTypeSelect
+              businessId={businessId}
+              value={draft.taskType}
+              canManage={canManageTypes}
+              onChange={(taskType) => patchDraft({ taskType })}
+            />
+          </div>
           {draft.freeText ? (
             <label className="flex items-center gap-2 text-sm text-slate-700 md:col-span-2">
               <input type="checkbox" checked={draft.saveToLibrary} onChange={(event) => patchDraft({ saveToLibrary: event.target.checked })} />
@@ -590,10 +601,6 @@ export function TaskFormModal({
                 {projectsError ? (
                   <p className="mt-1.5 text-sm text-red-600">{projectsError === "FORBIDDEN" ? t("work.noProjectAccess") : t("work.projectsLoadFailed")}</p>
                 ) : null}
-              </div>
-              <div className="md:col-span-2">
-                <span className={formLabelClass}>{t("work.taskType")}</span>
-                <TaskTypePicker value={draft.taskType} onChange={(taskType: TaskKind) => patchDraft({ taskType })} />
               </div>
               {showStatus ? (
                 <label className="block">

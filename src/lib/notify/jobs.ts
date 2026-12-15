@@ -3,6 +3,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { businessDocPath, collections, employeesPath, meetingsPath, tasksPath } from "@/lib/firebase/paths";
 import { isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { isOverdue } from "@/lib/admin/time";
+import { isRepeating } from "@/lib/tasks/recurrence";
 import { MAIL_BRAND } from "@/lib/mail/env";
 import { toTask } from "@/lib/firebase/converters";
 import { loadNotificationSettings } from "@/lib/notify/settings";
@@ -63,7 +64,8 @@ export async function runNotificationJobs(input?: { businessId?: string; forceMo
 async function sendOverdue(businessId: string, tasks: Task[], today: string) {
   let count = 0;
   for (const task of tasks) {
-    if (!isOverdue(task, today)) continue;
+    // Repeating tasks get no "late" e-mail: they are late per day, and this message is about a deadline.
+    if (!isOverdue(task, today) || isRepeating(task.repeat)) continue;
     const late = Math.max(1, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${task.dueDate}T12:00:00Z`)) / 86400000));
     const employeeIds = [task.assigneeId, ...task.collaboratorIds].filter((id): id is string => Boolean(id));
     if (employeeIds.length) {

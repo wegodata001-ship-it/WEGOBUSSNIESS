@@ -86,6 +86,9 @@ export async function saveTaskWork(input: {
     endTime?: string | null;
     description?: string;
     status?: string;
+    /** Hours from the task details: "day" = only this day of a repeating task, "series" = from this day on. */
+    scope?: "day" | "series";
+    date?: string;
   };
 }): Promise<BusinessMutationResult> {
   const response = await fetch(`/api/business/tasks/${input.id}/work`, {

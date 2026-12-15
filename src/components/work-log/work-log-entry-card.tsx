@@ -5,6 +5,8 @@ import { ChevronDown, Copy, Timer, Trash2 } from "lucide-react";
 import { inputClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { WorkSubjectPicker } from "@/components/work-log/work-subject-picker";
+import { useBusinessContext } from "@/components/providers/business-context";
+import { TaskTypeTag } from "@/components/tasks/task-type-field";
 import { formatHoursMinutes } from "@/lib/admin/work-duration";
 import type { MessageKey } from "@/lib/i18n/types";
 import type { PickerClient, PickerTask } from "@/lib/work-log/client";
@@ -77,6 +79,7 @@ export function WorkLogEntryCard({
   onNewTask?: () => void;
 }) {
   const { t } = useI18n();
+  const { business } = useBusinessContext();
   const minutes = entryMinutes(entry);
   // "עוד" starts open when the row already has an activity type.
   const [more, setMore] = useState(() => Boolean(entry.activityType));
@@ -157,6 +160,12 @@ export function WorkLogEntryCard({
           });
         }}
       />
+
+      {(() => {
+        // "סוג משימה" of the picked task, as on the task card.
+        const picked = entry.taskId ? tasks.find((item) => item.id === entry.taskId) : undefined;
+        return picked ? <TaskTypeTag businessId={business?.id} id={picked.taskType} className="mt-1.5" /> : null;
+      })()}
 
       <input
         value={entry.description}

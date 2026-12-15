@@ -12,6 +12,13 @@ import { taskParticipantIds } from "@/lib/admin/task-team";
 import { PaymentModal } from "@/components/tasks/payment-modal";
 import { PaymentStatusBadge } from "@/components/tasks/payment-status-badge";
 import { TaskFilesPanel } from "@/components/tasks/task-files-panel";
+import { ClientTypeTags } from "@/components/tasks/client-picker";
+import { TaskTypeTag } from "@/components/tasks/task-type-field";
+import { TaskWhenSection } from "@/components/tasks/task-when-section";
+import type { ClientType } from "@/lib/clients/client-types";
+import { canEditTaskTimes } from "@/lib/tasks/task-schedule";
+import { hasTaskType } from "@/lib/tasks/task-types";
+import { useTaskTypeName } from "@/lib/tasks/task-types-client";
 import {
   changeBusinessTaskStatus,
   decideBusinessTask,
@@ -24,6 +31,7 @@ import {
   markTaskThreadRead,
   postTaskComment,
   saveTaskPrice,
+  saveTaskWork,
   uploadTaskAttachments,
   voidBusinessPayment,
 } from "@/lib/business/api";
@@ -51,6 +59,9 @@ export function TaskDetailDrawer({
   departments: _departments,
   projects,
   canManage,
+  clientTypes,
+  currentUserId,
+  today,
   canViewFinance = false,
   canSetPrice = false,
   canReceivePayment = false,
@@ -67,6 +78,11 @@ export function TaskDetailDrawer({
   departments: Department[];
   projects: Project[];
   canManage: boolean;
+  /** "מערכות" / "הנהלת חשבונות" of the task's client. */
+  clientTypes?: ClientType[];
+  currentUserId: string;
+  today: string;
+  /** The "כספים" block: only with finance.view. */
   canViewFinance?: boolean;
   canSetPrice?: boolean;
   canReceivePayment?: boolean;
@@ -121,6 +137,12 @@ export function TaskDetailDrawer({
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [payOpen, setPayOpen] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
+  const typeName = useTaskTypeName(businessId);
+  // Hours and notes: managers, the creator and the people doing the task. Everything else stays with "עריכה".
+  const canEditTimes = canEditTaskTimes({ uid: currentUserId, employeeId: currentEmployeeId, canManage }, task);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [notesDraft, setNotesDraft] = useState("");
+  const [notesError, setNotesError] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const loadAssets = useCallback(async () => {
@@ -292,8 +314,11 @@ export function TaskDetailDrawer({
               <h2 className="whitespace-pre-wrap text-lg font-semibold text-[#0F172A]">{task.title}</h2>
               <StatusBadge value={task.status} label={labelOf(task.status)} />
             </div>
-            <p className="mt-2 text-sm text-slate-500">
-              {projectName(projects, task.projectId)}
+            <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-slate-500">
+              {task.clientName ? <span>{task.clientName}</span> : null}
+              {task.clientName ? <span aria-hidden>·</span> : null}
+              <span>{projectName(projects, task.projectId)}</span>
+              <TaskTypeTag businessId={businessId} id={task.taskType} />
             </p>
           </div>
           <button type="button" onClick={win.requestClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-50" aria-label={t("common.close")}>
@@ -320,17 +345,24 @@ export function TaskDetailDrawer({
           {tab === "details" ? (
             <div className="space-y-5">
               <section className="space-y-1 text-sm text-slate-600">
+                {task.clientName ? (
+                  <p className="flex justify-between gap-3">
+                    <span>{t("taskWhen.client")}</span>
+                    <span className="flex flex-wrap items-center justify-end gap-1 text-slate-800">{task.clientName}<ClientTypeTags types={clientTypes} /></span>
+                  </p>
+                ) : null}
+                <p className="flex justify-between gap-3"><span>{t("work.taskType")}</span><span className="text-slate-800">{hasTaskType(task.taskType) ? typeName(task.taskType) : "—"}</span></p>
                 <p className="flex justify-between gap-3"><span>{t("common.project")}</span><span>{projectName(projects, task.projectId)}</span></p>
                 <p className="flex justify-between gap-3"><span>{t("common.assignee")}</span><span>{employeeName(employees, task.assigneeId)}</span></p>
                 <p className="flex justify-between gap-3"><span>{t("common.status")}</span><span>{labelOf(task.status)}</span></p>
                 {task.estimatedHours != null ? <p className="flex justify-between gap-3"><span>{t("work.plannedHours")}</span><span>{task.estimatedHours}</span></p> : null}
-                {task.startDate ? <p className="flex justify-between gap-3"><span>{t("common.start")}</span><span>{task.startDate}{task.startTime ? ` ${task.startTime}` : ""}</span></p> : null}
-                {task.dueDate ? <p className="flex justify-between gap-3"><span>{t("common.deadline")}</span><span>{task.dueDate}</span></p> : null}
                 {task.completedDate ? <p className="flex justify-between gap-3"><span>{t("common.done")}</span><span>{task.completedDate}</span></p> : null}
                 {task.legacyCategory ? <p className="flex justify-between gap-3"><span>{t("common.category")}</span><span>{task.legacyCategory}</span></p> : null}
                 <p className="flex justify-between gap-3"><span>{t("work.approvalStatus")}</span><span>{task.legacyApprovalStatus === "PENDING" ? t("status.PENDING_APPROVAL") : task.legacyApprovalStatus === "APPROVED" ? t("status.APPROVED") : isPendingApproval(task.status) ? t("status.PENDING_APPROVAL") : "—"}</span></p>
                 {task.createdAt ? <p className="flex justify-between gap-3"><span>{t("common.created")}</span><span>{dateTimeLabel(task.createdAt)}</span></p> : null}
               </section>
+
+              <TaskWhenSection task={task} today={today} businessId={businessId} canEditTimes={canEditTimes} onSaved={onChanged} />
 
               <section>
                 <p className="text-xs font-medium text-slate-500">{t("work.participants")}</p>
@@ -464,17 +496,41 @@ export function TaskDetailDrawer({
                 </section>
               ) : null}
 
-              {task.description ? (
-                <section>
-                  <p className="text-xs font-medium text-slate-500">{t("work.taskDescription")}</p>
+              <section>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-slate-500">{task.description ? t("work.taskDescription") : t("common.notes")}</p>
+                  {canEditTimes && !notesOpen ? (
+                    <button type="button" className="min-h-9 rounded-lg px-2 text-xs font-semibold text-[var(--brand-primary)] hover:underline" data-testid="task-edit-notes" onClick={() => { setNotesDraft(task.description); setNotesError(""); setNotesOpen(true); }}>
+                      {t("taskWhen.editNotes")}
+                    </button>
+                  ) : null}
+                </div>
+                {notesOpen ? (
+                  <div className="mt-2 space-y-2">
+                    <textarea className={`${inputClass} h-24 py-2`} dir="auto" value={notesDraft} onChange={(event) => setNotesDraft(event.target.value)} />
+                    {notesError ? <p className="text-xs text-red-600">{notesError}</p> : null}
+                    <div className="flex justify-end gap-2">
+                      <GhostButton disabled={busy} onClick={() => setNotesOpen(false)}>{t("common.cancel")}</GhostButton>
+                      <PrimaryButton disabled={busy} onClick={() => {
+                        setBusy(true);
+                        void saveTaskWork({ businessId, id: task.id, data: { description: notesDraft } }).then((result) => {
+                          setBusy(false);
+                          if (!result.ok) {
+                            setNotesError(t("common.failed"));
+                            return;
+                          }
+                          setNotesOpen(false);
+                          onChanged();
+                        });
+                      }}>{t("common.save")}</PrimaryButton>
+                    </div>
+                  </div>
+                ) : task.description ? (
                   <p className="mt-2 max-w-full whitespace-pre-wrap break-words text-sm leading-6 text-slate-700" dir="auto">{task.description}</p>
-                </section>
-              ) : (
-                <section>
-                  <p className="text-xs font-medium text-slate-500">{t("common.notes")}</p>
+                ) : (
                   <p className="mt-2 text-sm text-slate-400">—</p>
-                </section>
-              )}
+                )}
+              </section>
 
               {isPendingApproval(task.status) && canManage ? (
                 <section className="rounded-2xl border border-amber-200 bg-amber-50 p-3">

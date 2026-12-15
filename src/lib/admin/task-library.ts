@@ -1,4 +1,5 @@
-import { asTaskKind, TASK_TYPE_LABELS, TASK_TYPES, type TaskKind } from "@/lib/admin/palette";
+import { TASK_TYPE_LABELS, type TaskKind } from "@/lib/admin/palette";
+import { DEFAULT_TASK_TYPE_IDS, LEGACY_TASK_TYPE_IDS, NO_TASK_TYPE, sanitizeTaskTypeId } from "@/lib/tasks/task-types";
 import type { Task } from "@/types/task";
 import type { TaskTemplate } from "@/types/task-template";
 
@@ -6,14 +7,15 @@ export type TaskLibraryItem = {
   id: string;
   title: string;
   description: string;
-  taskType: TaskKind;
+  /** Type id from the business's list ("GENERAL" = no type). */
+  taskType: string;
   departmentId: string | null;
   source: "template" | "task";
   templateId: string | null;
 };
 
 export function taskLibraryKey(title: string, taskType: string) {
-  return `${title.trim().toLowerCase().replace(/\s+/g, " ")}|${asTaskKind(taskType)}`;
+  return `${title.trim().toLowerCase().replace(/\s+/g, " ")}|${sanitizeTaskTypeId(taskType)}`;
 }
 
 export function mergeTaskLibrary(templates: TaskTemplate[], tasks: Task[]): TaskLibraryItem[] {
@@ -21,7 +23,7 @@ export function mergeTaskLibrary(templates: TaskTemplate[], tasks: Task[]): Task
   for (const task of tasks) {
     const title = task.title.trim();
     if (!title) continue;
-    const type = asTaskKind(task.taskType);
+    const type = sanitizeTaskTypeId(task.taskType);
     const key = taskLibraryKey(title, type);
     if (map.has(key)) continue;
     map.set(key, {
@@ -38,7 +40,7 @@ export function mergeTaskLibrary(templates: TaskTemplate[], tasks: Task[]): Task
     if (!template.active) continue;
     const title = template.title.trim();
     if (!title) continue;
-    const type = asTaskKind(template.taskType);
+    const type = sanitizeTaskTypeId(template.taskType);
     map.set(taskLibraryKey(title, type), {
       id: template.id,
       title,
@@ -67,14 +69,24 @@ export function filterTaskLibrary(
   });
 }
 
-export function groupTaskLibrary(items: TaskLibraryItem[]) {
-  const groups = new Map<TaskKind, TaskLibraryItem[]>();
+const GROUP_ORDER: string[] = [...DEFAULT_TASK_TYPE_IDS, ...LEGACY_TASK_TYPE_IDS, NO_TASK_TYPE];
+
+export function groupTaskLibrary(items: TaskLibraryItem[], labelOf?: (type: string) => string) {
+  const groups = new Map<string, TaskLibraryItem[]>();
   for (const item of items) {
     const list = groups.get(item.taskType) ?? [];
     list.push(item);
     groups.set(item.taskType, list);
   }
-  return TASK_TYPES
-    .filter((type) => groups.has(type))
-    .map((type) => ({ type, label: TASK_TYPE_LABELS[type], items: groups.get(type) ?? [] }));
+  const rank = (type: string) => {
+    const index = GROUP_ORDER.indexOf(type);
+    return index < 0 ? GROUP_ORDER.length - 1 : index; // the business's own types before "no type"
+  };
+  return [...groups.keys()]
+    .sort((left, right) => rank(left) - rank(right) || left.localeCompare(right))
+    .map((type) => ({
+      type,
+      label: labelOf?.(type) || TASK_TYPE_LABELS[type as TaskKind] || type,
+      items: groups.get(type) ?? [],
+    }));
 }

@@ -24,6 +24,9 @@ import { canonicalTaskStatus, taskCompletionPatch } from "@/lib/admin/task-compl
 import { canCreateTask, canEditTaskDoc, canManageTasks, resolveTaskCreateStatus } from "@/lib/admin/task-write-rules";
 import { clientDocPath, departmentDocPath, employeeDocPath, projectDocPath, taskDocPath, tasksPath } from "@/lib/firebase/paths";
 import { sanitizeRepeat } from "@/lib/tasks/recurrence";
+import { sanitizeTaskTypeId } from "@/lib/tasks/task-types";
+import { canEditTaskTimes, readTimesEdit, timesEditPatch, type TimesEditError } from "@/lib/tasks/task-schedule";
+import { FieldValue } from "firebase-admin/firestore";
 import { isPendingApproval, type TaskStatus } from "@/types/task";
 
 export type TaskWriteError = "FORBIDDEN" | "TASK_FIELDS" | "MISSING_ID" | "NOT_FOUND" | "INVALID_PROJECT" | "INVALID_DEPARTMENT";
@@ -160,7 +163,7 @@ export async function upsertTask(input: {
       businessId,
       title,
       description: text(data.libraryDescription ?? data.description),
-      taskType: text(data.taskType) || text(data.type) || "GENERAL",
+      taskType: sanitizeTaskTypeId(text(data.taskType) || text(data.type)),
       departmentId,
     });
   }
@@ -266,7 +269,10 @@ export async function upsertTask(input: {
     startTime: timeOrNull(data.startTime),
     endTime: timeOrNull(data.endTime),
     color: text(data.color) || "BLUE",
-    taskType: text(data.taskType) || text(data.type) || "GENERAL",
+    // An update that sends no type keeps the stored one (older callers send none).
+    taskType: data.taskType === undefined && data.type === undefined && isUpdate
+      ? sanitizeTaskTypeId(existing.taskType ?? existing.type)
+      : sanitizeTaskTypeId(text(data.taskType) || text(data.type)),
     statusId: nullable(data.statusId) ?? (typeof existing.statusId === "string" ? existing.statusId : status),
     templateId,
     createdByEmployeeId: isUpdate
@@ -666,18 +672,39 @@ export async function updateTaskWork(input: {
     endTime?: string | null;
     description?: string;
     status?: string;
+    /** "עריכת שעות": "day" = only this day of a repeating task, "series" = from this day on. */
+    scope?: string;
+    date?: string;
   };
-}): Promise<TaskWriteResult> {
+}): Promise<TaskWriteResult | { ok: false; error: TimesEditError; status: number }> {
   const db = getAdminDb();
   const ref = db.doc(taskDocPath(input.businessId, input.taskId));
   const snap = await ref.get();
   if (!snap.exists) return { ok: false, error: "NOT_FOUND", status: 404 };
   const existing = snap.data() ?? {};
-  if (!canChangeWorkStatus(input.actor, {
-    createdByUserId: text(existing.createdByUserId),
-    assigneeId: typeof existing.assigneeId === "string" ? existing.assigneeId : null,
-    assigneeEmployeeId: typeof existing.assigneeEmployeeId === "string" ? existing.assigneeEmployeeId : null,
-  })) {
+  if (isTaskSoftDeleted(existing)) return { ok: false, error: "NOT_FOUND", status: 404 };
+  // Hours and notes only: also the participants (not just the main doer), the creator and managers.
+  // Moving the day or changing the status keeps the stricter rule.
+  const hoursAndNotesOnly = input.data.status === undefined && input.data.scheduledDate === undefined;
+  const allowed = hoursAndNotesOnly
+    ? canEditTaskTimes({
+      uid: input.actor.uid,
+      employeeId: input.actor.employeeId,
+      canManage: canManageTasks(input.actor) || input.actor.isSuperAdmin,
+    }, {
+      createdByUserId: text(existing.createdByUserId),
+      assigneeId: typeof existing.assigneeId === "string" ? existing.assigneeId : null,
+      assigneeEmployeeId: typeof existing.assigneeEmployeeId === "string" ? existing.assigneeEmployeeId : null,
+      collaboratorIds: Array.isArray(existing.collaboratorIds) ? existing.collaboratorIds : [],
+      assigneeEmployeeIds: Array.isArray(existing.assigneeEmployeeIds) ? existing.assigneeEmployeeIds : [],
+      participantIds: Array.isArray(existing.participantIds) ? existing.participantIds : [],
+    })
+    : canChangeWorkStatus(input.actor, {
+      createdByUserId: text(existing.createdByUserId),
+      assigneeId: typeof existing.assigneeId === "string" ? existing.assigneeId : null,
+      assigneeEmployeeId: typeof existing.assigneeEmployeeId === "string" ? existing.assigneeEmployeeId : null,
+    });
+  if (!allowed) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
   const existingWorkStatus = text(existing.status) as TaskStatus;
@@ -686,9 +713,23 @@ export async function updateTaskWork(input: {
   }
 
   const patch: Record<string, unknown> = { updatedAt: new Date() };
+  let timesMessage = "";
+  if (input.data.scope !== undefined) {
+    // From the task details: both hours, checked; a repeating task asks "רק להיום" or "לכל הימים הבאים".
+    const read = readTimesEdit(input.data, existing);
+    if (!read.ok) return { ok: false, error: read.error, status: 400 };
+    Object.assign(patch, timesEditPatch(read.edit, existing, {
+      byUserId: input.actor.uid,
+      at: new Date().toISOString(),
+      remove: FieldValue.delete(),
+    }));
+    const range = `${read.edit.startTime}–${read.edit.endTime}`;
+    timesMessage = read.edit.scope === "day" ? `שינה/תה שעות ל-${read.edit.date} בלבד: ${range}` : `שינה/תה שעות: ${range}`;
+  } else {
+    if (input.data.startTime !== undefined) patch.startTime = timeOrNull(input.data.startTime);
+    if (input.data.endTime !== undefined) patch.endTime = timeOrNull(input.data.endTime);
+  }
   if (input.data.scheduledDate !== undefined) patch.scheduledDate = dateOrNull(input.data.scheduledDate);
-  if (input.data.startTime !== undefined) patch.startTime = timeOrNull(input.data.startTime);
-  if (input.data.endTime !== undefined) patch.endTime = timeOrNull(input.data.endTime);
   if (input.data.description !== undefined) patch.description = text(input.data.description);
   if (input.data.status) {
     const next = canonicalTaskStatus(input.data.status);
@@ -721,7 +762,9 @@ export async function updateTaskWork(input: {
     actorUserId: input.actor.uid,
     actorEmployeeId: input.actor.employeeId,
     type: input.data.status ? "status" : "update",
-    message: input.data.scheduledDate ? `העביר/ה משימה ל-${input.data.scheduledDate}` : "עדכן/ה את יום העבודה",
+    message: input.data.scheduledDate
+      ? `העביר/ה משימה ל-${input.data.scheduledDate}`
+      : timesMessage || (input.data.description !== undefined ? "עדכן/ה הערות" : "עדכן/ה את יום העבודה"),
   });
   return { ok: true, id: input.taskId };
 }
