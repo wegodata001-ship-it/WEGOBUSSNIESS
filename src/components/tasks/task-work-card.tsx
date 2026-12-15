@@ -4,6 +4,7 @@ import { CollaboratorAvatars } from "@/components/admin/employee-multi-select";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { RepeatTag } from "@/components/tasks/repeat-tag";
+import { TaskTypeTag } from "@/components/tasks/task-type-field";
 import type { ClientType } from "@/lib/clients/client-types";
 import { TaskStatusPicker } from "@/components/tasks/task-inline-fields";
 import { employeeName } from "@/lib/admin/catalog";
@@ -36,6 +37,7 @@ export function TaskWorkCard({
   statusBusy,
   onStatus,
   onDecide,
+  onUndoDone,
 }: {
   task: Task;
   /** "מערכות" / "הנהלת חשבונות" of the task's client. */
@@ -59,6 +61,8 @@ export function TaskWorkCard({
   statuses?: TaskStatusDefinition[];
   onStatus?: (status: TaskStatus, statusId: string) => void;
   onDecide?: (action: "approve" | "reject") => void;
+  /** "בוצע היום" on a repeating task asks "לבטל את הסימון?" and then calls this. */
+  onUndoDone?: () => Promise<void> | void;
 }) {
   void _departments;
   const { t } = useI18n();
@@ -78,7 +82,10 @@ export function TaskWorkCard({
             {task.clientName ? (
               <p className="flex flex-wrap items-center gap-1 text-xs text-slate-500">{task.clientName}<ClientTypeTags types={clientTypes} /></p>
             ) : null}
-            <RepeatTag task={task} today={today} />
+            <span className="mt-1 flex flex-wrap items-center gap-1">
+              <TaskTypeTag businessId={task.businessId} id={task.taskType} />
+              <RepeatTag task={task} today={today} onUndo={onUndoDone} />
+            </span>
             <p className="mt-1 text-xs text-slate-500">
               {people.map((id) => employeeName(employees, id)).slice(0, 2).join(", ") || t("common.unassigned")}
             </p>

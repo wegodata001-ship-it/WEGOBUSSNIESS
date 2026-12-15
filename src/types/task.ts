@@ -1,4 +1,5 @@
 import type { OccurrenceMark, TaskRepeat } from "@/lib/tasks/recurrence";
+import type { OccurrenceTime } from "@/lib/tasks/task-schedule";
 import type { ProjectBaseVatMode } from "@/types/department";
 import type { TaskPaymentStatus } from "@/types/payment";
 
@@ -74,6 +75,7 @@ export type Task = {
   statusId: string | null;
   priority: TaskPriority;
   color: string;
+  /** "סוג משימה": an id from the business's list (see lib/tasks/task-types). "GENERAL" = no type. */
   taskType: string;
   templateId: string | null;
   assigneeId: string | null;
@@ -127,6 +129,8 @@ export type Task = {
   repeat?: TaskRepeat;
   /** Per-day "done" for repeating tasks: date → who/when. */
   occurrenceDone?: Record<string, OccurrenceMark>;
+  /** Hours changed "רק להיום" on a repeating task: date → that day's start/end. The series keeps its own. */
+  occurrenceTimes?: Record<string, OccurrenceTime>;
   /** Created by an employee: active right away, shown to managers "for review". */
   needsManagerReview?: boolean;
   reviewedByUserId?: string | null;

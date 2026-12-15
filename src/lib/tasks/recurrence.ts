@@ -95,3 +95,35 @@ export function sanitizeOccurrenceDone(value: unknown): Record<string, Occurrenc
   }
   return out;
 }
+
+/** How far back a missed day of a repeating task still counts as "באיחור". */
+export const MISSED_LOOKBACK_DAYS = 7;
+
+function addDays(date: string, days: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * Past days of a repeating task that were not marked "בוצע" (oldest first). Each day is checked on its
+ * own — the first day's deadline plays no part. Only days from the task's first day (and not before it
+ * was added) and at most MISSED_LOOKBACK_DAYS back count; today never does, it is not over yet.
+ */
+export function missedOccurrences(input: {
+  repeat: TaskRepeat | null | undefined;
+  firstDay: string | null;
+  occurrenceDone: Record<string, unknown> | null | undefined;
+  today: string;
+  /** Day the task was added ("YYYY-MM-DD"), when known. */
+  addedOn?: string | null;
+}): string[] {
+  if (!isRepeating(input.repeat) || !isDate(input.today)) return [];
+  let from = addDays(input.today, -MISSED_LOOKBACK_DAYS);
+  if (input.firstDay && isDate(input.firstDay) && input.firstDay > from) from = input.firstDay;
+  if (input.addedOn && isDate(input.addedOn) && input.addedOn > from) from = input.addedOn;
+  const out: string[] = [];
+  for (let date = from; date < input.today; date = addDays(date, 1)) {
+    if (occursOn(input.repeat, input.firstDay, date) && !isDoneOn(input.occurrenceDone, date)) out.push(date);
+  }
+  return out;
+}

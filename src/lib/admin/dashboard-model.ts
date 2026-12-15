@@ -3,7 +3,7 @@ import { relativeTimeLabel } from "@/lib/admin/relative-time";
 import { getI18nLocale, translate } from "@/lib/i18n";
 import { displayProjectProgress } from "@/lib/admin/project-progress";
 import { buildSchedule } from "@/lib/admin/schedule";
-import { daysBetween, isOverdue, openSessions, taskIsActive } from "@/lib/admin/time";
+import { daysBetween, isOverdue, openSessions, overdueSince, taskIsActive } from "@/lib/admin/time";
 import { shiftDateOnly } from "@/lib/dates/format";
 import { toTimestamp } from "@/lib/dates/timestamp";
 import type { Employee } from "@/types/employee";
@@ -204,7 +204,7 @@ function buildAttention(
       kind: "overdue_task",
       title: task.title,
       meta: `${employeeName(data.employees, task.assigneeId)} · ${projectName(data.projects, task.projectId)}`,
-      deadline: task.dueDate ? overdueLabel(task.dueDate, today) : translate(getI18nLocale(), "status.OVERDUE"),
+      deadline: overdueSince(task, today) ? overdueLabel(overdueSince(task, today)!, today) : translate(getI18nLocale(), "status.OVERDUE"),
       badge: translate(getI18nLocale(), "status.OVERDUE"),
       href: `/tasks?filter=overdue`,
       action: translate(getI18nLocale(), "work.openFull"),

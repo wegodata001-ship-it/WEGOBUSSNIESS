@@ -6,6 +6,7 @@ import { Eye, EyeOff, Users, Tags } from "lucide-react";
 import { BusinessSettingsForm } from "@/components/admin/business-settings-form";
 import { NotificationSettingsPanel } from "@/components/admin/notification-settings";
 import { TaskStatusesSettings } from "@/components/admin/task-statuses-settings";
+import { TaskTypesSettings } from "@/components/tasks/task-type-field";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge, inputClass } from "@/components/admin/ui";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useBusinessContext } from "@/components/providers/business-context";
@@ -85,6 +86,8 @@ export function SettingsControlView() {
   const canCategories = permissions.includes("projects.manage") || owner;
   const canBiz = permissions.includes("settings.manage") || owner;
   const canStatuses = canBiz || canCategories;
+  // "סוגי משימות": owners and managers (the server checks the same).
+  const canTaskTypes = owner || membership?.role === "MANAGER";
   const tabs = TABS.filter((tab) =>
     (tab.id !== "business" || canBiz)
     && (tab.id !== "statuses" || canStatuses)
@@ -526,6 +529,12 @@ export function SettingsControlView() {
               await reload({ silent: true });
             }}
           />
+        </SectionCard>
+      ) : null}
+
+      {tab === "statuses" && canStatuses && canTaskTypes && business?.id ? (
+        <SectionCard title={t("taskTypes.title")}>
+          <TaskTypesSettings businessId={business.id} />
         </SectionCard>
       ) : null}
 

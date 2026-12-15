@@ -8,7 +8,9 @@ import { employeeName, projectName } from "@/lib/admin/catalog";
 import { categoryStyles } from "@/lib/admin/category-color";
 import { type TeamNowRow, type TeamPresence } from "@/lib/admin/dashboard-model";
 import { labelOf } from "@/lib/admin/labels";
-import { TASK_TYPES, taskTypeLabel } from "@/lib/admin/palette";
+import { useBusinessContext } from "@/components/providers/business-context";
+import { useTaskTypeName, useTaskTypes } from "@/lib/tasks/task-types-client";
+import { hasTaskType } from "@/lib/tasks/task-types";
 import { getI18nLocale, translate, type MessageKey } from "@/lib/i18n";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { isEmployeeOnTask } from "@/lib/admin/task-team";
@@ -108,6 +110,9 @@ export function WorkBoard({
   onSaveTask: (task: Task, draft: WorkTaskDraft) => Promise<boolean>;
 }) {
   const { t } = useI18n();
+  const { business } = useBusinessContext();
+  const { types: taskTypes } = useTaskTypes(business?.id);
+  const typeName = useTaskTypeName(business?.id);
   const [tab, setTab] = useState<Tab>("tasks");
   const [chip, setChip] = useState<Chip>("all");
   const [query, setQuery] = useState("");
@@ -322,7 +327,7 @@ export function WorkBoard({
                 </select>
                 <select className={cellSelect + " max-w-none"} value={taskType} onChange={(event) => setTaskType(event.target.value)}>
                   <option value="">{t("work.taskType")}</option>
-                  {TASK_TYPES.map((item) => <option key={item} value={item}>{taskTypeLabel(item)}</option>)}
+                  {taskTypes.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{typeName(item.id)}</option>)}
                 </select>
                 <select className={cellSelect + " max-w-none"} value={status} onChange={(event) => setStatus(event.target.value)}>
                   <option value="">{t("common.status")}</option>
@@ -442,6 +447,8 @@ function TaskTable({
   onFinish: (task: Task) => Promise<void>;
   onDelete: (task: Task) => Promise<void>;
 }) {
+  const { business } = useBusinessContext();
+  const typeName = useTaskTypeName(business?.id);
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[64rem] text-sm">
@@ -490,9 +497,11 @@ function TaskTable({
                   ) : <span>{employeeName(employees, task.assigneeId)}</span>}
                 </td>
                 <td className="px-3 py-2">
-                  <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ background: styles.badge, color: styles.badgeText }}>
-                    {taskTypeLabel(task.taskType)}
-                  </span>
+                  {hasTaskType(task.taskType) ? (
+                    <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ background: styles.badge, color: styles.badgeText }}>
+                      {typeName(task.taskType)}
+                    </span>
+                  ) : <span className="text-slate-400">—</span>}
                 </td>
                 <td className="px-3 py-2">
                   {canManage ? (

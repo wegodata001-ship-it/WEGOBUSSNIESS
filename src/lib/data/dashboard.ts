@@ -12,7 +12,8 @@ import type { ActivityLog } from "@/types/notification";
 import type { LogisticsRequest } from "@/types/logistics";
 import type { Meeting } from "@/types/meeting";
 import type { Permission } from "@/types/permissions";
-import { ACTIVE_TASK_STATUSES, isDoneTaskStatus, isArchivedTaskStatus, type Task } from "@/types/task";
+import { ACTIVE_TASK_STATUSES, type Task } from "@/types/task";
+import { isOverdue } from "@/lib/admin/time";
 
 export type DashboardSnapshot = {
   kpis: DashboardKpis;
@@ -77,9 +78,8 @@ export async function loadDashboardSnapshot(
     .reduce((sum, session) => sum + (session.durationMinutes ?? 0), 0);
 
   const activeTasks = tasks.data.filter((task) => ACTIVE_TASK_STATUSES.includes(task.status));
-  const overdueTasks = tasks.data.filter((task) =>
-    Boolean(task.dueDate) && task.dueDate! < today && !isDoneTaskStatus(task.status) && !isArchivedTaskStatus(task.status),
-  );
+  // Same rule as everywhere else: a repeating task is late only for a past day not marked done.
+  const overdueTasks = tasks.data.filter((task) => isOverdue(task, today));
   const myTasksToday = tasks.data.filter((task) =>
     task.scheduledDate === today || task.startDate === today || task.dueDate === today,
   );

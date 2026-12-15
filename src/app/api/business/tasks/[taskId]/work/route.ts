@@ -23,6 +23,8 @@ export async function PATCH(
       endTime: data.endTime === undefined ? undefined : (data.endTime as string | null),
       description: typeof data.description === "string" ? data.description : undefined,
       status: typeof data.status === "string" ? data.status : undefined,
+      scope: data.scope === "day" || data.scope === "series" ? data.scope : undefined,
+      date: typeof data.date === "string" ? data.date : undefined,
     },
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });

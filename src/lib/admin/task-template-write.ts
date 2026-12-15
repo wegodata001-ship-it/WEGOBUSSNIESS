@@ -1,5 +1,5 @@
 import { taskLibraryKey } from "@/lib/admin/task-library";
-import { asTaskKind } from "@/lib/admin/palette";
+import { sanitizeTaskTypeId } from "@/lib/tasks/task-types";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { taskTemplatesPath } from "@/lib/firebase/paths";
 
@@ -16,7 +16,7 @@ export async function ensureTaskTemplate(input: {
 }) {
   const title = text(input.title);
   if (!title) return null;
-  const taskType = asTaskKind(input.taskType);
+  const taskType = sanitizeTaskTypeId(input.taskType);
   const titleKey = taskLibraryKey(title, taskType);
   const db = getAdminDb();
   const existing = await db.collection(taskTemplatesPath(input.businessId)).where("titleKey", "==", titleKey).limit(1).get();

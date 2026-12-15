@@ -1,5 +1,6 @@
 import { shiftDateOnly, type DateOnly } from "@/lib/dates/format";
 import { isArchivedTaskStatus, isOverdue } from "@/lib/admin/time";
+import { timesOnDate } from "@/lib/tasks/task-schedule";
 import { isDoneTaskStatus, type Task } from "@/types/task";
 import type { Meeting } from "@/types/meeting";
 import { isDoneOn, isRepeating, occursOn } from "@/lib/tasks/recurrence";
@@ -24,7 +25,17 @@ export function taskOnDate(task: Pick<Task, "scheduledDate" | "startDate" | "due
  */
 export function taskForDate<T extends Task>(task: T, date: string): T {
   if (!isRepeating(task.repeat)) return task;
-  return isDoneOn(task.occurrenceDone, date) ? { ...task, status: "COMPLETED" } : task;
+  // Hours changed "רק להיום" show on that day only.
+  const times = timesOnDate(task, date);
+  const dated = times.exception ? { ...task, startTime: times.startTime, endTime: times.endTime } : task;
+  return isDoneOn(task.occurrenceDone, date) ? { ...dated, status: "COMPLETED" } : dated;
+}
+
+/** Is the task late on this day of the calendar? A repeating task: only a past day not marked "בוצע". */
+export function lateOnDate(task: Task, date: string, today: string) {
+  if (!isRepeating(task.repeat)) return isOverdue(task, today);
+  if (date >= today || isDoneOn(task.occurrenceDone, date)) return false;
+  return isOverdue(task, today) && taskOnDate(task, date);
 }
 
 export function weekStartSunday(date: DateOnly): DateOnly {
@@ -67,7 +78,7 @@ export function dayLoad(
 ): DayLoad {
   const dayTasks = tasks.filter((task) => taskOnDate(task, date)).map((task) => taskForDate(task, date));
   const dayMeetings = meetings.filter((item) => item.date === date && item.status !== "CANCELLED");
-  if (dayTasks.some((task) => isOverdue(task, today))) return "overdue";
+  if (tasks.some((task) => taskOnDate(task, date) && lateOnDate(task, date, today))) return "overdue";
   if (!dayTasks.length && !dayMeetings.length) return "empty";
   const unfinished = dayTasks.filter((task) => !isDoneTaskStatus(task.status) && !isArchivedTaskStatus(task.status));
   if (dayTasks.length && !unfinished.length && !dayMeetings.length) return "done";

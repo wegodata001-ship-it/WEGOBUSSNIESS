@@ -1,7 +1,8 @@
 import { toTimestamp } from "@/lib/dates/timestamp";
 import { isActiveTaskStatus, isArchivedTaskStatus, isDoneTaskStatus, isHiddenFromWorkMetrics, type Task, type TaskStatus } from "@/types/task";
 import type { TaskStatusDefinition } from "@/types/task-status";
-import { isRepeating } from "@/lib/tasks/recurrence";
+import { isRepeating, missedOccurrences } from "@/lib/tasks/recurrence";
+import { DEFAULT_TIMEZONE } from "@/lib/env";
 
 export { isArchivedTaskStatus, isDoneTaskStatus, isActiveTaskStatus };
 import type { WorkSession } from "@/types/work-hours";
@@ -39,18 +40,51 @@ export function isTaskWorkDone(
   return false;
 }
 
-/** Past due and still open — never for completed work (even if due date was missed). */
+function dayAdded(createdAt: Date | null | undefined) {
+  const time = toTimestamp(createdAt);
+  if (!time) return null;
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: DEFAULT_TIMEZONE || "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" })
+      .format(new Date(time));
+  } catch {
+    return new Date(time).toISOString().slice(0, 10);
+  }
+}
+
+/** Past days a repeating task was not marked "בוצע" (each day on its own; see missedOccurrences). */
+export function missedTaskDays(
+  task: Pick<Task, "repeat" | "occurrenceDone" | "scheduledDate" | "startDate" | "dueDate" | "createdAt">,
+  today: string,
+) {
+  return missedOccurrences({
+    repeat: task.repeat,
+    firstDay: task.scheduledDate || task.startDate || task.dueDate || null,
+    occurrenceDone: task.occurrenceDone,
+    today,
+    addedOn: dayAdded(task.createdAt),
+  });
+}
+
+/**
+ * Late and still open — never for completed work (even if the due date was missed).
+ * A one-time task: past its deadline. A repeating task: a past day of it was not marked "בוצע"
+ * (the first day's deadline does not count).
+ */
 export function isOverdue(
   task: Task,
   today: string,
   statuses?: Array<Pick<TaskStatusDefinition, "id" | "type">>,
 ) {
-  return Boolean(task.dueDate)
-    && task.dueDate! < today
-    && !isTaskWorkDone(task, statuses)
-    && !isRepeating(task.repeat)
-    && !isArchivedTaskStatus(task.status)
-    && !isHiddenFromWorkMetrics(task.status);
+  if (isArchivedTaskStatus(task.status) || isHiddenFromWorkMetrics(task.status)) return false;
+  if (isTaskWorkDone(task, statuses)) return false;
+  if (isRepeating(task.repeat)) return missedTaskDays(task, today).length > 0;
+  return Boolean(task.dueDate) && task.dueDate! < today;
+}
+
+/** The day a task is late from: its deadline, or a repeating task's oldest missed day. */
+export function overdueSince(task: Task, today: string) {
+  if (isRepeating(task.repeat)) return missedTaskDays(task, today)[0] ?? null;
+  return task.dueDate && task.dueDate < today ? task.dueDate : null;
 }
 
 export function isUrgentTask(task: Task, today: string) {

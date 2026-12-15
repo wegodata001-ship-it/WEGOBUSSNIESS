@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { sanitizeOccurrenceTimes, timesOnDate } from "@/lib/tasks/task-schedule";
+import { sanitizeTaskTypeId } from "@/lib/tasks/task-types";
 import type { DocumentData, Firestore, QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import { FieldValue } from "firebase-admin/firestore";
 import { writeActivity } from "@/lib/admin/activity";
@@ -481,6 +483,8 @@ export type PickerTask = {
   endTime: string | null;
   /** ISO time the task was added; orders "what to report today". */
   createdAt: string | null;
+  /** "סוג משימה" id ("GENERAL" = no type). */
+  taskType: string;
 };
 
 const TASK_CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -596,9 +600,18 @@ export async function getPickers(actor: ServerActor) {
         today: repeating ? occursOn(repeat, scheduledDate, today) : scheduledDate === today || data.dueDate === today,
         doneToday: repeating ? isDoneOn(sanitizeOccurrenceDone(data.occurrenceDone), today) : data.completedDate === today,
         estimatedHours: typeof data.estimatedHours === "number" ? data.estimatedHours : null,
-        startTime: typeof data.startTime === "string" && TASK_CLOCK.test(data.startTime) ? data.startTime : null,
-        endTime: typeof data.endTime === "string" && TASK_CLOCK.test(data.endTime) ? data.endTime : null,
+        // A repeating task's hours changed "רק להיום" count for today.
+        ...(() => {
+          const times = repeating
+            ? timesOnDate({ startTime: data.startTime, endTime: data.endTime, occurrenceTimes: sanitizeOccurrenceTimes(data.occurrenceTimes) }, today)
+            : { startTime: data.startTime, endTime: data.endTime };
+          return {
+            startTime: typeof times.startTime === "string" && TASK_CLOCK.test(times.startTime) ? times.startTime : null,
+            endTime: typeof times.endTime === "string" && TASK_CLOCK.test(times.endTime) ? times.endTime : null,
+          };
+        })(),
         createdAt: toSafeDate(data.createdAt)?.toISOString() ?? null,
+        taskType: sanitizeTaskTypeId(data.taskType ?? data.type),
       });
     }
     tasks.sort((left, right) => (left.scheduledDate ?? "9999").localeCompare(right.scheduledDate ?? "9999"));

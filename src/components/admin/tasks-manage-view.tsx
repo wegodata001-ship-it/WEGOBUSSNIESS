@@ -13,6 +13,14 @@ import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { ReviewBadge } from "@/components/tasks/review-badge";
 import { RepeatTag } from "@/components/tasks/repeat-tag";
+import { useUndoDone } from "@/components/tasks/undo-done";
+import { undoTaskDone } from "@/lib/business/api";
+import { canEditTaskTimes } from "@/lib/tasks/task-schedule";
+import { isDoneOn } from "@/lib/tasks/recurrence";
+import { TaskTypeTag } from "@/components/tasks/task-type-field";
+import { useTaskTypeName, useTaskTypes } from "@/lib/tasks/task-types-client";
+import { NO_TASK_TYPE, hasTaskType } from "@/lib/tasks/task-types";
+import { isRepeating } from "@/lib/tasks/recurrence";
 import { PaymentModal } from "@/components/tasks/payment-modal";
 import { PriceModal } from "@/components/tasks/price-modal";
 import { TaskDetailDrawer } from "@/components/tasks/task-detail-drawer";
@@ -51,12 +59,17 @@ export function TasksManageView() {
   const membershipEmployeeId = membership?.employeeId ?? null;
   const canManage = permissions.includes("tasks.edit") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
+  const { types: taskTypes } = useTaskTypes(business?.id);
+  const typeName = useTaskTypeName(business?.id);
+  // "סומן כבוצע היום" + "ביטול" for 10 seconds after any "בוצע" on this page.
+  const undoDone = useUndoDone(business?.id, () => reload({ silent: true }));
   const today = todayInTimeZone(business?.timezone);
   const searchParams = useSearchParams();
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
   const [status, setStatus] = useState(searchParams.get("status") ?? "");
   const [employeeId, setEmployeeId] = useState("");
   const [projectId, setProjectId] = useState("");
+  const [typeFilter, setTypeFilter] = useState(searchParams.get("type") ?? "");
   const [dateFrom, setDateFrom] = useState(searchParams.get("dateFrom") ?? "");
   const [dateTo, setDateTo] = useState(searchParams.get("dateTo") ?? "");
   const [monthYear, setMonthYear] = useState(searchParams.get("monthYear") ?? "");
@@ -158,6 +171,7 @@ export function TasksManageView() {
       if (status && task.status !== status) return false;
       if (employeeId && !isEmployeeOnTask(task, employeeId)) return false;
       if (projectId && task.projectId !== projectId) return false;
+      if (typeFilter && (typeFilter === NO_TASK_TYPE ? hasTaskType(task.taskType) : task.taskType !== typeFilter)) return false;
       if (!taskMatchesDateFilters(task, { dateFrom, dateTo, monthYear })) return false;
       if (dueFilter === "overdue" && !isOverdue(task, today, data.taskStatuses)) return false;
       if (dueFilter === "dueToday" && task.dueDate !== today) return false;
@@ -171,7 +185,7 @@ export function TasksManageView() {
       if (maxPrice && (task.priceBeforeVat ?? Number.POSITIVE_INFINITY) > Number(maxPrice)) return false;
       return true;
     });
-  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, projectId, query, status, statusChip, tab, tasks, today, user.id]);
+  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, projectId, query, status, statusChip, tab, tasks, today, typeFilter, user.id]);
 
   const selectedTasks = rows.filter((task) => selected.includes(task.id));
   const selectedUnpriced = selectedTasks.filter((task) => task.priceIncludingVat === null);
@@ -271,7 +285,11 @@ export function TasksManageView() {
     setBusy(true);
     try {
       if (action === "start") await startTask(business.id, task.id);
-      else if (action === "finish") await finishTask(business.id, task.id);
+      else if (action === "finish") {
+        const wasDone = doneNow(task);
+        await finishTask(business.id, task.id);
+        if (!wasDone) undoDone.show(task.id);
+      }
       else await mutateBusiness({ businessId: business.id, action, id: task.id, data: extra });
       await reload({ silent: true });
     } catch (error) {
@@ -293,6 +311,26 @@ export function TasksManageView() {
     });
   }
 
+  /** Who may undo "בוצע": whoever may mark it — managers/owners, the creator, the doers. */
+  function canUndoDone(task: Task) {
+    return canEditTaskTimes({ uid: user.id, employeeId: membershipEmployeeId, canManage }, task);
+  }
+
+  /** Was this task (today, for a repeating one) already marked done? */
+  function doneNow(task: Task) {
+    return isRepeating(task.repeat) ? isDoneOn(task.occurrenceDone, today) : isDoneTaskStatus(task.status);
+  }
+
+  async function undoFromTag(task: Task) {
+    if (!business?.id) return;
+    const result = await undoTaskDone({ businessId: business.id, id: task.id });
+    if (!result.ok) {
+      setToast(taskMutationMessage(result.error, t));
+      return;
+    }
+    await reload({ silent: true });
+  }
+
   function canChangeStatus(task: Task) {
     if (isPendingApproval(task.status)) return canManage;
     if (canManage) return true;
@@ -311,6 +349,7 @@ export function TasksManageView() {
       completedDate: done ? today : null,
     });
     setBusyId(task.id);
+    const wasDone = doneNow(task);
     const result = await changeBusinessTaskStatus({ businessId: business.id, id: task.id, status, statusId });
     setBusyId(null);
     if (!result.ok) {
@@ -320,6 +359,7 @@ export function TasksManageView() {
     }
     await reload({ silent: true });
     patchTask(task.id, null);
+    if (done && !wasDone) undoDone.show(task.id);
   }
 
   async function decideStatus(task: Task, action: "approve" | "reject") {
@@ -452,11 +492,12 @@ export function TasksManageView() {
 
       <FilterBar
         testId="tasks-filters"
-        activeCount={[query, employeeId, projectId, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
+        activeCount={[query, employeeId, projectId, typeFilter, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
         onClear={() => {
           setQuery("");
           setEmployeeId("");
           setProjectId("");
+          setTypeFilter("");
           setStatus("");
           setDateFrom("");
           setDateTo("");
@@ -481,6 +522,13 @@ export function TasksManageView() {
           <select className={inputClass} value={projectId} onChange={(event) => setProjectId(event.target.value)}>
             <option value="">{t("common.all")}</option>
             {data.projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </FilterField>
+        <FilterField label={t("work.taskType")}>
+          <select className={inputClass} value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)} data-testid="tasks-type-filter">
+            <option value="">{t("common.all")}</option>
+            {taskTypes.map((item) => <option key={item.id} value={item.id}>{typeName(item.id)}{item.active ? "" : ` (${t("taskTypes.off")})`}</option>)}
+            <option value={NO_TASK_TYPE}>{t("taskTypes.none")}</option>
           </select>
         </FilterField>
         <FilterField label={t("common.status")}>
@@ -607,6 +655,7 @@ export function TasksManageView() {
                 onSetPrice={() => { setSelected([task.id]); setPriceOpen(true); }}
                 canManage={canManage}
                 canChangeStatus={canChangeStatus(task)}
+                onUndoDone={canUndoDone(task) ? () => undoFromTag(task) : undefined}
                 statusBusy={busyId === task.id}
                 onStatus={(status, statusId) => void changeStatus(task, status, statusId)}
                 onDecide={(action) => void decideStatus(task, action)}
@@ -635,7 +684,8 @@ export function TasksManageView() {
               </thead>
               <tbody>
                 {rows.map((task) => {
-                  const left = task.dueDate ? daysBetween(today, task.dueDate) : null;
+                  // A repeating task has no single deadline: no "days left" from its first day.
+                  const left = task.dueDate && !isRepeating(task.repeat) ? daysBetween(today, task.dueDate) : null;
                   return (
                     <tr key={task.id} className="border-t border-slate-100 hover:bg-slate-50/70">
                       {canSelectRows ? (
@@ -654,7 +704,10 @@ export function TasksManageView() {
                             <p className="flex flex-wrap items-center gap-1 text-xs text-slate-500">{task.clientName}<ClientTypeTags types={clientTypesOf(data.clients, task)} /></p>
                           ) : null}
                         </button>
-                        <RepeatTag task={task} today={today} />
+                        <span className="flex flex-wrap items-center gap-1">
+                          <TaskTypeTag businessId={business?.id} id={task.taskType} />
+                          <RepeatTag task={task} today={today} onUndo={canUndoDone(task) ? () => undoFromTag(task) : undefined} />
+                        </span>
                         {task.needsManagerReview && business?.id ? (
                           <div className="mt-1">
                             <ReviewBadge businessId={business.id} kind="task" id={task.id} canApprove={canManage} onApproved={() => patchTask(task.id, { needsManagerReview: false })} />
@@ -741,6 +794,8 @@ export function TasksManageView() {
         </div>
       ) : null}
 
+      {undoDone.toast}
+
       {toast ? (
         <div className="fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-sm text-white shadow-lg lg:bottom-8">
           {toast}
@@ -754,8 +809,11 @@ export function TasksManageView() {
           departments={data.departments}
           projects={data.projects}
           canManage={canManage}
-          canViewFinance={canViewFinance}
+          canViewFinance={permissions.includes("finance.view")}
           canSetPrice={canSetPrice}
+          clientTypes={clientTypesOf(data.clients, tasks.find((item) => item.id === details.id) ?? details)}
+          currentUserId={user.id}
+          today={today}
           canReceivePayment={canReceivePayment}
           vatRate={data.settings.vatRate}
           canChat
