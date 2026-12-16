@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ChevronDown, Clock3, FilePlus2, NotebookPen, UserCheck } from "lucide-react";
 import { PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { WorkplaceBadge } from "@/components/admin/workplace-badge";
@@ -27,6 +28,13 @@ import type { WorkLogEntry } from "@/types/work-log";
 
 type LogDay = { employeeId: string; date: string; entries: WorkLogEntry[] };
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+function linkedRange(from: string | null, to: string | null, today: string) {
+  if (!from || !to || !DATE_ONLY.test(from) || !DATE_ONLY.test(to) || to < from || from > today) return null;
+  return { from, to: to > today ? today : to };
+}
+
 function csvEscape(value: string) {
   return `"${value.replaceAll("\"", "\"\"")}"`;
 }
@@ -45,9 +53,12 @@ export function HoursView() {
   const myEmployeeId = membership?.employeeId ?? null;
   const wordsLocale = locale === "ar" ? "ar" : "he";
   const defaultFrom = shiftDateOnly(today, -30);
-  const [from, setFrom] = useState(defaultFrom);
-  const [to, setTo] = useState(today);
-  const [employeeId, setEmployeeId] = useState(viewAll ? "" : myEmployeeId ?? "");
+  // A link from the attendance page may carry the range (and, for a manager, the employee).
+  const searchParams = useSearchParams();
+  const linked = linkedRange(searchParams.get("from"), searchParams.get("to"), today);
+  const [from, setFrom] = useState(linked?.from ?? defaultFrom);
+  const [to, setTo] = useState(linked?.to ?? today);
+  const [employeeId, setEmployeeId] = useState(viewAll ? searchParams.get("employee") ?? "" : myEmployeeId ?? "");
   const [projectId, setProjectId] = useState("");
   const [logs, setLogs] = useState<LogDay[]>([]);
   const [cardLogs, setCardLogs] = useState<LogDay[]>([]);

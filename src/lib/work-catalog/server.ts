@@ -19,13 +19,21 @@ import {
 } from "@/lib/firebase/paths";
 import {
   canEditClient,
+  canRenameEverywhere,
+  clientRenamePatch,
   countClientUsage,
+  countRenameChanges,
+  emptyUsage,
+  renameClientInEntries,
+  totalUsage,
   isDuplicateClientName,
   isRename,
   usedBy,
+  type ClientUsage,
   type ClientUsageSources,
   type ClientUseKind,
 } from "@/lib/clients/client-usage";
+import { FieldValue } from "firebase-admin/firestore";
 
 /**
  * Small writes the task window and the work log need, open to anyone who may create
@@ -207,13 +215,14 @@ export async function clientUsage(actor: ServerActor): Promise<Result> {
     actorUid: actor.uid,
     createdByUserId: docSnap.get("createdByUserId"),
   }));
-  if (!editable.length) return { ok: true, id: actor.businessId, clients: [] };
+  const canRename = canRenameEverywhere(actor);
+  if (!editable.length) return { ok: true, id: actor.businessId, clients: [], canRenameEverywhere: canRename };
   const sources = await readClientUsageSources(actor.businessId);
   const clients = editable.map((docSnap) => {
     const name = String(docSnap.get("name") ?? "");
     return { clientId: docSnap.id, name, usedBy: usedBy(countClientUsage({ id: docSnap.id, name }, sources)) };
   });
-  return { ok: true, id: actor.businessId, clients };
+  return { ok: true, id: actor.businessId, clients, canRenameEverywhere: canRename };
 }
 
 type ClientGuard =
@@ -271,3 +280,126 @@ export async function updateClient(actor: ServerActor, data: Record<string, unkn
   return { ok: true, id: clientId, name, clientTypes };
 }
 
+
+// ── Renaming a client that is in use: everywhere at once (owner / manager) ──
+
+type LinkedDoc = { ref: FirebaseFirestore.DocumentReference; clientId: unknown; clientName: unknown };
+type RenameKind = Exclude<ClientUseKind, "workLogs">;
+type LogDoc = { ref: FirebaseFirestore.DocumentReference; entries: unknown };
+
+/** Same sources as the usage check, with the document of each record (only the linking fields are read). */
+async function readRenameSources(businessId: string): Promise<{ records: Record<RenameKind, LinkedDoc[]>; logs: LogDoc[] }> {
+  const db = getAdminDb();
+  const linked = (path: string) => db.collection(path).select("clientId", "clientName").get()
+    .then((snap) => snap.docs.map((docSnap): LinkedDoc => ({ ref: docSnap.ref, clientId: docSnap.get("clientId"), clientName: docSnap.get("clientName") })));
+  const [tasks, projects, businessDocs, archive, movements, payments, logs] = await Promise.all([
+    linked(tasksPath(businessId)),
+    linked(projectsPath(businessId)),
+    linked(businessDocsPath(businessId)),
+    linked(documentsPath(businessId)),
+    linked(movementsPath(businessId)),
+    linked(paymentsPath(businessId)),
+    db.collection(workLogsPath(businessId)).select("entries").get()
+      .then((snap) => snap.docs.map((docSnap): LogDoc => ({ ref: docSnap.ref, entries: docSnap.get("entries") }))),
+  ]);
+  return {
+    records: { tasks, projects, documents: [...businessDocs, ...archive], movements: [...movements, ...payments] },
+    logs,
+  };
+}
+
+type RenameTarget =
+  | { ok: true; ref: FirebaseFirestore.DocumentReference; oldName: string; newName: string }
+  | { ok: false; error: string; status: number };
+
+/** Owner / manager only; the client exists; the new name is not another client's. */
+async function readRenameTarget(actor: ServerActor, data: Record<string, unknown>): Promise<RenameTarget> {
+  if (!canRenameEverywhere(actor)) return { ok: false, error: "FORBIDDEN", status: 403 };
+  const clientId = text(data.clientId, 128);
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(clientId)) return { ok: false, error: "MISSING_ID", status: 400 };
+  const newName = text(data.name);
+  if (!newName) return { ok: false, error: "NAME_REQUIRED", status: 400 };
+  const db = getAdminDb();
+  const ref = db.doc(clientDocPath(actor.businessId, clientId));
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, error: "NOT_FOUND", status: 404 };
+  const all = await db.collection(clientsPath(actor.businessId)).select("name").get();
+  if (isDuplicateClientName(newName, clientId, all.docs.map((docSnap) => ({ id: docSnap.id, name: docSnap.get("name") })))) {
+    return { ok: false, error: "DUPLICATE_NAME", status: 409 };
+  }
+  return { ok: true, ref, oldName: String(snap.get("name") ?? ""), newName };
+}
+
+function renameSources(input: { records: Record<RenameKind, LinkedDoc[]>; logs: LogDoc[] }): ClientUsageSources {
+  return { ...input.records, workLogs: input.logs };
+}
+
+/** How many records the rename will update, per kind — nothing is written. */
+export async function clientRenamePreview(actor: ServerActor, data: Record<string, unknown>): Promise<Result> {
+  const target = await readRenameTarget(actor, data);
+  if (!target.ok) return target;
+  const client = { id: target.ref.id, name: target.oldName };
+  const counts = countRenameChanges(client, target.newName, renameSources(await readRenameSources(actor.businessId)));
+  return { ok: true, id: client.id, oldName: target.oldName, newName: target.newName, counts, total: totalUsage(counts) };
+}
+
+const BATCH_SIZE = 400;
+
+/**
+ * Rename a client in every record that points at it: only `clientName` changes (and `clientId`
+ * is filled in where the record was linked by name only). Nothing is deleted. The client's own
+ * name is written last, so a run that stopped half-way can simply be run again.
+ */
+export async function renameClientEverywhere(actor: ServerActor, data: Record<string, unknown>): Promise<Result> {
+  const target = await readRenameTarget(actor, data);
+  if (!target.ok) return target;
+  const db = getAdminDb();
+  const client = { id: target.ref.id, name: target.oldName };
+  const newName = target.newName;
+  const { records, logs } = await readRenameSources(actor.businessId);
+  const counts: ClientUsage = emptyUsage();
+
+  const writes: Array<{ ref: FirebaseFirestore.DocumentReference; patch: Record<string, string> }> = [];
+  for (const kind of Object.keys(records) as RenameKind[]) {
+    for (const record of records[kind]) {
+      const patch = clientRenamePatch(record, client, newName);
+      if (!patch) continue;
+      writes.push({ ref: record.ref, patch });
+      counts[kind] += 1;
+    }
+  }
+  for (let start = 0; start < writes.length; start += BATCH_SIZE) {
+    const batch = db.batch();
+    for (const write of writes.slice(start, start + BATCH_SIZE)) batch.update(write.ref, write.patch);
+    await batch.commit();
+  }
+
+  // Work logs: rows live in an array, so each log is re-read and written in a transaction
+  // (a save at the same moment is never lost). Only `entries` changes — plus `clientIds`,
+  // the log's index of linked clients, when a row was linked by name only.
+  for (const log of logs) {
+    if (!renameClientInEntries(log.entries, client, newName)) continue;
+    counts.workLogs += await db.runTransaction(async (transaction) => {
+      const fresh = await transaction.get(log.ref);
+      const renamed = fresh.exists ? renameClientInEntries(fresh.get("entries"), client, newName) : null;
+      if (!renamed) return 0;
+      transaction.update(log.ref, renamed.linked
+        ? { entries: renamed.entries, clientIds: FieldValue.arrayUnion(client.id) }
+        : { entries: renamed.entries });
+      return renamed.changed;
+    });
+  }
+
+  await target.ref.update({ name: newName, updatedAt: new Date(), updatedByUserId: actor.uid });
+  const total = totalUsage(counts);
+  await writeActivity({
+    businessId: actor.businessId,
+    actorUserId: actor.uid,
+    action: "renameClientEverywhere",
+    entityType: "client",
+    entityId: client.id,
+    message: `שם לקוח שונה בכל המערכת: ${target.oldName} ← ${newName} (${total} רשומות)`,
+    meta: { oldName: target.oldName, newName, updatedCounts: counts, updatedTotal: total },
+  });
+  return { ok: true, id: client.id, name: newName, oldName: target.oldName, counts, total };
+}

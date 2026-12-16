@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ClientRenameDialog } from "@/components/clients/client-rename-dialog";
 import { Building2, Check, ChevronDown, Pencil, Plus, Search, X } from "lucide-react";
 import { formLabelClass, inputClass, linkButtonClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -122,6 +123,10 @@ export function ClientPicker({
   const [usage, setUsage] = useState<Map<string, ClientUsageRow>>(new Map());
   const [listNotice, setListNotice] = useState("");
   const [editing, setEditing] = useState<{ clientId: string; name: string; types: ClientType[] } | null>(null);
+  /** Owner / manager: a client in use is renamed everywhere at once instead of being blocked. */
+  const [canRenameAll, setCanRenameAll] = useState(false);
+  const [renameOffer, setRenameOffer] = useState<{ id: string; name: string; usedBy: ClientUseKind[] } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
 
   function inUseMessage(name: string, kinds: ClientUseKind[]) {
     return t("clients.inUse", { name, uses: kinds.map((kind) => t(`clients.use.${kind}` as MessageKey)).join(" / ") });
@@ -155,9 +160,12 @@ export function ClientPicker({
     document.addEventListener("keydown", onKey, true);
     searchRef.current?.focus();
     setListNotice("");
+    setRenameOffer(null);
     let alive = true;
     void clientUsageRequest(businessId).then((result) => {
-      if (alive && result.ok) setUsage(new Map(result.clients.map((row) => [row.clientId, row])));
+      if (!alive || !result.ok) return;
+      setUsage(new Map(result.clients.map((row) => [row.clientId, row])));
+      setCanRenameAll(Boolean(result.canRenameEverywhere));
     });
     return () => {
       alive = false;
@@ -168,7 +176,12 @@ export function ClientPicker({
 
   function startEdit(client: PickerClient, row: ClientUsageRow) {
     if (row.usedBy.length) {
-      setListNotice(inUseMessage(client.name, row.usedBy));
+      if (canRenameAll) {
+        setListNotice("");
+        setRenameOffer({ id: row.clientId, name: client.name, usedBy: row.usedBy });
+      } else {
+        setListNotice(inUseMessage(client.name, row.usedBy));
+      }
       return;
     }
     setEditing({ clientId: row.clientId, name: client.name, types: client.clientTypes });
@@ -293,12 +306,32 @@ export function ClientPicker({
                 {listNotice}
               </p>
             ) : null}
+            {renameOffer ? (
+              <div role="status" className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-[rgb(229_169_60/0.12)] px-3 py-2" data-testid="client-rename-offer">
+                <p className="min-w-0 flex-1 text-xs leading-5 text-slate-700">
+                  {t("clients.inUseManager", { name: renameOffer.name, uses: renameOffer.usedBy.map((kind) => t(`clients.use.${kind}` as MessageKey)).join(" / ") })}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenaming({ id: renameOffer.id, name: renameOffer.name });
+                    setRenameOffer(null);
+                    setOpen(false);
+                  }}
+                  className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg bg-[var(--brand-primary)] px-3 text-xs font-semibold text-white"
+                  data-testid="client-rename-everywhere"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> {t("clients.renameEverywhere")}
+                </button>
+              </div>
+            ) : null}
             <div role="listbox" className="max-h-64 overflow-y-auto p-1">
               {filtered.map((client) => {
                 const selected = current?.key === client.key;
                 // Only real clients (clients collection) that this person added, or any for a manager.
                 const row = client.clientId ? usage.get(client.clientId) : undefined;
-                const blocked = Boolean(row?.usedBy.length);
+                const inUse = Boolean(row?.usedBy.length);
+                const blocked = inUse && !canRenameAll;
                 const blockedText = row && blocked ? inUseMessage(client.name, row.usedBy) : "";
                 return (
                   <div key={client.key} className={`flex items-center gap-1 rounded-xl ${selected ? "bg-slate-100" : "hover:bg-slate-50"}`}>
@@ -318,7 +351,7 @@ export function ClientPicker({
                         <button
                           type="button"
                           aria-disabled={blocked}
-                          title={blocked ? blockedText : t("clients.edit")}
+                          title={blocked ? blockedText : inUse ? t("clients.renameEverywhere") : t("clients.edit")}
                           aria-label={t("clients.edit")}
                           onClick={() => startEdit(client, row)}
                           className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${blocked ? "cursor-not-allowed text-slate-300" : "text-slate-500 hover:bg-white hover:text-[var(--brand-primary)]"}`}
@@ -412,6 +445,17 @@ export function ClientPicker({
         </button>
       ) : null}
       {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
+      {renaming ? (
+        <ClientRenameDialog
+          businessId={businessId}
+          client={renaming}
+          onClose={() => setRenaming(null)}
+          onRenamed={(name) => {
+            onClientsChange(clients.map((item) => (item.clientId === renaming.id ? { ...item, name } : item)));
+            if (value.clientId === renaming.id) onChange({ clientId: renaming.id, clientName: name });
+          }}
+        />
+      ) : null}
       </div>
 
       <div>
