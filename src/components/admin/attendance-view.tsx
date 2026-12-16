@@ -7,6 +7,11 @@ import { AttendanceGapReport } from "@/components/admin/attendance-gap-report";
 import { AttendanceRequestsPanel } from "@/components/attendance/attendance-requests-panel";
 import { fetchAttendanceRequests } from "@/lib/attendance/requests-client";
 import { isManualShift } from "@/lib/attendance/manual-request";
+import { previousMonthRange, rangeSummary } from "@/lib/attendance/range-summary";
+import { AttendanceRangeSummary } from "@/components/attendance/attendance-range-summary";
+import { fetchOwnLogs, fetchTeamLogs } from "@/lib/work-log/client";
+import type { WorkLogEntry } from "@/types/work-log";
+import type { TaskSlot } from "@/lib/attendance/task-days";
 import { MapLink, WorkplaceBadge } from "@/components/admin/workplace-badge";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { DateRangeField } from "@/components/ui/date-fields";
@@ -19,7 +24,6 @@ import {
   attendanceStatusLabel,
   formatDurationForExport,
   formatDurationWords,
-  minutesInRange,
   sessionMinutes,
 } from "@/lib/admin/attendance";
 import { employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
@@ -45,7 +49,8 @@ export function AttendanceView() {
   // Completion requests: owners, managers and whoever manages work hours.
   const canReview = isSuperAdmin || canManage || membership?.role === "MANAGER";
   const myEmployeeId = membership?.employeeId ?? null;
-  const [from, setFrom] = useState(today);
+  // Opens on "this month" (1st → today); the cards and the table follow the same range.
+  const [from, setFrom] = useState(monthFrom);
   const [to, setTo] = useState(today);
   const [employeeId, setEmployeeId] = useState(viewAll ? "" : myEmployeeId ?? "");
   const [status, setStatus] = useState("");
@@ -58,6 +63,12 @@ export function AttendanceView() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<"sheet" | "gaps" | "requests">(() => (searchParams.get("tab") === "requests" ? "requests" : "sheet"));
   const [pendingCount, setPendingCount] = useState(0);
+  /** Work-log days in the chosen range — for "days with a log but no clock-in" (null = not available). */
+  const [loadedLogs, setLoadedLogs] = useState<{ key: string; logs: Array<{ employeeId: string; date: string; entries: WorkLogEntry[] }>; taskSlots: TaskSlot[] } | null>(null);
+  const rangeKey = `${from}|${to}`;
+  // Only logs of the range on screen count (never the previous range's while the new one loads).
+  const rangeLogs = loadedLogs?.key === rangeKey ? loadedLogs.logs : null;
+  const rangeTaskSlots = loadedLogs?.key === rangeKey ? loadedLogs.taskSlots : [];
   const onPendingCount = useCallback((count: number) => setPendingCount(count), []);
   const businessIdForCount = business?.id ?? null;
   useEffect(() => {
@@ -70,6 +81,20 @@ export function AttendanceView() {
       alive = false;
     };
   }, [businessIdForCount, canReview]);
+  useEffect(() => {
+    if (!businessIdForCount || !from || !to || to < from) return;
+    let alive = true;
+    const load = viewAll ? fetchTeamLogs(businessIdForCount, from, to) : fetchOwnLogs(businessIdForCount, from, to);
+    void load.then((result) => {
+      if (!alive) return;
+      setLoadedLogs(result.ok
+        ? { key: `${from}|${to}`, logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })), taskSlots: result.taskSlots }
+        : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [businessIdForCount, from, to, viewAll]);
   const tabs = [
     "sheet" as const,
     ...(viewAll ? ["gaps" as const] : []),
@@ -122,12 +147,27 @@ export function AttendanceView() {
   const formatMinutes = (minutes: number) => formatDurationWords(minutes, wordsLocale);
 
   const selectedEmployee = employeeId || (!viewAll ? myEmployeeId : "");
-  const monthMinutes = selectedEmployee ? minutesInRange(data.sessions, selectedEmployee, monthFrom, today) : 0;
-  const workDays = selectedEmployee
-    ? new Set(attendanceSessions(data.sessions).filter((item) => item.employeeId === selectedEmployee && item.date >= monthFrom && item.date <= today).map((item) => item.date)).size
-    : 0;
+  // The cards follow the chosen range: one employee, or the whole team (viewAll, none chosen).
+  const summaryScope = selectedEmployee ? "employee" : viewAll ? "team" : null;
+  const summary = summaryScope
+    ? rangeSummary({
+      sessions: viewAll ? data.sessions : data.sessions.filter((item) => item.employeeId === myEmployeeId),
+      logs: rangeLogs ?? [],
+      taskSlots: rangeTaskSlots,
+      from,
+      to,
+      employeeId: selectedEmployee || undefined,
+    })
+    : null;
+  const hoursReportHref = `/work-hours?${new URLSearchParams({ from, to, ...(viewAll && selectedEmployee ? { employee: selectedEmployee } : {}) })}`;
 
-  function applyQuick(kind: "today" | "week" | "month") {
+  function applyQuick(kind: "today" | "week" | "month" | "prevMonth") {
+    if (kind === "prevMonth") {
+      const range = previousMonthRange(today);
+      setFrom(range.from);
+      setTo(range.to);
+      return;
+    }
     if (kind === "today") {
       setFrom(today);
       setTo(today);
@@ -263,25 +303,28 @@ export function AttendanceView() {
         <Summary label={t("attendance.hoursToday")} value={formatMinutes(minutesToday)} />
       </div>
 
-      {selectedEmployee ? (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-          <Summary label={t("attendance.monthHours")} value={formatMinutes(monthMinutes)} />
-          <Summary label={t("attendance.workDays")} value={workDays} />
-          <Summary label={t("attendance.avgHours")} value={workDays ? formatMinutes(Math.round(monthMinutes / workDays)) : formatMinutes(0)} />
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap gap-2">
-        <GhostButton onClick={() => applyQuick("today")}>{t("attendance.today")}</GhostButton>
-        <GhostButton onClick={() => applyQuick("week")}>{t("attendance.week")}</GhostButton>
-        <GhostButton onClick={() => applyQuick("month")}>{t("attendance.month")}</GhostButton>
-      </div>
+      <AttendanceRangeSummary
+        today={today}
+        from={from}
+        to={to}
+        onRange={(range) => {
+          setFrom(range.from);
+          setTo(range.to);
+        }}
+        onQuick={applyQuick}
+        summary={summary}
+        scope={summaryScope}
+        employeeLabel={selectedEmployee ? employeeName(data.employees, selectedEmployee) : ""}
+        logsLoaded={Boolean(rangeLogs)}
+        hoursReportHref={hoursReportHref}
+        formatMinutes={formatMinutes}
+      />
 
       <FilterBar
         testId="attendance-filters"
-        activeCount={[from !== today || to !== today, viewAll && employeeId, status, search].filter(Boolean).length}
+        activeCount={[from !== monthFrom || to !== today, viewAll && employeeId, status, search].filter(Boolean).length}
         onClear={() => {
-          setFrom(today);
+          setFrom(monthFrom);
           setTo(today);
           if (viewAll) setEmployeeId("");
           setStatus("");

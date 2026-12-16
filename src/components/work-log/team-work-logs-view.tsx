@@ -1,5 +1,6 @@
 "use client";
 
+import type { TaskSlot } from "@/lib/attendance/task-days";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Building2, ChevronDown, ClipboardCheck, CloudOff, Download, History, MapPin, NotebookPen, RefreshCw } from "lucide-react";
@@ -63,6 +64,7 @@ export function TeamWorkLogsView() {
   const [target, setTarget] = useState("");
   const [logs, setLogs] = useState<WorkLog[]>([]);
   const [attendance, setAttendance] = useState<Record<string, DayAttendance>>({});
+  const [taskSlots, setTaskSlots] = useState<TaskSlot[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<PickerClient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -81,6 +83,7 @@ export function TeamWorkLogsView() {
     if (result.ok) {
       setLogs(result.logs);
       setAttendance(result.attendance);
+      setTaskSlots(result.taskSlots);
       setReviewCount(result.reviewCount);
       setError("");
     } else {
@@ -122,8 +125,8 @@ export function TeamWorkLogsView() {
 
   const allEntries = useMemo(() => visible.flatMap((item) => item.entries), [visible]);
   const teamRows = useMemo<TeamRow[]>(
-    () => workTeamRows({ logs: visible, attendance, employeeId, from, to, filtered: Boolean(target) }),
-    [attendance, employeeId, from, target, to, visible],
+    () => workTeamRows({ logs: visible, attendance, employeeId, from, to, filtered: Boolean(target), taskSlots }),
+    [attendance, employeeId, from, target, taskSlots, to, visible],
   );
   const weekByClient = useMemo(() => {
     const map = new Map<string, number>();

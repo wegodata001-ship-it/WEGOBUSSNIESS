@@ -1,4 +1,5 @@
 import { attendanceGap, entryMinutes, entryTargetLabel } from "@/lib/work-log/rules";
+import type { TaskSlot } from "@/lib/attendance/task-days";
 import type { Workplace } from "@/types/work-hours";
 import type { WorkLog, WorkLogEntry } from "@/types/work-log";
 
@@ -14,7 +15,7 @@ export type TeamRow = {
   open: boolean;
   places: DayPlace[];
   topWork: Array<{ label: string; minutes: number }>;
-  /** Days with logged time and no attendance at all ("work without clock-in"). */
+  /** Days with logged time or tasks with hours, and no attendance at all ("work without clock-in"). */
   noClockInDates: string[];
 };
 
@@ -41,6 +42,8 @@ export function workTeamRows(input: {
   from: string;
   to: string;
   filtered?: boolean;
+  /** Tasks with hours per employee and day; their days count as work without clock-in. */
+  taskSlots?: TaskSlot[];
 }): TeamRow[] {
   const rows = new Map<string, { reported: number; days: Set<string>; work: Map<string, number>; reportedByDay: Map<string, number> }>();
   const ensure = (employeeId: string) => {
@@ -64,7 +67,14 @@ export function workTeamRows(input: {
     }
   }
 
+  const taskDays = new Map<string, Set<string>>();
   if (!input.filtered) {
+    for (const slot of input.taskSlots ?? []) {
+      if (slot.date < input.from || slot.date > input.to) continue;
+      if (input.employeeId && slot.employeeId !== input.employeeId) continue;
+      ensure(slot.employeeId);
+      taskDays.set(slot.employeeId, (taskDays.get(slot.employeeId) ?? new Set<string>()).add(slot.date));
+    }
     for (const key of Object.keys(input.attendance)) {
       const date = key.slice(-10);
       const employeeId = key.slice(0, -11);
@@ -96,12 +106,14 @@ export function workTeamRows(input: {
         gap: input.filtered ? null : attendanceGap(row.reported, attendance),
         open,
         places,
-        noClockInDates: input.filtered ? [] : [...row.reportedByDay.entries()]
-          .filter(([date, minutes]) => {
+        noClockInDates: input.filtered ? [] : [...new Set([
+          ...[...row.reportedByDay.entries()].filter(([, minutes]) => minutes > 0).map(([date]) => date),
+          ...(taskDays.get(employeeId) ?? []),
+        ])]
+          .filter((date) => {
             const day = input.attendance[`${employeeId}_${date}`];
-            return minutes > 0 && !day?.minutes && !day?.open;
+            return !day?.minutes && !day?.open;
           })
-          .map(([date]) => date)
           .sort(),
         topWork: [...row.work.entries()]
           .map(([label, minutes]) => ({ label, minutes }))

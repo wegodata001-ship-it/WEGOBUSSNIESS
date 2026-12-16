@@ -1,19 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Heebo, Noto_Sans_Arabic } from "next/font/google";
+import localFont from "next/font/local";
 import { AppProviders } from "@/components/providers/app-providers";
 import { APP_NAME } from "@/lib/env";
 import { THEME_BOOT_SCRIPT } from "@/components/providers/theme-provider";
 import "./globals.css";
 
-const heebo = Heebo({
-  subsets: ["hebrew", "latin"],
+// Fonts are bundled (src/fonts, SIL OFL 1.1) so the build never depends on Google Fonts.
+// Same subsets and weights as before: Heebo — Hebrew + Latin, variable 100–900;
+// Noto Sans Arabic — Arabic, 400–700.
+const heebo = localFont({
+  src: "../fonts/Heebo-Hebrew-Latin-wght.woff2",
+  weight: "100 900",
+  style: "normal",
   variable: "--font-heebo",
   display: "swap",
 });
 
-const arabic = Noto_Sans_Arabic({
-  subsets: ["arabic"],
-  weight: ["400", "500", "600", "700"],
+const arabic = localFont({
+  src: "../fonts/NotoSansArabic-Arabic-wght.woff2",
+  weight: "400 700",
+  style: "normal",
   variable: "--font-arabic",
   display: "swap",
 });

@@ -3,9 +3,11 @@ import { requireActor } from "@/lib/auth/server-actor";
 import {
   approveProject,
   approveTaskReview,
+  clientRenamePreview,
   clientUsage,
   createClient,
   createProjectInline,
+  renameClientEverywhere,
   setClientTypes,
   updateClient,
 } from "@/lib/work-catalog/server";
@@ -15,6 +17,8 @@ const ACTIONS = {
   setClientTypes,
   clientUsage,
   updateClient,
+  clientRenamePreview,
+  renameClientEverywhere,
   createProject: createProjectInline,
   approveProject,
   approveTask: approveTaskReview,

@@ -85,3 +85,59 @@ export function isDuplicateClientName(name: string, clientId: string, clients: A
 export function isRename(currentName: unknown, nextName: unknown) {
   return normalizeClientName(currentName) !== normalizeClientName(nextName);
 }
+
+// ── Renaming a client everywhere (manager / owner) ──────────────────────────
+
+/** The only fields a rename writes on a record: the name, and the id when it was linked by name only. */
+export type ClientRenamePatch = { clientName: string; clientId?: string };
+
+/**
+ * What a rename changes on one record — null when the record is not this client's, or already
+ * carries the new name and the id. Every other field is left exactly as it is.
+ */
+export function clientRenamePatch(record: ClientLinked | null | undefined, client: ClientRef, newName: string): ClientRenamePatch | null {
+  if (!record || !refersToClient(record, client)) return null;
+  const linkedId = typeof record.clientId === "string" ? record.clientId.trim() : "";
+  if (linkedId && record.clientName === newName) return null;
+  return linkedId ? { clientName: newName } : { clientName: newName, clientId: client.id };
+}
+
+/**
+ * Work-log rows: the same patch applied to each row of the client; all other rows and fields stay.
+ * Null when no row changes. `linked` = rows that were linked by name only and now get the id.
+ */
+export function renameClientInEntries(entries: unknown, client: ClientRef, newName: string): { entries: unknown[]; changed: number; linked: number } | null {
+  if (!Array.isArray(entries)) return null;
+  let changed = 0;
+  let linked = 0;
+  const next = entries.map((entry) => {
+    if (!entry || typeof entry !== "object") return entry;
+    const patch = clientRenamePatch(entry as ClientLinked, client, newName);
+    if (!patch) return entry;
+    changed += 1;
+    if (patch.clientId) linked += 1;
+    return { ...(entry as Record<string, unknown>), ...patch };
+  });
+  return changed ? { entries: next, changed, linked } : null;
+}
+
+/** How many records a rename will touch, per kind (work logs = rows). */
+export function countRenameChanges(client: ClientRef, newName: string, sources: ClientUsageSources): ClientUsage {
+  const count = (items: ClientLinked[]) => items.reduce((sum, item) => sum + (clientRenamePatch(item, client, newName) ? 1 : 0), 0);
+  return {
+    tasks: count(sources.tasks),
+    projects: count(sources.projects),
+    workLogs: sources.workLogs.reduce((sum, log) => sum + (renameClientInEntries(log.entries, client, newName)?.changed ?? 0), 0),
+    documents: count(sources.documents),
+    movements: count(sources.movements),
+  };
+}
+
+export function totalUsage(usage: ClientUsage) {
+  return CLIENT_USE_KINDS.reduce((sum, kind) => sum + usage[kind], 0);
+}
+
+/** Only an owner / manager may rename a client that is in use (everywhere at once). */
+export function canRenameEverywhere(actor: { isOwnerOrManager: boolean; isSuperAdmin?: boolean }) {
+  return actor.isOwnerOrManager || Boolean(actor.isSuperAdmin);
+}

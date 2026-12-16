@@ -69,3 +69,34 @@ export async function reviewAttendanceRequestCall(businessId: string, requestId:
   if (!result.ok) return result;
   return { ok: true as const, request: readRequest(result.payload.request as Record<string, unknown>) };
 }
+
+export type BulkDayForm = { date: string; startTime: string; endTime: string; workplace: Workplace };
+export type BulkCreateOutcome = { date: string; ok: true; request: AttendanceRequest } | { date: string; ok: false; error: string };
+
+/** One separate request per day, one reason for all ("complete attendance from tasks"). */
+export async function createAttendanceRequestsCall(businessId: string, days: BulkDayForm[], reason: string) {
+  const result = await call("/api/attendance/requests", { method: "POST", body: JSON.stringify({ businessId, action: "createMany", days, reason }) });
+  if (!result.ok) return result;
+  const list = Array.isArray(result.payload.results) ? (result.payload.results as Record<string, unknown>[]) : [];
+  return {
+    ok: true as const,
+    results: list.map((item): BulkCreateOutcome => (item.ok
+      ? { date: String(item.date ?? ""), ok: true, request: readRequest(item.request as Record<string, unknown>) }
+      : { date: String(item.date ?? ""), ok: false, error: String(item.error ?? "generic") })),
+  };
+}
+
+export type BulkApproveOutcome = { requestId: string; ok: true; request: AttendanceRequest } | { requestId: string; ok: false; error: string };
+
+/** "Approve selected" (managers): each request is approved on its own, like a single approval. */
+export async function approveAttendanceRequestsCall(businessId: string, requestIds: string[]) {
+  const result = await call("/api/attendance/requests", { method: "POST", body: JSON.stringify({ businessId, action: "approveMany", requestIds }) });
+  if (!result.ok) return result;
+  const list = Array.isArray(result.payload.results) ? (result.payload.results as Record<string, unknown>[]) : [];
+  return {
+    ok: true as const,
+    results: list.map((item): BulkApproveOutcome => (item.ok
+      ? { requestId: String(item.requestId ?? ""), ok: true, request: readRequest(item.request as Record<string, unknown>) }
+      : { requestId: String(item.requestId ?? ""), ok: false, error: String(item.error ?? "generic") })),
+  };
+}

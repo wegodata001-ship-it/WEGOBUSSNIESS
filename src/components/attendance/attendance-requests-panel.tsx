@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Inbox, X } from "lucide-react";
+import { Check, CheckCheck, Inbox, X } from "lucide-react";
 import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { WorkplaceBadge } from "@/components/admin/workplace-badge";
 import { RequestStatusPill, requestErrorKey } from "@/components/attendance/attendance-request-modal";
@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
 import { employeeName } from "@/lib/admin/catalog";
 import { formatDateDisplay } from "@/lib/admin/meeting-time";
-import { fetchAttendanceRequests, reviewAttendanceRequestCall } from "@/lib/attendance/requests-client";
+import { approveAttendanceRequestsCall, fetchAttendanceRequests, reviewAttendanceRequestCall } from "@/lib/attendance/requests-client";
 import { formatHoursMinutes } from "@/lib/admin/work-duration";
 import { rangeMinutes } from "@/lib/work-log/rules";
 import type { Employee } from "@/types/employee";
@@ -40,6 +40,10 @@ export function AttendanceRequestsPanel({
   const [rejecting, setRejecting] = useState<AttendanceRequest | null>(null);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
+  /** "Approve selected": ids of pending requests ticked by the manager. */
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState("");
 
   const load = useCallback(async () => {
     const result = await fetchAttendanceRequests(businessId, "all");
@@ -61,6 +65,47 @@ export function AttendanceRequestsPanel({
     () => (requests ?? []).filter((item) => filter === "all" || item.status === "PENDING"),
     [filter, requests],
   );
+
+  const pendingVisible = visible.filter((item) => item.status === "PENDING");
+  const selectedPending = pendingVisible.filter((item) => selected.has(item.id));
+  const allSelected = pendingVisible.length > 0 && selectedPending.length === pendingVisible.length;
+
+  function toggle(id: string, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function approveSelected() {
+    const ids = selectedPending.map((item) => item.id);
+    if (!ids.length || bulkBusy) return;
+    setBulkBusy(true);
+    setBulkNotice("");
+    const result = await approveAttendanceRequestsCall(businessId, ids);
+    setBulkBusy(false);
+    if (!result.ok) {
+      setBulkNotice(t(requestErrorKey(result.error)));
+      return;
+    }
+    const nextErrors: Record<string, string> = {};
+    let approved = 0;
+    for (const item of result.results) {
+      if (item.ok) {
+        approved += 1;
+        applyResult(item.request);
+      } else {
+        nextErrors[item.requestId] = item.error;
+      }
+    }
+    setErrors((current) => ({ ...current, ...nextErrors }));
+    // Approved ones leave the selection; failed ones stay ticked with their reason shown.
+    setSelected(new Set(Object.keys(nextErrors)));
+    setBulkNotice(t("attReq.approvedCount", { count: String(approved) }));
+    if (approved) onApproved();
+  }
 
   function applyResult(updated: AttendanceRequest) {
     setRequests((current) => {
@@ -124,6 +169,26 @@ export function AttendanceRequestsPanel({
         ))}
       </div>
 
+      {pendingVisible.length ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] bg-white px-3 py-2" data-testid="attendance-requests-bulk">
+          <label className="inline-flex min-h-9 items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[var(--brand-primary)]"
+              checked={allSelected}
+              onChange={(event) => setSelected(event.target.checked ? new Set(pendingVisible.map((item) => item.id)) : new Set())}
+            />
+            {t("attReq.selectAll")}
+          </label>
+          <span className="ms-auto">
+            <PrimaryButton disabled={!selectedPending.length || bulkBusy} onClick={() => void approveSelected()}>
+              <CheckCheck className="h-4 w-4" /> {t("attReq.approveSelected", { count: String(selectedPending.length) })}
+            </PrimaryButton>
+          </span>
+          {bulkNotice ? <p className="w-full text-xs font-medium text-slate-600" role="status">{bulkNotice}</p> : null}
+        </div>
+      ) : null}
+
       {loadError ? <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{t("attReq.loadFailed")}</p> : null}
 
       {visible.length ? (
@@ -134,6 +199,17 @@ export function AttendanceRequestsPanel({
             return (
               <li key={request.id} className="rounded-2xl border border-[var(--line)] bg-white p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2">
+                    {request.status === "PENDING" ? (
+                      <input
+                        type="checkbox"
+                        className="mt-1 h-4 w-4 shrink-0 accent-[var(--brand-primary)]"
+                        checked={selected.has(request.id)}
+                        onChange={(event) => toggle(request.id, event.target.checked)}
+                        aria-label={t("attReq.selectRequest")}
+                        data-testid="attendance-request-select"
+                      />
+                    ) : null}
                   <div className="min-w-0">
                     <p className="font-semibold text-slate-800">{employeeName(employees, request.employeeId)}</p>
                     <p className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-600">
@@ -142,6 +218,7 @@ export function AttendanceRequestsPanel({
                       <span className="tabular-nums text-slate-500" dir="ltr">({formatHoursMinutes(minutes)})</span>
                       <WorkplaceBadge workplace={request.workplace} />
                     </p>
+                  </div>
                   </div>
                   <RequestStatusPill status={request.status} />
                 </div>

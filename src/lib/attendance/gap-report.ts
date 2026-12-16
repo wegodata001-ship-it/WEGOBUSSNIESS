@@ -1,5 +1,6 @@
 import { attendanceGap } from "@/lib/work-log/rules";
 import { dayShifts, dayWorkplaces } from "@/lib/attendance/workplace";
+import type { TaskSlot } from "@/lib/attendance/task-days";
 import type { Workplace, WorkSession, WorkSessionGeo } from "@/types/work-hours";
 
 export type GapRow = {
@@ -14,7 +15,9 @@ export type GapRow = {
   flagged: boolean;
   places: Array<{ workplace: Workplace; clientName: string | null }>;
   geo: WorkSessionGeo | null;
-  /** Work logged on a day with no attendance at all ("work without clock-in"). */
+  /** Tasks with hours on the day (this employee doing them). */
+  taskCount: number;
+  /** Work on a day with no attendance at all — logged time or tasks with hours ("work without clock-in"). */
   noClockIn: boolean;
   /** A shift of the day was added from an approved completion request. */
   manual: boolean;
@@ -32,8 +35,15 @@ export function buildGapRows(input: {
   attendance: Record<string, AttendanceLike>;
   sessions: WorkSession[];
   employeeId?: string;
+  taskSlots?: TaskSlot[];
 }): GapRow[] {
   const keys = new Set<string>(Object.keys(input.attendance));
+  const tasksByDay = new Map<string, number>();
+  for (const slot of input.taskSlots ?? []) {
+    const key = `${slot.employeeId}_${slot.date}`;
+    tasksByDay.set(key, (tasksByDay.get(key) ?? 0) + 1);
+    keys.add(key);
+  }
   const logs = new Map<string, LogLike>();
   for (const log of input.logs) {
     const key = `${log.employeeId}_${log.date}`;
@@ -65,7 +75,8 @@ export function buildGapRows(input: {
       flagged,
       places,
       geo,
-      noClockIn: reportedMinutes > 0 && attendanceMinutes === 0 && !day?.open,
+      taskCount: tasksByDay.get(key) ?? 0,
+      noClockIn: (reportedMinutes > 0 || tasksByDay.has(key)) && attendanceMinutes === 0 && !day?.open,
       manual: shifts.some((shift) => shift.source === "MANUAL_REQUEST"),
     });
   }

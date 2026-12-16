@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useParams } from "next/navigation";
-import { PageHeader, StatusBadge } from "@/components/admin/ui";
+import { Pencil } from "lucide-react";
+import { GhostButton, PageHeader, StatusBadge } from "@/components/admin/ui";
+import { ClientRenameDialog } from "@/components/clients/client-rename-dialog";
 import { ClientTypeTags } from "@/components/tasks/client-picker";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -14,9 +17,12 @@ import { formatIls } from "@/lib/finance/money";
 export default function ClientCardPage() {
   const { t } = useI18n();
   const params = useParams<{ id: string }>();
-  const { business, membership, permissions } = useBusinessContext();
+  const { business, membership, permissions, isSuperAdmin } = useBusinessContext();
+  // Renaming everywhere is for owners / managers only (the server checks again).
+  const canRenameAll = isSuperAdmin || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
+  const [renaming, setRenaming] = useState(false);
   const canViewFinance = permissions.includes("finance.view") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
-  const { data, loading } = useBusinessCatalog(business?.id ?? null);
+  const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
   const client = data.clients.find((item) => item.id === params.id);
   const docs = data.businessDocs.filter((item) => item.clientId === params.id);
   const projects = data.projects.filter((item) => client && item.clientName === client.name);
@@ -27,7 +33,23 @@ export default function ClientCardPage() {
   if (!client) return <p>{t("common.failed")}</p>;
   return (
     <div className="space-y-5">
-      <PageHeader title={client.name} subtitle={[client.phone, client.email, client.taxId].filter(Boolean).join(" · ")} />
+      <PageHeader
+        title={client.name}
+        subtitle={[client.phone, client.email, client.taxId].filter(Boolean).join(" · ")}
+        actions={canRenameAll && business?.id ? (
+          <GhostButton onClick={() => setRenaming(true)}>
+            <span className="inline-flex items-center gap-1.5" data-testid="client-card-rename"><Pencil className="h-4 w-4" /> {t("clients.renameEverywhere")}</span>
+          </GhostButton>
+        ) : undefined}
+      />
+      {renaming && business?.id ? (
+        <ClientRenameDialog
+          businessId={business.id}
+          client={{ id: client.id, name: client.name }}
+          onClose={() => setRenaming(false)}
+          onRenamed={() => void reload({ silent: true })}
+        />
+      ) : null}
       {client.clientTypes?.length ? (
         <div className="-mt-2 flex items-center gap-2 text-sm text-slate-500" data-testid="client-type-tags">
           <span>{t("taskForm.clientType")}:</span>

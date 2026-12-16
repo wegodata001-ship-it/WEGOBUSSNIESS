@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { ClientType } from "@/lib/clients/client-types";
-import type { ClientUseKind } from "@/lib/clients/client-usage";
+import type { ClientUsage, ClientUseKind } from "@/lib/clients/client-usage";
 import { fetchPickers, type PickerClient, type PickerTask } from "@/lib/work-log/client";
 
 type Outcome<T> = ({ ok: true } & T) | { ok: false; error: string; name?: string; usedBy?: ClientUseKind[] };
@@ -37,7 +37,19 @@ export type ClientUsageRow = { clientId: string; name: string; usedBy: ClientUse
 
 /** Clients this person may fix / delete, with what still uses each. */
 export function clientUsageRequest(businessId: string) {
-  return post<{ clients: ClientUsageRow[] }>(businessId, "clientUsage", {});
+  return post<{ clients: ClientUsageRow[]; canRenameEverywhere?: boolean }>(businessId, "clientUsage", {});
+}
+
+export type ClientRenameCounts = { oldName: string; newName: string; counts: ClientUsage; total: number };
+
+/** How many records renaming the client will update (owner / manager) — nothing is written. */
+export function clientRenamePreviewRequest(businessId: string, clientId: string, name: string) {
+  return post<ClientRenameCounts>(businessId, "clientRenamePreview", { clientId, name });
+}
+
+/** Rename the client in every record that uses it (owner / manager). */
+export function renameClientEverywhereRequest(businessId: string, clientId: string, name: string) {
+  return post<ClientRenameCounts & { id: string; name: string }>(businessId, "renameClientEverywhere", { clientId, name });
 }
 
 export function updateClientRequest(businessId: string, clientId: string, name: string, clientTypes: ClientType[]) {

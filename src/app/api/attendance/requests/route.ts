@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import {
+  approveAttendanceRequests,
   createAttendanceRequest,
+  createAttendanceRequests,
   listAttendanceRequests,
   reviewAttendanceRequest,
   serializeAttendanceRequest,
@@ -18,11 +20,24 @@ export async function GET(request: Request) {
   return NextResponse.json({ requests: result.requests.map(serializeAttendanceRequest), pendingCount: result.pendingCount });
 }
 
-/** action "create" (employee) · "approve" / "reject" (owner, manager, workHours.manage). */
+/**
+ * action "create" / "createMany" (employee: one request per day) ·
+ * "approve" / "reject" / "approveMany" (owner, manager, workHours.manage).
+ */
 export async function POST(request: Request) {
   const resolved = await resolveWorkLogActor(request, true);
   if (resolved.error) return resolved.error;
   const action = resolved.body.action;
+  if (action === "createMany" || action === "approveMany") {
+    const many = action === "createMany"
+      ? await createAttendanceRequests(resolved.actor, resolved.body)
+      : await approveAttendanceRequests(resolved.actor, resolved.body);
+    if (!many.ok) return NextResponse.json({ error: many.error }, { status: many.status });
+    return NextResponse.json({
+      ok: true,
+      results: many.results.map((item) => (item.ok ? { ...item, request: serializeAttendanceRequest(item.request) } : item)),
+    });
+  }
   const result = action === "create"
     ? await createAttendanceRequest(resolved.actor, resolved.body)
     : action === "approve" || action === "reject"
