@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { AttendanceRangeSummary, type QuickRange } from "@/components/attendance/attendance-range-summary";
+import { AttendanceRequestsPanel } from "@/components/attendance/attendance-requests-panel";
+import { BulkCompletionModal } from "@/components/attendance/bulk-completion-modal";
 import { ClientRenameDialog } from "@/components/clients/client-rename-dialog";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { formatDurationWords } from "@/lib/admin/attendance";
@@ -27,6 +29,25 @@ const SESSIONS: WorkSession[] = [
   { ...base, id: "d", date: "2026-12-14", durationMinutes: 450 },
   { ...base, id: "o", employeeId: "e2", date: "2026-11-03", durationMinutes: 360 },
 ];
+const BULK_DAYS = [
+  {
+    date: "2026-12-08",
+    taskSlots: [
+      { employeeId: "e1", date: "2026-12-08", taskId: "t1", title: "סידור יומי – הנהלת חשבונות ללקוח עם שם ארוך מאוד", projectId: null, startTime: "07:30", endTime: "09:00", minutes: 90 },
+      { employeeId: "e1", date: "2026-12-08", taskId: "t2", title: "פגישת לקוח", projectId: null, startTime: "11:00", endTime: "13:15", minutes: 135 },
+    ],
+    entries: [],
+  },
+  {
+    date: "2026-12-09",
+    taskSlots: [{ employeeId: "e1", date: "2026-12-09", taskId: "t3", title: "דוח חודשי", projectId: null, startTime: "08:00", endTime: "10:00", minutes: 120 }],
+    entries: [{ startTime: "15:00", endTime: "16:30" }],
+  },
+];
+const EMPLOYEES = [
+  { id: "e1", displayName: "דנה" },
+  { id: "e2", displayName: "יוסי" },
+] as unknown as Parameters<typeof AttendanceRequestsPanel>[0]["employees"];
 const LOGS = [
   { employeeId: "e1", date: "2026-11-12", entries: [{ ...emptyEntry("r1aaa"), clientName: "לקוח", description: "x", minutes: 90 }] },
 ];
@@ -37,6 +58,8 @@ export function ClientRenameHarnessClient() {
   const [team, setTeam] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("אקמה");
+  const [bulk, setBulk] = useState(false);
+  const [panel, setPanel] = useState(false);
   const summary = rangeSummary({ sessions: SESSIONS, logs: LOGS, from: range.from, to: range.to, employeeId: team ? undefined : "e1" });
 
   function quick(kind: QuickRange) {
@@ -51,6 +74,8 @@ export function ClientRenameHarnessClient() {
         <span className="text-sm font-semibold" data-testid="harness-client-name">{name}</span>
         <button type="button" className="rounded-lg border px-3 py-2 text-sm" data-testid="harness-open-rename" onClick={() => setRenaming(true)}>rename</button>
         <button type="button" className="rounded-lg border px-3 py-2 text-sm" data-testid="harness-toggle-team" onClick={() => setTeam((value) => !value)}>team</button>
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm" data-testid="harness-open-bulk" onClick={() => setBulk(true)}>bulk</button>
+        <button type="button" className="rounded-lg border px-3 py-2 text-sm" data-testid="harness-open-panel" onClick={() => setPanel(true)}>panel</button>
       </div>
       <AttendanceRangeSummary
         today={TODAY}
@@ -65,6 +90,8 @@ export function ClientRenameHarnessClient() {
         hoursReportHref={`/work-hours?from=${range.from}&to=${range.to}`}
         formatMinutes={(minutes) => formatDurationWords(minutes, locale === "ar" ? "ar" : "he")}
       />
+      {panel ? <AttendanceRequestsPanel businessId="harness" employees={EMPLOYEES} onApproved={() => undefined} /> : null}
+      {bulk ? <BulkCompletionModal businessId="harness" days={BULK_DAYS} onClose={() => setBulk(false)} onSent={() => undefined} /> : null}
       {renaming ? (
         <ClientRenameDialog
           businessId="harness"

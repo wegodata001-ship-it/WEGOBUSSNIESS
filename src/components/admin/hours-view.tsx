@@ -2,7 +2,9 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ChevronDown, Clock3, FilePlus2, NotebookPen, UserCheck } from "lucide-react";
+import { ChevronDown, Clock3, FilePlus2, ListChecks, NotebookPen, UserCheck } from "lucide-react";
+import { BulkCompletionModal } from "@/components/attendance/bulk-completion-modal";
+import type { TaskSlot } from "@/lib/attendance/task-days";
 import { PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { WorkplaceBadge } from "@/components/admin/workplace-badge";
 import { AttendanceRequestModal, RequestStatusPill } from "@/components/attendance/attendance-request-modal";
@@ -27,6 +29,8 @@ import type { AttendanceRequest } from "@/types/work-hours";
 import type { WorkLogEntry } from "@/types/work-log";
 
 type LogDay = { employeeId: string; date: string; entries: WorkLogEntry[] };
+type LoadedDays = { logs: LogDay[]; taskSlots: TaskSlot[] };
+const NO_DAYS: LoadedDays = { logs: [], taskSlots: [] };
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -60,8 +64,9 @@ export function HoursView() {
   const [to, setTo] = useState(linked?.to ?? today);
   const [employeeId, setEmployeeId] = useState(viewAll ? searchParams.get("employee") ?? "" : myEmployeeId ?? "");
   const [projectId, setProjectId] = useState("");
-  const [logs, setLogs] = useState<LogDay[]>([]);
-  const [cardLogs, setCardLogs] = useState<LogDay[]>([]);
+  const [loaded, setLoaded] = useState<LoadedDays>(NO_DAYS);
+  const [cardLoaded, setCardLoaded] = useState<LoadedDays>(NO_DAYS);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [logsError, setLogsError] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [requests, setRequests] = useState<AttendanceRequest[]>([]);
@@ -73,11 +78,14 @@ export function HoursView() {
   const monthStart = `${today.slice(0, 7)}-01`;
   const cardsFrom = weekStart < monthStart ? weekStart : monthStart;
 
-  const loadLogs = useCallback(async (rangeFrom: string, rangeTo: string): Promise<LogDay[] | null> => {
-    if (!businessId) return [];
+  const loadLogs = useCallback(async (rangeFrom: string, rangeTo: string): Promise<LoadedDays | null> => {
+    if (!businessId) return NO_DAYS;
     const result = viewAll ? await fetchTeamLogs(businessId, rangeFrom, rangeTo) : await fetchOwnLogs(businessId, rangeFrom, rangeTo);
     if (!result.ok) return null;
-    return result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries }));
+    return {
+      logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })),
+      taskSlots: result.taskSlots,
+    };
   }, [businessId, viewAll]);
 
   useEffect(() => {
@@ -86,7 +94,7 @@ export function HoursView() {
     void loadLogs(from, to).then((next) => {
       if (!alive) return;
       setLogsError(next === null);
-      setLogs(next ?? []);
+      setLoaded(next ?? NO_DAYS);
     });
     return () => {
       alive = false;
@@ -96,7 +104,7 @@ export function HoursView() {
   useEffect(() => {
     let alive = true;
     void loadLogs(cardsFrom, today).then((next) => {
-      if (alive) setCardLogs(next ?? []);
+      if (alive) setCardLoaded(next ?? NO_DAYS);
     });
     return () => {
       alive = false;
@@ -133,20 +141,27 @@ export function HoursView() {
   const scopeEmployee = employeeId || (viewAll ? undefined : myEmployeeId ?? undefined);
 
   const rows = useMemo(
-    () => buildDayRows({ sessions: scopedSessions, logs, from, to, employeeId: scopeEmployee, projectId: projectId || undefined, now }),
-    [from, logs, now, projectId, scopeEmployee, scopedSessions, to],
+    () => buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, from, to, employeeId: scopeEmployee, projectId: projectId || undefined, now }),
+    [from, loaded, now, projectId, scopeEmployee, scopedSessions, to],
   );
 
   const cards = useMemo(() => {
-    const totals = (rangeFrom: string) => periodTotals(buildDayRows({ sessions: scopedSessions, logs: cardLogs, from: rangeFrom, to: today, employeeId: scopeEmployee, now }));
+    const totals = (rangeFrom: string) => periodTotals(buildDayRows({ sessions: scopedSessions, logs: cardLoaded.logs, taskSlots: cardLoaded.taskSlots, from: rangeFrom, to: today, employeeId: scopeEmployee, now }));
     return [
       { key: "today", label: t("hours.todayTotal"), ...totals(today) },
       { key: "week", label: t("attendance.week"), ...totals(weekStart) },
       { key: "month", label: t("attendance.month"), ...totals(monthStart) },
     ];
-  }, [cardLogs, monthStart, now, scopeEmployee, scopedSessions, t, today, weekStart]);
+  }, [cardLoaded, monthStart, now, scopeEmployee, scopedSessions, t, today, weekStart]);
 
   const pendingDates = useMemo(() => new Set(requests.filter((item) => item.status === "PENDING").map((item) => item.date)), [requests]);
+  // "Complete attendance from tasks": my own days in the range with work and no clock-in, not already asked for.
+  const bulkDays = useMemo(() => {
+    if (!myEmployeeId) return [];
+    return buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, from, to, employeeId: myEmployeeId, now })
+      .filter((row) => row.noClockIn && !pendingDates.has(row.date))
+      .sort((left, right) => left.date.localeCompare(right.date));
+  }, [from, loaded, myEmployeeId, now, pendingDates, scopedSessions, to]);
   const showEmployee = viewAll && !employeeId;
 
   if (loading) return <Spinner label={t("hours.loading")} />;
@@ -239,6 +254,20 @@ export function HoursView() {
         subtitle={t("hours.subtitle")}
         actions={
           <>
+            {myEmployeeId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSentNotice(false);
+                  setBulkOpen(true);
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--brand-primary)] bg-white px-3 text-sm font-semibold text-[var(--brand-primary)] hover:bg-[rgb(var(--brand-primary-rgb)/0.06)]"
+                data-testid="hours-bulk-completion"
+              >
+                <ListChecks className="h-4 w-4" /> {t("attReq.bulkButton")}
+                {bulkDays.length ? <span className="rounded-full bg-[var(--brand-primary)] px-1.5 text-[11px] text-white">{bulkDays.length}</span> : null}
+              </button>
+            ) : null}
             {myEmployeeId ? (
               <button
                 type="button"
@@ -465,6 +494,17 @@ export function HoursView() {
         </SectionCard>
       ) : null}
 
+      {bulkOpen ? (
+        <BulkCompletionModal
+          businessId={businessId}
+          days={bulkDays}
+          onClose={() => setBulkOpen(false)}
+          onSent={(sent) => {
+            setSentNotice(true);
+            setRequests((current) => [...sent, ...current]);
+          }}
+        />
+      ) : null}
       {requestForm ? (
         <AttendanceRequestModal
           businessId={businessId}
@@ -497,6 +537,19 @@ function DayDetails({ row }: { row: DayRow }) {
                 <span className="tabular-nums text-slate-500" dir="ltr">{formatHoursMinutes(shift.minutes)}</span>
                 {shift.workplace ? <WorkplaceBadge workplace={shift.workplace} clientName={shift.workplaceClientName} /> : null}
                 {shift.manual ? <span className="rounded-full bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{t("hoursReport.manual")}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {row.taskSlots.length ? (
+        <div data-testid="hours-day-tasks">
+          <p className="mb-1 text-xs font-semibold text-slate-600">{t("hoursReport.taskRows")}</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {row.taskSlots.map((slot) => (
+              <li key={slot.taskId} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-[var(--line)] bg-white px-2.5 py-1 text-xs text-slate-700">
+                <span className="shrink-0 tabular-nums" dir="ltr">{slot.startTime}–{slot.endTime}</span>
+                <span className="min-w-0 truncate">{slot.title || t("attReq.bulkUntitled")}</span>
               </li>
             ))}
           </ul>

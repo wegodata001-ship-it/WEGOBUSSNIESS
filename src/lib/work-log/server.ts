@@ -51,6 +51,7 @@ import { canCreateTask } from "@/lib/admin/task-write-rules";
 import { sanitizeClientTypes, type ClientType } from "@/lib/clients/client-types";
 import { isDoneOn, isRepeating, occursOn, sanitizeOccurrenceDone, sanitizeRepeat } from "@/lib/tasks/recurrence";
 import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
+import { taskSlotsInRange, type TaskForSlots, type TaskSlot } from "@/lib/attendance/task-days";
 
 type Failure = { ok: false; error: string; status: number; log?: WorkLog | null; problems?: Array<{ id: string; problem: EntryProblem }> };
 const fail = (error: string, status: number, extra: Partial<Failure> = {}): Failure => ({ ok: false, error, status, ...extra });
@@ -254,6 +255,43 @@ export async function getOwnLog(actor: ServerActor, requestedDate: string | null
   };
 }
 
+/**
+ * Read-only: tasks with hours on days in the range, per employee doing them ("work without
+ * clock-in" also counts these days). Only the fields the hours need are read.
+ */
+export async function readTaskSlots(db: Firestore, businessId: string, from: string, to: string, employeeId?: string | null): Promise<TaskSlot[]> {
+  const snap = await db.collection(tasksPath(businessId)).select(
+    "title", "status", "deletedAt", "projectId", "startTime", "endTime", "occurrenceTimes", "repeat",
+    "scheduledDate", "startDate", "dueDate", "assigneeId", "assigneeEmployeeId", "collaboratorIds",
+    "assigneeEmployeeIds", "participantIds",
+  ).get();
+  const str = (value: unknown) => (typeof value === "string" ? value : null);
+  const ids = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
+  const tasks: TaskForSlots[] = snap.docs.map((docSnap) => {
+    const data = docSnap.data();
+    return {
+      id: docSnap.id,
+      title: str(data.title),
+      status: str(data.status),
+      deletedAt: data.deletedAt ?? null,
+      projectId: str(data.projectId),
+      startTime: str(data.startTime),
+      endTime: str(data.endTime),
+      occurrenceTimes: sanitizeOccurrenceTimes(data.occurrenceTimes),
+      repeat: sanitizeRepeat(data.repeat),
+      scheduledDate: str(data.scheduledDate),
+      startDate: str(data.startDate),
+      dueDate: str(data.dueDate),
+      assigneeId: str(data.assigneeId),
+      assigneeEmployeeId: str(data.assigneeEmployeeId),
+      collaboratorIds: ids(data.collaboratorIds),
+      assigneeEmployeeIds: ids(data.assigneeEmployeeIds),
+      participantIds: ids(data.participantIds),
+    };
+  });
+  return taskSlotsInRange(tasks, { from, to, employeeId });
+}
+
 /** Read-only: the employee's own logs in a date range (hours report). Does not close drafts. */
 export async function listOwnLogs(actor: ServerActor, params: URLSearchParams) {
   if (!canUseOwnWorkLog(actor)) return fail(actor.employeeId ? "FORBIDDEN" : "NO_EMPLOYEE", 403);
@@ -269,7 +307,8 @@ export async function listOwnLogs(actor: ServerActor, params: URLSearchParams) {
     .map((docSnap) => toWorkLog(docSnap.id, docSnap.data()))
     .filter((log) => log.date >= from && log.date <= to)
     .sort((left, right) => right.date.localeCompare(left.date));
-  return { ok: true as const, today, from, to, logs };
+  const taskSlots = await readTaskSlots(db, actor.businessId, from, to, actor.employeeId);
+  return { ok: true as const, today, from, to, logs, taskSlots };
 }
 
 type SaveInput = {
@@ -688,6 +727,7 @@ export async function listLogs(actor: ServerActor, params: URLSearchParams) {
     logs: logs.sort((left, right) => right.date.localeCompare(left.date)),
     attendance,
     reviewCount,
+    taskSlots: await readTaskSlots(db, actor.businessId, from, to),
   };
 }
 

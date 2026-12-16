@@ -1,5 +1,6 @@
 import { isAttendanceSession, sessionMinutes } from "@/lib/admin/attendance";
 import { isManualShift } from "@/lib/attendance/manual-request";
+import { suggestedShift, type TaskSlot } from "@/lib/attendance/task-days";
 import { attendanceGap, entryMinutes, isBlankEntry } from "@/lib/work-log/rules";
 import type { Workplace, WorkSession } from "@/types/work-hours";
 import type { WorkLogEntry } from "@/types/work-log";
@@ -27,7 +28,9 @@ export type DayRow = {
   entries: WorkLogEntry[];
   /** Null when a project filter is on: attendance can't be split by project. */
   gap: { gap: number; flagged: boolean } | null;
-  /** Logged work on a day with no attendance shift at all. */
+  /** Tasks with hours on the day that this employee did (or took part in). */
+  taskSlots: TaskSlot[];
+  /** Work on a day with no attendance shift at all: logged time, or tasks with hours. */
   noClockIn: boolean;
   manual: boolean;
   places: Array<{ workplace: Workplace; clientName: string | null }>;
@@ -46,17 +49,19 @@ export function buildDayRows(input: {
   to: string;
   employeeId?: string;
   projectId?: string;
+  /** Tasks with hours per employee and day (see task-days). */
+  taskSlots?: TaskSlot[];
   now?: number;
 }): DayRow[] {
   const now = input.now ?? Date.now();
   const inScope = (employeeId: string, date: string) =>
     date >= input.from && date <= input.to && (!input.employeeId || employeeId === input.employeeId);
-  const days = new Map<string, { employeeId: string; date: string; shifts: WorkSession[]; entries: WorkLogEntry[] }>();
+  const days = new Map<string, { employeeId: string; date: string; shifts: WorkSession[]; entries: WorkLogEntry[]; slots: TaskSlot[] }>();
   const ensure = (employeeId: string, date: string) => {
     const key = `${employeeId}_${date}`;
     const existing = days.get(key);
     if (existing) return existing;
-    const day = { employeeId, date, shifts: [] as WorkSession[], entries: [] as WorkLogEntry[] };
+    const day = { employeeId, date, shifts: [] as WorkSession[], entries: [] as WorkLogEntry[], slots: [] as TaskSlot[] };
     days.set(key, day);
     return day;
   };
@@ -70,6 +75,11 @@ export function buildDayRows(input: {
     const entries = log.entries.filter((entry) => !isBlankEntry(entry) && (!input.projectId || entry.projectId === input.projectId));
     if (!entries.length) continue;
     ensure(log.employeeId, log.date).entries.push(...entries);
+  }
+  for (const slot of input.taskSlots ?? []) {
+    if (!inScope(slot.employeeId, slot.date)) continue;
+    if (input.projectId && slot.projectId !== input.projectId) continue;
+    ensure(slot.employeeId, slot.date).slots.push(slot);
   }
 
   const rows: DayRow[] = [];
@@ -89,8 +99,8 @@ export function buildDayRows(input: {
     const attendanceMinutes = shifts.reduce((sum, shift) => sum + shift.minutes, 0);
     const reportedMinutes = day.entries.reduce((sum, entry) => sum + entryMinutes(entry), 0);
     // With a project filter, only days with work on that project are shown.
-    if (input.projectId && !day.entries.length) continue;
-    if (!shifts.length && !reportedMinutes) continue;
+    if (input.projectId && !day.entries.length && !day.slots.length) continue;
+    if (!shifts.length && !reportedMinutes && !day.slots.length) continue;
     const places: DayRow["places"] = [];
     for (const shift of shifts) {
       if (!shift.workplace) continue;
@@ -108,7 +118,8 @@ export function buildDayRows(input: {
       reportedMinutes,
       entries: [...day.entries].sort((left, right) => (left.startTime ?? "99:99").localeCompare(right.startTime ?? "99:99")),
       gap: input.projectId ? null : attendanceGap(reportedMinutes, attendanceMinutes),
-      noClockIn: !shifts.length && reportedMinutes > 0,
+      taskSlots: day.slots,
+      noClockIn: !shifts.length && (reportedMinutes > 0 || day.slots.length > 0),
       manual: shifts.some((shift) => shift.manual),
       places,
     });
@@ -128,9 +139,10 @@ export function periodTotals(rows: DayRow[]) {
   );
 }
 
-/** Ready values for a completion request from a day's log: first start and last end, if logged. */
-export function requestPrefill(row: Pick<DayRow, "date" | "entries">) {
-  const starts = row.entries.map((entry) => entry.startTime).filter((value): value is string => Boolean(value)).sort();
-  const ends = row.entries.map((entry) => entry.endTime).filter((value): value is string => Boolean(value)).sort();
-  return { date: row.date, startTime: starts[0] ?? "", endTime: ends.at(-1) ?? "" };
+/**
+ * Ready values for a completion request: the earliest start and the latest end of the day's tasks
+ * and logged rows that have hours.
+ */
+export function requestPrefill(row: Pick<DayRow, "date" | "entries"> & { taskSlots?: TaskSlot[] }) {
+  return { date: row.date, ...suggestedShift({ slots: row.taskSlots ?? [], entries: row.entries }) };
 }

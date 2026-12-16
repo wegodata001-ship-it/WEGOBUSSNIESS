@@ -80,15 +80,15 @@ test.describe("client rename + attendance range", () => {
     // This month (1–16/12): one shift.
     await expect(days).toContainText("01/12–16/12/2026");
     await expect(days).toContainText("1");
-    await expect(page.getByTestId("attendance-log-only-days")).toContainText(": 0");
+    await expect(page.getByTestId("attendance-no-clockin-days")).toContainText(": 0");
 
     await expect(async () => {
       await page.getByRole("button", { name: "החודש הקודם" }).click();
       await expect(days).toContainText("01/11–30/11/2026", { timeout: 1_000 });
     }).toPass({ timeout: 15_000 });
     await expect(days.locator("p").nth(2)).toHaveText("3");
-    await expect(page.getByTestId("attendance-log-only-days")).toContainText(": 1");
-    await expect(page.getByTestId("attendance-log-only-days").getByRole("link")).toHaveAttribute("href", /from=2026-11-01&to=2026-11-30/);
+    await expect(page.getByTestId("attendance-no-clockin-days")).toContainText(": 1");
+    await expect(page.getByTestId("attendance-no-clockin-days").getByRole("link")).toHaveAttribute("href", /from=2026-11-01&to=2026-11-30/);
     expect(await days.locator("bdi").evaluate((el) => getComputedStyle(el).direction)).toBe("ltr");
 
     await page.getByTestId("harness-toggle-team").click();
@@ -98,6 +98,108 @@ test.describe("client rename + attendance range", () => {
     await page.screenshot({ path: `test-results/attendance-range-${info.project.name}-light.png`, fullPage: true });
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     await page.screenshot({ path: `test-results/attendance-range-${info.project.name}-dark.png`, fullPage: true });
+  });
+
+  test("complete attendance from tasks: suggested hours, edit, one reason, a request per day", async ({ page }, info) => {
+    const sentBodies: Array<{ days: Array<{ date: string; startTime: string; endTime: string; workplace: string }>; reason: string }> = [];
+    await page.route("**/api/attendance/requests", async (route) => {
+      const body = route.request().postDataJSON() as { action: string; days: Array<{ date: string; startTime: string; endTime: string; workplace: string }>; reason: string };
+      sentBodies.push(body);
+      await route.fulfill({
+        json: {
+          ok: true,
+          results: body.days.map((day, index) => (index === 0
+            ? { date: day.date, ok: true, request: { id: `r${index}`, ...day, status: "PENDING", reason: body.reason } }
+            : { date: day.date, ok: false, error: "OVERLAP" })),
+        },
+      });
+    });
+    await page.goto("/dev/client-rename-harness");
+    await hideDevOverlay(page);
+    const modal = page.getByTestId("bulk-completion");
+    await expect(async () => {
+      await page.getByTestId("harness-open-bulk").click();
+      await expect(modal).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+
+    const days = page.getByTestId("bulk-day");
+    await expect(days).toHaveCount(2);
+    // In = earliest start, out = latest end (tasks + log rows); place "from home".
+    await expect(days.nth(0).getByTestId("bulk-start")).toHaveValue("07:30");
+    await expect(days.nth(0).getByTestId("bulk-end")).toHaveValue("13:15");
+    await expect(days.nth(1).getByTestId("bulk-start")).toHaveValue("08:00");
+    await expect(days.nth(1).getByTestId("bulk-end")).toHaveValue("16:30");
+    await expect(days.nth(0).getByTestId("bulk-place")).toHaveValue("HOME");
+    await expect(days.nth(0)).toContainText("פגישת לקוח");
+    await noPageOverflow(page);
+    await page.screenshot({ path: `test-results/bulk-completion-${info.project.name}-light.png`, fullPage: true });
+
+    // Reason is required.
+    await page.getByRole("button", { name: /שליחה/ }).click();
+    await expect(modal.getByRole("alert")).toBeVisible();
+    expect(sentBodies).toHaveLength(0);
+
+    await days.nth(0).getByTestId("bulk-start").fill("07:00");
+    await page.getByTestId("bulk-reason").fill("עבודה לפני הפעלת השעון");
+    await page.getByRole("button", { name: "שליחה (2 ימים)" }).click();
+    await expect(days.nth(0)).toContainText("נשלחה בקשה");
+    await expect(days.nth(1).getByRole("alert")).toBeVisible();
+    expect(sentBodies[0]!.days).toEqual([
+      { date: "2026-12-08", startTime: "07:00", endTime: "13:15", workplace: "HOME" },
+      { date: "2026-12-09", startTime: "08:00", endTime: "16:30", workplace: "HOME" },
+    ]);
+    expect(sentBodies[0]!.reason).toBe("עבודה לפני הפעלת השעון");
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await page.screenshot({ path: `test-results/bulk-completion-${info.project.name}-dark.png`, fullPage: true });
+  });
+
+  test("manager: approve selected", async ({ page }, info) => {
+    const pending = (id: string, employeeId: string, date: string) => ({
+      id, businessId: "harness", employeeId, userId: "u", date, startTime: "08:00", endTime: "12:00", workplace: "HOME",
+      reason: "עבודה לפני הפעלת השעון", status: "PENDING", reviewedByUserId: null, reviewedAt: null, reviewNote: "", sessionId: null,
+      createdAt: "2026-12-15T08:00:00.000Z", updatedAt: null,
+    });
+    const list = [pending("r1", "e1", "2026-12-08"), pending("r2", "e1", "2026-12-09"), pending("r3", "e2", "2026-12-09")];
+    const approved: string[][] = [];
+    await page.route("**/api/attendance/requests**", async (route) => {
+      if (route.request().method() === "GET") {
+        await route.fulfill({ json: { requests: list, pendingCount: list.length } });
+        return;
+      }
+      const body = route.request().postDataJSON() as { action: string; requestIds: string[] };
+      expect(body.action).toBe("approveMany");
+      approved.push(body.requestIds);
+      await route.fulfill({
+        json: {
+          ok: true,
+          results: body.requestIds.map((requestId) => (requestId === "r2"
+            ? { requestId, ok: false, error: "OVERLAP" }
+            : { requestId, ok: true, request: { ...list.find((item) => item.id === requestId), status: "APPROVED" } })),
+        },
+      });
+    });
+    await page.goto("/dev/client-rename-harness");
+    await hideDevOverlay(page);
+    await expect(async () => {
+      await page.getByTestId("harness-open-panel").click();
+      await expect(page.getByTestId("attendance-requests-bulk")).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+
+    const approve = page.getByRole("button", { name: /אישור מסומנים/ });
+    await expect(approve).toBeDisabled();
+    await page.getByTestId("attendance-request-select").nth(0).check();
+    await page.getByTestId("attendance-request-select").nth(1).check();
+    await expect(approve).toHaveText(/\(2\)/);
+    await noPageOverflow(page);
+    await page.screenshot({ path: `test-results/requests-bulk-${info.project.name}-light.png`, fullPage: true });
+    await approve.click();
+    await expect(page.getByTestId("attendance-requests-bulk")).toContainText("אושרו 1 בקשות");
+    expect(approved).toEqual([["r1", "r2"]]);
+    // r1 approved (no checkbox any more); r2 failed and stays ticked with its reason.
+    await expect(page.getByTestId("attendance-request-select")).toHaveCount(2);
+    await expect(page.getByRole("alert").first()).toBeVisible();
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await page.screenshot({ path: `test-results/requests-bulk-${info.project.name}-dark.png`, fullPage: true });
   });
 
   test("Arabic", async ({ page }, info) => {

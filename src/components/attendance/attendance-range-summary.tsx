@@ -80,9 +80,9 @@ export function AttendanceRangeSummary({
             <Card label={t("attendance.avgHours")} range={rangeLabel} value={formatMinutes(summary.avgMinutes)} testId="summary-avg" />
           </div>
           {logsLoaded ? (
-            <p className="text-xs text-slate-500" data-testid="attendance-log-only-days">
-              {t("attendance.logOnlyDays", { count: String(summary.logOnlyDays) })}
-              {summary.logOnlyDays ? (
+            <p className="text-xs text-slate-500" data-testid="attendance-no-clockin-days">
+              {t("attendance.noClockInDays", { count: String(summary.noClockInDays) })}
+              {summary.noClockInDays ? (
                 <Link href={hoursReportHref} className="ms-2 font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline">
                   {t("attendance.toHoursReport")}
                 </Link>

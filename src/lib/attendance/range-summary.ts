@@ -1,4 +1,5 @@
 import { buildDayRows } from "@/lib/attendance/day-report";
+import type { TaskSlot } from "@/lib/attendance/task-days";
 import type { WorkSession } from "@/types/work-hours";
 import type { WorkLogEntry } from "@/types/work-log";
 
@@ -11,8 +12,8 @@ export type RangeSummary = {
   workDays: number;
   /** Minutes per work day, rounded. */
   avgMinutes: number;
-  /** Days with time logged in the work log but no shift at all. */
-  logOnlyDays: number;
+  /** Days with work (logged time or tasks with hours) but no shift at all. */
+  noClockInDays: number;
   /** How many employees the numbers cover (> 1 only for the whole team). */
   employees: number;
 };
@@ -27,6 +28,7 @@ export function rangeSummary(input: {
   from: string;
   to: string;
   employeeId?: string;
+  taskSlots?: TaskSlot[];
   now?: number;
 }): RangeSummary {
   const rows = buildDayRows({
@@ -35,11 +37,12 @@ export function rangeSummary(input: {
     from: input.from,
     to: input.to,
     employeeId: input.employeeId || undefined,
+    taskSlots: input.taskSlots,
     now: input.now,
   });
   let minutes = 0;
   let workDays = 0;
-  let logOnlyDays = 0;
+  let noClockInDays = 0;
   const people = new Set<string>();
   for (const row of rows) {
     if (row.shifts.length) {
@@ -47,10 +50,10 @@ export function rangeSummary(input: {
       minutes += row.attendanceMinutes;
       people.add(row.employeeId);
     } else if (row.noClockIn) {
-      logOnlyDays += 1;
+      noClockInDays += 1;
     }
   }
-  return { minutes, workDays, avgMinutes: workDays ? Math.round(minutes / workDays) : 0, logOnlyDays, employees: people.size };
+  return { minutes, workDays, avgMinutes: workDays ? Math.round(minutes / workDays) : 0, noClockInDays, employees: people.size };
 }
 
 /** First and last day of the month before `today`'s (YYYY-MM-DD). */

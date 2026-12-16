@@ -82,25 +82,27 @@ function dayShiftsQuery(db: Firestore, businessId: string, employeeId: string, d
   return db.collection(workSessionsPath(businessId)).where("employeeId", "==", employeeId).where("date", "==", date);
 }
 
-/** The employee asks; the request waits as PENDING. No work session is written here. */
-export async function createAttendanceRequest(actor: ServerActor, body: Record<string, unknown>) {
-  if (!actor.employeeId) return fail("NO_EMPLOYEE", 403);
-  if (!canRequestAttendance(actor)) return fail("FORBIDDEN", 403);
-  const db = getAdminDb();
-  const clock = await businessClock(db, actor.businessId);
+type Clock = Awaited<ReturnType<typeof businessClock>>;
+
+/**
+ * One request: checks the form, the day's shifts and the employee's pending requests, then saves
+ * it as PENDING. No work session is written here.
+ */
+async function createOneRequest(db: Firestore, actor: ServerActor, clock: Clock, body: Record<string, unknown>) {
   const read = readRequestInput(body, clock.today, clock.nowTime);
   if (!read.ok) return fail(read.error, 400);
   const { input } = read;
+  const employeeId = actor.employeeId!;
 
   const [shiftsSnap, pendingSnap] = await Promise.all([
-    dayShiftsQuery(db, actor.businessId, actor.employeeId, input.date).get(),
+    dayShiftsQuery(db, actor.businessId, employeeId, input.date).get(),
     db.collection(attendanceRequestsPath(actor.businessId))
-      .where("employeeId", "==", actor.employeeId)
+      .where("employeeId", "==", employeeId)
       .where("date", "==", input.date)
       .get(),
   ]);
   const overlap = findOverlap({
-    employeeId: actor.employeeId,
+    employeeId,
     date: input.date,
     startTime: input.startTime,
     endTime: input.endTime,
@@ -113,18 +115,6 @@ export async function createAttendanceRequest(actor: ServerActor, body: Record<s
   const ref = db.collection(attendanceRequestsPath(actor.businessId)).doc();
   const now = new Date();
   await ref.set({ ...newRequestRecord(actor, input, actor.businessId), createdAt: now, updatedAt: now });
-
-  const name = await employeeName(db, actor.businessId, actor.employeeId);
-  await notifyManagers({
-    businessId: actor.businessId,
-    skipUserIds: [actor.uid],
-    title: "בקשת השלמת נוכחות",
-    body: `${name ? `${name} · ` : ""}${input.date} ${input.startTime}–${input.endTime}`,
-    href: REQUESTS_HREF,
-    type: "attendance.request",
-    entityType: "attendanceRequest",
-    entityId: ref.id,
-  }).catch(() => undefined);
   await writeActivity({
     businessId: actor.businessId,
     actorUserId: actor.uid,
@@ -133,9 +123,73 @@ export async function createAttendanceRequest(actor: ServerActor, body: Record<s
     entityId: ref.id,
     message: `בקשת השלמת נוכחות: ${input.date} ${input.startTime}–${input.endTime}`,
   }).catch(() => undefined);
-
   const snap = await ref.get();
   return { ok: true as const, request: toAttendanceRequest(ref.id, snap.data() ?? {}) };
+}
+
+/** The employee asks; the request waits as PENDING. No work session is written here. */
+export async function createAttendanceRequest(actor: ServerActor, body: Record<string, unknown>) {
+  if (!actor.employeeId) return fail("NO_EMPLOYEE", 403);
+  if (!canRequestAttendance(actor)) return fail("FORBIDDEN", 403);
+  const db = getAdminDb();
+  const clock = await businessClock(db, actor.businessId);
+  const created = await createOneRequest(db, actor, clock, body);
+  if (!created.ok) return created;
+  const { request } = created;
+  const name = await employeeName(db, actor.businessId, actor.employeeId);
+  await notifyManagers({
+    businessId: actor.businessId,
+    skipUserIds: [actor.uid],
+    title: "בקשת השלמת נוכחות",
+    body: `${name ? `${name} · ` : ""}${request.date} ${request.startTime}–${request.endTime}`,
+    href: REQUESTS_HREF,
+    type: "attendance.request",
+    entityType: "attendanceRequest",
+    entityId: request.id,
+  }).catch(() => undefined);
+  return created;
+}
+
+export const MAX_BULK_DAYS = 62;
+
+export type BulkCreateResult = { date: string; ok: true; request: AttendanceRequest } | { date: string; ok: false; error: string };
+
+/**
+ * "Complete attendance from tasks": one separate request per day, each with the same checks as a
+ * single request (dates, times, overlaps — also with the days sent before it). One reason for all.
+ * Managers get one notification for the whole batch.
+ */
+export async function createAttendanceRequests(actor: ServerActor, body: Record<string, unknown>) {
+  if (!actor.employeeId) return fail("NO_EMPLOYEE", 403);
+  if (!canRequestAttendance(actor)) return fail("FORBIDDEN", 403);
+  const days = Array.isArray(body.days) ? body.days.filter((day): day is Record<string, unknown> => Boolean(day) && typeof day === "object") : [];
+  if (!days.length) return fail("NO_DAYS", 400);
+  if (days.length > MAX_BULK_DAYS) return fail("TOO_MANY_DAYS", 400);
+  const reason = typeof body.reason === "string" ? body.reason : "";
+  if (!reason.trim()) return fail("REASON_REQUIRED", 400);
+  const db = getAdminDb();
+  const clock = await businessClock(db, actor.businessId);
+  const results: BulkCreateResult[] = [];
+  for (const day of days) {
+    const date = typeof day.date === "string" ? day.date : "";
+    const created = await createOneRequest(db, actor, clock, { ...day, reason });
+    results.push(created.ok ? { date, ok: true, request: created.request } : { date, ok: false, error: created.error });
+  }
+  const sent = results.filter((item): item is Extract<BulkCreateResult, { ok: true }> => item.ok);
+  if (sent.length) {
+    const name = await employeeName(db, actor.businessId, actor.employeeId);
+    await notifyManagers({
+      businessId: actor.businessId,
+      skipUserIds: [actor.uid],
+      title: sent.length > 1 ? `${sent.length} בקשות השלמת נוכחות` : "בקשת השלמת נוכחות",
+      body: `${name ? `${name} · ` : ""}${sent.map((item) => item.request.date).join(", ")}`,
+      href: REQUESTS_HREF,
+      type: "attendance.request",
+      entityType: "attendanceRequest",
+      entityId: sent[0]!.request.id,
+    }).catch(() => undefined);
+  }
+  return { ok: true as const, results };
 }
 
 /** Managers: every request (scope=all). Everyone else: their own. */
@@ -230,4 +284,30 @@ export async function reviewAttendanceRequest(actor: ServerActor, body: Record<s
     meta: { sessionId: outcome.request.sessionId, note: outcome.request.reviewNote },
   }).catch(() => undefined);
   return outcome;
+}
+
+export const MAX_BULK_REVIEW = 100;
+
+/**
+ * "Approve selected": each request goes through the same approval as a single one (its own
+ * transaction, overlap re-check, a "completed manually" shift). One failing never stops the rest.
+ */
+export async function approveAttendanceRequests(
+  actor: ServerActor,
+  body: Record<string, unknown>,
+  /** The single approval (replaceable in tests). */
+  review: typeof reviewAttendanceRequest = reviewAttendanceRequest,
+) {
+  if (!canReviewAttendanceRequests(actor)) return fail("FORBIDDEN", 403);
+  const ids = Array.isArray(body.requestIds)
+    ? [...new Set(body.requestIds.filter((id): id is string => typeof id === "string" && Boolean(id.trim())).map((id) => id.trim()))]
+    : [];
+  if (!ids.length) return fail("MISSING_PARAMS", 400);
+  if (ids.length > MAX_BULK_REVIEW) return fail("TOO_MANY", 400);
+  const results: Array<{ requestId: string; ok: true; request: AttendanceRequest } | { requestId: string; ok: false; error: string }> = [];
+  for (const requestId of ids) {
+    const outcome = await review(actor, { requestId, action: "approve", note: "" });
+    results.push(outcome.ok ? { requestId, ok: true, request: outcome.request } : { requestId, ok: false, error: outcome.error });
+  }
+  return { ok: true as const, results };
 }

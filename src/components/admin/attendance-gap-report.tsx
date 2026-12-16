@@ -1,5 +1,6 @@
 "use client";
 
+import type { TaskSlot } from "@/lib/attendance/task-days";
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { GhostButton, inputClass } from "@/components/admin/ui";
@@ -51,7 +52,7 @@ export function AttendanceGapReport({
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(today);
   const [employeeId, setEmployeeId] = useState("");
-  const [data, setData] = useState<{ logs: WorkLog[]; attendance: Record<string, DayAttendance> } | null>(null);
+  const [data, setData] = useState<{ logs: WorkLog[]; attendance: Record<string, DayAttendance>; taskSlots: TaskSlot[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -71,7 +72,7 @@ export function AttendanceGapReport({
         setError(result.error === "RANGE_TOO_LONG" ? t("attendance.gaps.rangeTooLong") : t("attendance.gaps.loadFailed"));
         return;
       }
-      setData({ logs: result.logs, attendance: result.attendance });
+      setData({ logs: result.logs, attendance: result.attendance, taskSlots: result.taskSlots });
     });
     return () => {
       alive = false;
@@ -79,7 +80,7 @@ export function AttendanceGapReport({
   }, [businessId, from, t, to]);
 
   const rows = useMemo<GapRow[]>(
-    () => (data ? buildGapRows({ logs: data.logs, attendance: data.attendance, sessions, employeeId: employeeId || undefined }) : []),
+    () => (data ? buildGapRows({ logs: data.logs, attendance: data.attendance, sessions, employeeId: employeeId || undefined, taskSlots: data.taskSlots }) : []),
     [data, employeeId, sessions],
   );
   const flaggedCount = rows.filter((row) => row.flagged).length;

@@ -38,12 +38,12 @@ const nov = rangeSummary({ sessions, logs, from: "2026-11-01", to: "2026-11-30",
 assert.equal(nov.workDays, 2, "3/11 (two shifts) + 10/11 (manual)");
 assert.equal(nov.minutes, 240 + 120 + 300);
 assert.equal(nov.avgMinutes, 330);
-assert.equal(nov.logOnlyDays, 1, "12/11 has a log but no shift");
+assert.equal(nov.noClockInDays, 1, "12/11 has a log but no shift");
 assert.equal(nov.employees, 1);
 
 // Same employee, December range: different numbers.
 const dec = rangeSummary({ sessions, logs, from: "2026-12-01", to: "2026-12-16", employeeId: "e1" });
-assert.deepEqual(dec, { minutes: 480, workDays: 1, avgMinutes: 480, logOnlyDays: 1, employees: 1 });
+assert.deepEqual(dec, { minutes: 480, workDays: 1, avgMinutes: 480, noClockInDays: 1, employees: 1 });
 
 // A one-day range.
 assert.equal(rangeSummary({ sessions, logs, from: "2026-11-10", to: "2026-11-10", employeeId: "e1" }).workDays, 1);
@@ -53,11 +53,11 @@ assert.equal(rangeSummary({ sessions, logs, from: "2026-11-11", to: "2026-11-11"
 const team = rangeSummary({ sessions, logs, from: "2026-11-01", to: "2026-11-30" });
 assert.equal(team.workDays, 3);
 assert.equal(team.minutes, 660 + 420);
-assert.equal(team.logOnlyDays, 2);
+assert.equal(team.noClockInDays, 2);
 assert.equal(team.employees, 2);
 
 // Nothing in range: zeros, no division by zero.
-assert.deepEqual(rangeSummary({ sessions, logs: [], from: "2026-10-01", to: "2026-10-31", employeeId: "e1" }), { minutes: 0, workDays: 0, avgMinutes: 0, logOnlyDays: 0, employees: 0 });
+assert.deepEqual(rangeSummary({ sessions, logs: [], from: "2026-10-01", to: "2026-10-31", employeeId: "e1" }), { minutes: 0, workDays: 0, avgMinutes: 0, noClockInDays: 0, employees: 0 });
 
 // Ranges.
 assert.deepEqual(previousMonthRange("2026-12-16"), { from: "2026-11-01", to: "2026-11-30" });
