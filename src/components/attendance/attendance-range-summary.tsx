@@ -4,6 +4,7 @@ import Link from "next/link";
 import { GhostButton } from "@/components/admin/ui";
 import { MonthField } from "@/components/ui/date-fields";
 import { useI18n } from "@/components/providers/i18n-provider";
+import { ClockStartNote } from "@/components/attendance/from-tasks-tag";
 import { formatRangeLabel, monthRange, type RangeSummary } from "@/lib/attendance/range-summary";
 
 export type QuickRange = "today" | "week" | "month" | "prevMonth";
@@ -24,6 +25,8 @@ export function AttendanceRangeSummary({
   logsLoaded,
   hoursReportHref,
   formatMinutes,
+  clockStart = null,
+  clockStartName,
 }: {
   today: string;
   from: string;
@@ -37,6 +40,10 @@ export function AttendanceRangeSummary({
   logsLoaded: boolean;
   hoursReportHref: string;
   formatMinutes: (minutes: number) => string;
+  /** The chosen employee's attendance clock start (own first shift or the override). */
+  clockStart?: string | null;
+  /** Their name when it is not the signed-in employee ("active for {name}"). */
+  clockStartName?: string;
 }) {
   const { t } = useI18n();
   const rangeLabel = formatRangeLabel(from, to);
@@ -85,6 +92,7 @@ export function AttendanceRangeSummary({
             />
             <Card label={t("attendance.avgHours")} range={rangeLabel} value={formatMinutes(summary.avgMinutes)} testId="summary-avg" />
           </div>
+          {scope === "employee" ? <ClockStartNote clockStart={clockStart} name={clockStartName} /> : null}
           {logsLoaded ? (
             <p className="text-xs text-slate-500" data-testid="attendance-no-clockin-days">
               {t("attendance.noClockInDays", { count: String(summary.noClockInDays) })}

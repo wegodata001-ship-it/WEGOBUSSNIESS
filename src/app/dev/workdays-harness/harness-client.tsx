@@ -16,7 +16,8 @@ import type { WorkSession } from "@/types/work-hours";
  * tag, the clock-start setting and the requests note. The UI test answers the API calls. Nothing is saved.
  */
 const TODAY = "2026-12-17";
-const CLOCK_START = "2026-12-15";
+/** Dana's first shift: her own clock start (no override). */
+const STARTS = { override: null, byEmployee: { e1: "2026-12-15" } };
 const base: WorkSession = {
   id: "s", businessId: "harness", employeeId: "e1", userId: "u", taskId: null, kind: "ATTENDANCE", date: "2026-12-15",
   startTime: "08:00", endTime: "16:00", startedAt: null, endedAt: null, durationMinutes: 480, status: "CLOSED", note: null,
@@ -36,7 +37,7 @@ const EMPLOYEES = [{ id: "e1", displayName: "דנה" }] as unknown as Parameters
 export function WorkdaysHarnessClient() {
   const { locale } = useI18n();
   const words = locale === "ar" ? "ar" : "he";
-  const input = { sessions: SESSIONS, logs: [], taskSlots: SLOTS, clockStart: CLOCK_START, from: "2026-12-01", to: TODAY, employeeId: "e1" };
+  const input = { sessions: SESSIONS, logs: [], taskSlots: SLOTS, clockStarts: STARTS, from: "2026-12-01", to: TODAY, employeeId: "e1" };
   const summary = rangeSummary(input);
   const rows = buildDayRows(input);
   return (
@@ -53,6 +54,7 @@ export function WorkdaysHarnessClient() {
         logsLoaded
         hoursReportHref="/work-hours"
         formatMinutes={(minutes) => formatDurationWords(minutes, words)}
+        clockStart={STARTS.byEmployee.e1}
       />
       <ul className="grid gap-2" data-testid="harness-day-rows">
         {rows.map((row) => (

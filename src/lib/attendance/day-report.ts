@@ -1,5 +1,6 @@
 import { isAttendanceSession, sessionMinutes } from "@/lib/admin/attendance";
 import { isManualShift } from "@/lib/attendance/manual-request";
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
 import { isBeforeClockStart, suggestedShift, taskDayHours, type TaskSlot } from "@/lib/attendance/task-days";
 import { attendanceGap, entryMinutes, isBlankEntry } from "@/lib/work-log/rules";
 import type { Workplace, WorkSession } from "@/types/work-hours";
@@ -67,8 +68,8 @@ export function buildDayRows(input: {
   projectId?: string;
   /** Tasks with hours per employee and day (see task-days). */
   taskSlots?: TaskSlot[];
-  /** The business attendance clock start: shift-less days before it count "by the tasks". */
-  clockStart?: string | null;
+  /** Each employee's attendance clock start (or the override): shift-less days before it count "by the tasks". */
+  clockStarts?: ClockStarts | null;
   now?: number;
 }): DayRow[] {
   const now = input.now ?? Date.now();
@@ -120,7 +121,7 @@ export function buildDayRows(input: {
     if (input.projectId && !day.entries.length && !day.slots.length) continue;
     if (!shifts.length && !reportedMinutes && !day.slots.length) continue;
     // A shift (real or completed manually) always decides the day; tasks never add to it.
-    const fromTasks = !shifts.length && isBeforeClockStart(day.date, input.clockStart);
+    const fromTasks = !shifts.length && isBeforeClockStart(day.date, clockStartFor(input.clockStarts, day.employeeId));
     const taskDay = fromTasks ? taskDayHours({ slots: day.slots, entries: day.entries }) : null;
     const attendanceMinutes = taskDay ? taskDay.minutes : shiftMinutes;
     const manual = shifts.some((shift) => shift.manual);

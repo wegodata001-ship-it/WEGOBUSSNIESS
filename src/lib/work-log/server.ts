@@ -52,7 +52,7 @@ import { sanitizeClientTypes, type ClientType } from "@/lib/clients/client-types
 import { isDoneOn, isRepeating, occursOn, sanitizeOccurrenceDone, sanitizeRepeat } from "@/lib/tasks/recurrence";
 import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 import { taskSlotsInRange, type TaskForSlots, type TaskSlot } from "@/lib/attendance/task-days";
-import { readClockStart } from "@/lib/attendance/clock-start-server";
+import { readClockStarts } from "@/lib/attendance/clock-start-server";
 
 type Failure = { ok: false; error: string; status: number; log?: WorkLog | null; problems?: Array<{ id: string; problem: EntryProblem }> };
 const fail = (error: string, status: number, extra: Partial<Failure> = {}): Failure => ({ ok: false, error, status, ...extra });
@@ -309,11 +309,11 @@ export async function listOwnLogs(actor: ServerActor, params: URLSearchParams) {
     .map((docSnap) => toWorkLog(docSnap.id, docSnap.data()))
     .filter((log) => log.date >= from && log.date <= to)
     .sort((left, right) => right.date.localeCompare(left.date));
-  const [taskSlots, clock] = await Promise.all([
+  const [taskSlots, clockStarts] = await Promise.all([
     readTaskSlots(db, actor.businessId, from, to, actor.employeeId),
-    readClockStart(db, actor.businessId),
+    readClockStarts(db, actor.businessId, actor.employeeId),
   ]);
-  return { ok: true as const, today, from, to, logs, taskSlots, clockStart: clock.clockStart };
+  return { ok: true as const, today, from, to, logs, taskSlots, clockStarts };
 }
 
 type SaveInput = {
@@ -733,8 +733,8 @@ export async function listLogs(actor: ServerActor, params: URLSearchParams) {
     attendance,
     reviewCount,
     taskSlots: await readTaskSlots(db, actor.businessId, from, to),
-    // Days before this are counted "by the tasks" (read-only, nothing is written for them).
-    clockStart: (await readClockStart(db, actor.businessId)).clockStart,
+    // Per employee: days before their clock start count "by the tasks" (read-only, nothing written).
+    clockStarts: await readClockStarts(db, actor.businessId),
   };
 }
 

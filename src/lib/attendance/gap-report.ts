@@ -1,6 +1,7 @@
 import { attendanceGap } from "@/lib/work-log/rules";
 import { dayShifts, dayWorkplaces } from "@/lib/attendance/workplace";
 import { isBeforeClockStart, type TaskSlot } from "@/lib/attendance/task-days";
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
 import type { Workplace, WorkSession, WorkSessionGeo } from "@/types/work-hours";
 
 export type GapRow = {
@@ -38,7 +39,7 @@ export function buildGapRows(input: {
   sessions: WorkSession[];
   employeeId?: string;
   taskSlots?: TaskSlot[];
-  clockStart?: string | null;
+  clockStarts?: ClockStarts | null;
 }): GapRow[] {
   const keys = new Set<string>(Object.keys(input.attendance));
   const tasksByDay = new Map<string, number>();
@@ -65,7 +66,7 @@ export function buildGapRows(input: {
     const reportedMinutes = log?.totalMinutes ?? 0;
     const worked = reportedMinutes > 0 || tasksByDay.has(key);
     const noShift = attendanceMinutes === 0 && !day?.open;
-    const fromTasks = worked && noShift && isBeforeClockStart(date, input.clockStart);
+    const fromTasks = worked && noShift && isBeforeClockStart(date, clockStartFor(input.clockStarts, employeeId));
     const { gap, flagged } = attendanceGap(reportedMinutes, attendanceMinutes);
     const shifts = dayShifts(input.sessions, employeeId, date);
     const { places, geo } = dayWorkplaces(shifts);

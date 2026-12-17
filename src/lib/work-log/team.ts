@@ -1,5 +1,6 @@
 import { attendanceGap, entryMinutes, entryTargetLabel } from "@/lib/work-log/rules";
 import { isBeforeClockStart, taskDayHours, type TaskSlot } from "@/lib/attendance/task-days";
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
 import type { Workplace } from "@/types/work-hours";
 import type { WorkLog, WorkLogEntry } from "@/types/work-log";
 
@@ -49,8 +50,8 @@ export function workTeamRows(input: {
   filtered?: boolean;
   /** Tasks with hours per employee and day; their days count as work without clock-in. */
   taskSlots?: TaskSlot[];
-  /** Business attendance clock start: shift-less days before it are never "without clock-in". */
-  clockStart?: string | null;
+  /** Each employee's attendance clock start (or the override): shift-less days before it are never "without clock-in". */
+  clockStarts?: ClockStarts | null;
 }): TeamRow[] {
   const rows = new Map<string, { reported: number; days: Set<string>; work: Map<string, number>; reportedByDay: Map<string, number> }>();
   const entriesByDay = new Map<string, WorkLogEntry[]>();
@@ -123,7 +124,8 @@ export function workTeamRows(input: {
         .sort();
       // Before the clock start these days count "by the tasks": their hours (task and log times
       // joined, overlaps once) go into attendance, so the gap does not flag them.
-      const taskDayDates = workedDates.filter((date) => isBeforeClockStart(date, input.clockStart));
+      const clockStart = clockStartFor(input.clockStarts, employeeId);
+      const taskDayDates = workedDates.filter((date) => isBeforeClockStart(date, clockStart));
       for (const date of taskDayDates) {
         const key = `${employeeId}_${date}`;
         attendance += taskDayHours({ slots: slotsByDay.get(key) ?? [], entries: entriesByDay.get(key) ?? [] }).minutes;
@@ -135,7 +137,7 @@ export function workTeamRows(input: {
         gap: input.filtered ? null : attendanceGap(row.reported, attendance),
         open,
         places,
-        noClockInDates: workedDates.filter((date) => !isBeforeClockStart(date, input.clockStart)),
+        noClockInDates: workedDates.filter((date) => !isBeforeClockStart(date, clockStart)),
         taskDayDates,
         topWork: [...row.work.entries()]
           .map(([label, minutes]) => ({ label, minutes }))

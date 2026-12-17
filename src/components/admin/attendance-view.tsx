@@ -1,5 +1,6 @@
 "use client";
 
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AttendanceCard } from "@/components/admin/attendance-card";
@@ -67,12 +68,12 @@ export function AttendanceView() {
   const [tab, setTab] = useState<"sheet" | "gaps" | "requests">(() => (searchParams.get("tab") === "requests" ? "requests" : "sheet"));
   const [pendingCount, setPendingCount] = useState(0);
   /** Work-log days in the chosen range — for "days with a log but no clock-in" (null = not available). */
-  const [loadedLogs, setLoadedLogs] = useState<{ key: string; logs: Array<{ employeeId: string; date: string; entries: WorkLogEntry[] }>; taskSlots: TaskSlot[]; clockStart: string | null } | null>(null);
+  const [loadedLogs, setLoadedLogs] = useState<{ key: string; logs: Array<{ employeeId: string; date: string; entries: WorkLogEntry[] }>; taskSlots: TaskSlot[]; clockStarts: ClockStarts | null } | null>(null);
   const rangeKey = `${from}|${to}`;
   // Only logs of the range on screen count (never the previous range's while the new one loads).
   const rangeLogs = loadedLogs?.key === rangeKey ? loadedLogs.logs : null;
   const rangeTaskSlots = useMemo(() => (loadedLogs?.key === rangeKey ? loadedLogs.taskSlots : []), [loadedLogs, rangeKey]);
-  const clockStart = loadedLogs?.clockStart ?? null;
+  const clockStarts = loadedLogs?.clockStarts ?? null;
   const onPendingCount = useCallback((count: number) => setPendingCount(count), []);
   const businessIdForCount = business?.id ?? null;
   useEffect(() => {
@@ -92,7 +93,7 @@ export function AttendanceView() {
     void load.then((result) => {
       if (!alive) return;
       setLoadedLogs(result.ok
-        ? { key: `${from}|${to}`, logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })), taskSlots: result.taskSlots, clockStart: result.clockStart }
+        ? { key: `${from}|${to}`, logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })), taskSlots: result.taskSlots, clockStarts: result.clockStarts }
         : null);
     });
     return () => {
@@ -133,13 +134,13 @@ export function AttendanceView() {
 
   // Days before the attendance clock start, counted "by the tasks" (computed, never stored).
   const taskDayRows = useMemo(() => {
-    if (!rangeLogs || !clockStart || status === "OPEN") return [];
+    if (!rangeLogs || !clockStarts || status === "OPEN") return [];
     const scopeEmployee = employeeId || (!viewAll ? myEmployeeId ?? "" : "");
     return buildDayRows({
       sessions: viewAll ? data.sessions : data.sessions.filter((item) => item.employeeId === myEmployeeId),
       logs: rangeLogs,
       taskSlots: rangeTaskSlots,
-      clockStart,
+      clockStarts,
       from,
       to,
       employeeId: scopeEmployee || undefined,
@@ -148,7 +149,7 @@ export function AttendanceView() {
       const employee = data.employees.find((item) => item.id === row.employeeId);
       return !search || Boolean(employee?.displayName.toLowerCase().includes(search.trim().toLowerCase()));
     });
-  }, [clockStart, data.employees, data.sessions, employeeId, from, myEmployeeId, rangeLogs, rangeTaskSlots, search, status, to, viewAll]);
+  }, [clockStarts, data.employees, data.sessions, employeeId, from, myEmployeeId, rangeLogs, rangeTaskSlots, search, status, to, viewAll]);
 
   const tableRows = useMemo(() => {
     const items: Array<{ kind: "shift"; date: string; order: number; session: WorkSession } | { kind: "tasks"; date: string; order: number; row: DayRow }> = [
@@ -186,7 +187,7 @@ export function AttendanceView() {
       sessions: viewAll ? data.sessions : data.sessions.filter((item) => item.employeeId === myEmployeeId),
       logs: rangeLogs ?? [],
       taskSlots: rangeTaskSlots,
-      clockStart,
+      clockStarts,
       from,
       to,
       employeeId: selectedEmployee || undefined,
@@ -367,6 +368,8 @@ export function AttendanceView() {
         logsLoaded={Boolean(rangeLogs)}
         hoursReportHref={hoursReportHref}
         formatMinutes={formatMinutes}
+        clockStart={selectedEmployee ? clockStartFor(clockStarts, selectedEmployee) : null}
+        clockStartName={selectedEmployee && selectedEmployee !== myEmployeeId ? employeeName(data.employees, selectedEmployee) : undefined}
       />
 
       <FilterBar

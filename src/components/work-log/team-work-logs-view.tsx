@@ -1,5 +1,6 @@
 "use client";
 
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
 import { isBeforeClockStart, type TaskSlot } from "@/lib/attendance/task-days";
 import { FromTasksTag } from "@/components/attendance/from-tasks-tag";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -66,7 +67,7 @@ export function TeamWorkLogsView() {
   const [logs, setLogs] = useState<WorkLog[]>([]);
   const [attendance, setAttendance] = useState<Record<string, DayAttendance>>({});
   const [taskSlots, setTaskSlots] = useState<TaskSlot[]>([]);
-  const [clockStart, setClockStart] = useState<string | null>(null);
+  const [clockStarts, setClockStarts] = useState<ClockStarts | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<PickerClient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,7 +87,7 @@ export function TeamWorkLogsView() {
       setLogs(result.logs);
       setAttendance(result.attendance);
       setTaskSlots(result.taskSlots);
-      setClockStart(result.clockStart);
+      setClockStarts(result.clockStarts);
       setReviewCount(result.reviewCount);
       setError("");
     } else {
@@ -128,8 +129,8 @@ export function TeamWorkLogsView() {
 
   const allEntries = useMemo(() => visible.flatMap((item) => item.entries), [visible]);
   const teamRows = useMemo<TeamRow[]>(
-    () => workTeamRows({ logs: visible, attendance, employeeId, from, to, filtered: Boolean(target), taskSlots, clockStart }),
-    [attendance, clockStart, employeeId, from, target, taskSlots, to, visible],
+    () => workTeamRows({ logs: visible, attendance, employeeId, from, to, filtered: Boolean(target), taskSlots, clockStarts }),
+    [attendance, clockStarts, employeeId, from, target, taskSlots, to, visible],
   );
   const weekByClient = useMemo(() => {
     const map = new Map<string, number>();
@@ -387,7 +388,7 @@ export function TeamWorkLogsView() {
                     log={log}
                     entries={entries}
                     day={attendance[`${log.employeeId}_${log.date}`]}
-                    fromTasks={isBeforeClockStart(log.date, clockStart)}
+                    fromTasks={isBeforeClockStart(log.date, clockStartFor(clockStarts, log.employeeId))}
                     name={nameOf(log.employeeId)}
                     showGap={!target}
                     open={expanded[log.id] ?? false}
@@ -414,7 +415,7 @@ export function TeamWorkLogsView() {
                   log={log}
                   entries={entries}
                   day={attendance[`${log.employeeId}_${log.date}`]}
-                  fromTasks={isBeforeClockStart(log.date, clockStart)}
+                  fromTasks={isBeforeClockStart(log.date, clockStartFor(clockStarts, log.employeeId))}
                   name={formatDateDisplay(log.date)}
                   showGap={!target}
                   open

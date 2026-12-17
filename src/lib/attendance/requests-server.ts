@@ -32,7 +32,8 @@ import {
   type AttendanceRequestStatus,
   type Workplace,
 } from "@/types/work-hours";
-import { readClockStart } from "@/lib/attendance/clock-start-server";
+import { clockStartFor } from "@/lib/attendance/clock-start";
+import { readClockStarts } from "@/lib/attendance/clock-start-server";
 import { isBeforeClockStart } from "@/lib/attendance/task-days";
 import { entryMinutes, isBlankEntry, toWorkLog } from "@/lib/work-log/rules";
 import { readTaskSlots } from "@/lib/work-log/server";
@@ -224,8 +225,8 @@ export async function listAttendanceRequests(actor: ServerActor, params: URLSear
  * manager sees a note (approving adds a shift, and the shift then decides the day: never twice).
  */
 export async function requestsCountedFromTasks(db: Firestore, businessId: string, requests: AttendanceRequest[]): Promise<string[]> {
-  const { clockStart } = await readClockStart(db, businessId);
-  const early = requests.filter((item) => item.status === "PENDING" && isBeforeClockStart(item.date, clockStart));
+  const starts = await readClockStarts(db, businessId);
+  const early = requests.filter((item) => item.status === "PENDING" && isBeforeClockStart(item.date, clockStartFor(starts, item.employeeId)));
   if (!early.length) return [];
   const dates = early.map((item) => item.date).sort();
   const from = dates[0];

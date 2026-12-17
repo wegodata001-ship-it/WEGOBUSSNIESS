@@ -1,10 +1,11 @@
 "use client";
 
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, Clock3, FilePlus2, ListChecks, NotebookPen, UserCheck } from "lucide-react";
 import { BulkCompletionModal } from "@/components/attendance/bulk-completion-modal";
-import { FromTasksTag } from "@/components/attendance/from-tasks-tag";
+import { ClockStartNote, FromTasksTag } from "@/components/attendance/from-tasks-tag";
 import type { TaskSlot } from "@/lib/attendance/task-days";
 import { PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { WorkplaceBadge } from "@/components/admin/workplace-badge";
@@ -30,8 +31,8 @@ import type { AttendanceRequest } from "@/types/work-hours";
 import type { WorkLogEntry } from "@/types/work-log";
 
 type LogDay = { employeeId: string; date: string; entries: WorkLogEntry[] };
-type LoadedDays = { logs: LogDay[]; taskSlots: TaskSlot[]; clockStart: string | null };
-const NO_DAYS: LoadedDays = { logs: [], taskSlots: [], clockStart: null };
+type LoadedDays = { logs: LogDay[]; taskSlots: TaskSlot[]; clockStarts: ClockStarts | null };
+const NO_DAYS: LoadedDays = { logs: [], taskSlots: [], clockStarts: null };
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -86,7 +87,7 @@ export function HoursView() {
     return {
       logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })),
       taskSlots: result.taskSlots,
-      clockStart: result.clockStart,
+      clockStarts: result.clockStarts,
     };
   }, [businessId, viewAll]);
 
@@ -143,12 +144,12 @@ export function HoursView() {
   const scopeEmployee = employeeId || (viewAll ? undefined : myEmployeeId ?? undefined);
 
   const rows = useMemo(
-    () => buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, clockStart: loaded.clockStart, from, to, employeeId: scopeEmployee, projectId: projectId || undefined, now }),
+    () => buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, clockStarts: loaded.clockStarts, from, to, employeeId: scopeEmployee, projectId: projectId || undefined, now }),
     [from, loaded, now, projectId, scopeEmployee, scopedSessions, to],
   );
 
   const cards = useMemo(() => {
-    const totals = (rangeFrom: string) => periodTotals(buildDayRows({ sessions: scopedSessions, logs: cardLoaded.logs, taskSlots: cardLoaded.taskSlots, clockStart: cardLoaded.clockStart, from: rangeFrom, to: today, employeeId: scopeEmployee, now }));
+    const totals = (rangeFrom: string) => periodTotals(buildDayRows({ sessions: scopedSessions, logs: cardLoaded.logs, taskSlots: cardLoaded.taskSlots, clockStarts: cardLoaded.clockStarts, from: rangeFrom, to: today, employeeId: scopeEmployee, now }));
     return [
       { key: "today", label: t("hours.todayTotal"), ...totals(today) },
       { key: "week", label: t("attendance.week"), ...totals(weekStart) },
@@ -161,7 +162,7 @@ export function HoursView() {
   // Only from the attendance clock start on — earlier days already count "by the tasks".
   const bulkDays = useMemo(() => {
     if (!myEmployeeId) return [];
-    return buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, clockStart: loaded.clockStart, from, to, employeeId: myEmployeeId, now })
+    return buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, clockStarts: loaded.clockStarts, from, to, employeeId: myEmployeeId, now })
       .filter((row) => row.noClockIn && !pendingDates.has(row.date))
       .sort((left, right) => left.date.localeCompare(right.date));
   }, [from, loaded, myEmployeeId, now, pendingDates, scopedSessions, to]);
@@ -324,6 +325,13 @@ export function HoursView() {
           </article>
         ))}
       </div>
+      {scopeEmployee ? (
+        <ClockStartNote
+          clockStart={clockStartFor(cardLoaded.clockStarts, scopeEmployee)}
+          name={scopeEmployee !== myEmployeeId ? employeeName(data.employees, scopeEmployee) : undefined}
+          testId="hours-clock-start-note"
+        />
+      ) : null}
 
       <FilterBar
         testId="hours-filters"

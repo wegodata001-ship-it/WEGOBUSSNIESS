@@ -1,5 +1,6 @@
 "use client";
 
+import type { ClockStarts } from "@/lib/attendance/clock-start";
 import type { TaskSlot } from "@/lib/attendance/task-days";
 import { FromTasksTag } from "@/components/attendance/from-tasks-tag";
 import { Download } from "lucide-react";
@@ -54,7 +55,7 @@ export function AttendanceGapReport({
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(today);
   const [employeeId, setEmployeeId] = useState("");
-  const [data, setData] = useState<{ logs: WorkLog[]; attendance: Record<string, DayAttendance>; taskSlots: TaskSlot[]; clockStart: string | null } | null>(null);
+  const [data, setData] = useState<{ logs: WorkLog[]; attendance: Record<string, DayAttendance>; taskSlots: TaskSlot[]; clockStarts: ClockStarts | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -74,7 +75,7 @@ export function AttendanceGapReport({
         setError(result.error === "RANGE_TOO_LONG" ? t("attendance.gaps.rangeTooLong") : t("attendance.gaps.loadFailed"));
         return;
       }
-      setData({ logs: result.logs, attendance: result.attendance, taskSlots: result.taskSlots, clockStart: result.clockStart });
+      setData({ logs: result.logs, attendance: result.attendance, taskSlots: result.taskSlots, clockStarts: result.clockStarts });
     });
     return () => {
       alive = false;
@@ -82,7 +83,7 @@ export function AttendanceGapReport({
   }, [businessId, from, t, to]);
 
   const rows = useMemo<GapRow[]>(
-    () => (data ? buildGapRows({ logs: data.logs, attendance: data.attendance, sessions, employeeId: employeeId || undefined, taskSlots: data.taskSlots, clockStart: data.clockStart }) : []),
+    () => (data ? buildGapRows({ logs: data.logs, attendance: data.attendance, sessions, employeeId: employeeId || undefined, taskSlots: data.taskSlots, clockStarts: data.clockStarts }) : []),
     [data, employeeId, sessions],
   );
   const flaggedCount = rows.filter((row) => row.flagged).length;

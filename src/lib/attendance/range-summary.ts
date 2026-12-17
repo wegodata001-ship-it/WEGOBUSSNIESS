@@ -1,4 +1,5 @@
 import { buildDayRows } from "@/lib/attendance/day-report";
+import type { ClockStarts } from "@/lib/attendance/clock-start";
 import type { TaskSlot } from "@/lib/attendance/task-days";
 import type { WorkSession } from "@/types/work-hours";
 import type { WorkLogEntry } from "@/types/work-log";
@@ -34,7 +35,7 @@ export function rangeSummary(input: {
   to: string;
   employeeId?: string;
   taskSlots?: TaskSlot[];
-  clockStart?: string | null;
+  clockStarts?: ClockStarts | null;
   now?: number;
 }): RangeSummary {
   const rows = buildDayRows({
@@ -44,7 +45,7 @@ export function rangeSummary(input: {
     to: input.to,
     employeeId: input.employeeId || undefined,
     taskSlots: input.taskSlots,
-    clockStart: input.clockStart,
+    clockStarts: input.clockStarts,
     now: input.now,
   });
   let minutes = 0;
