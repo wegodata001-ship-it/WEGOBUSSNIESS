@@ -6,7 +6,8 @@ import { ClipboardList, Trash2 } from "lucide-react";
 import { CollaboratorAvatars } from "@/components/admin/employee-multi-select";
 import { TaskFormModal, draftFromTask, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
-import { DateRangeField, MonthField } from "@/components/ui/date-fields";
+import { MonthField } from "@/components/ui/date-fields";
+import { DateSortButton, TaskDateRangeFilter } from "@/components/tasks/task-date-range-filter";
 import { FilterBar, FilterField } from "@/components/ui/filter-bar";
 import { PaymentStatusBadge } from "@/components/tasks/payment-status-badge";
 import { useBusinessContext } from "@/components/providers/business-context";
@@ -47,6 +48,7 @@ import { filterStatusChips, taskMatchesStatusFilter } from "@/lib/admin/task-sta
 import { employeeCanChangeWorkStatus } from "@/lib/admin/task-status-access";
 import { isEmployeeOnTask, taskParticipantIds } from "@/lib/admin/task-team";
 import { taskMatchesDateFilters } from "@/lib/admin/task-date-filter";
+import { DEFAULT_DATE_SORT, readDateRange, readDateSort, sortTasksByDate, type DateSortDir } from "@/lib/tasks/task-sort-range";
 import { isArchivedTaskStatus, isOverdue, isTaskWorkDone } from "@/lib/admin/time";
 import { listDeletedBusinessTasks } from "@/lib/data/tasks";
 import { todayInTimeZone } from "@/lib/dates/format";
@@ -75,6 +77,8 @@ export function TasksManageView() {
   const [dateFrom, setDateFrom] = useState(searchParams.get("dateFrom") ?? "");
   const [dateTo, setDateTo] = useState(searchParams.get("dateTo") ?? "");
   const [monthYear, setMonthYear] = useState(searchParams.get("monthYear") ?? "");
+  // Sort by date: new → old by default; kept in the URL while browsing (not stored anywhere).
+  const [sortDir, setSortDir] = useState<DateSortDir>(readDateSort(searchParams.get("sort")));
   const [dueFilter] = useState(searchParams.get("filter") ?? "");
   const [completedMonth] = useState(searchParams.get("completedMonth") ?? "");
   const [tab, setTab] = useState<TabId>(searchParams.get("tab") as TabId || (searchParams.get("filter") === "overdue" ? "overdue" : canManage ? "all" : "mine"));
@@ -119,12 +123,26 @@ export function TasksManageView() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // Keep the sort and the date range in the URL (replace, no new history entry), so a refresh / back keeps them.
   useEffect(() => {
-    const id = searchParams.get("taskId");
+    const params = new URLSearchParams(window.location.search);
+    const set = (key: string, value: string) => (value ? params.set(key, value) : params.delete(key));
+    set("sort", sortDir === DEFAULT_DATE_SORT ? "" : sortDir);
+    set("dateFrom", dateFrom);
+    set("dateTo", dateTo);
+    const next = params.toString();
+    if (next === window.location.search.replace(/^\?/, "")) return;
+    window.history.replaceState(window.history.state, "", `${window.location.pathname}${next ? `?${next}` : ""}${window.location.hash}`);
+  }, [sortDir, dateFrom, dateTo]);
+
+  // Only the taskId itself: the sort / date range also change the URL and must not reopen a closed task.
+  const taskIdParam = searchParams.get("taskId");
+  useEffect(() => {
+    const id = taskIdParam;
     if (!id || !data.tasks.length) return;
     const found = tasks.find((task) => task.id === id);
     if (found) setDetails(found);
-  }, [data.tasks, searchParams]);
+  }, [data.tasks, taskIdParam]);
 
   useEffect(() => {
     if (tab !== "deleted" || !canRestore || !business?.id) return;
@@ -149,12 +167,12 @@ export function TasksManageView() {
 
   const rows = useMemo(() => {
     if (tab === "deleted") {
-      return deletedTasks.filter((task) => {
+      return sortTasksByDate(deletedTasks.filter((task) => {
         if (query && !`${task.title} ${task.description}`.includes(query)) return false;
         return true;
-      });
+      }), sortDir, today);
     }
-    return tasks.filter((task) => {
+    return sortTasksByDate(tasks.filter((task) => {
       if (isTaskSoftDeleted(task)) return false;
       const mine = isEmployeeOnTask(task, membershipEmployeeId) || task.createdByUserId === user.id;
       const shared = taskParticipantIds(task).length > 1;
@@ -186,8 +204,10 @@ export function TasksManageView() {
       if (minPrice && (task.priceBeforeVat ?? -1) < Number(minPrice)) return false;
       if (maxPrice && (task.priceBeforeVat ?? Number.POSITIVE_INFINITY) > Number(maxPrice)) return false;
       return true;
-    });
-  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, projectId, query, status, statusChip, tab, tasks, today, typeFilter, user.id]);
+    }), sortDir, today);
+  }, [canManage, completedMonth, data.taskStatuses, dateFrom, dateTo, deletedTasks, dueFilter, employeeId, maxPrice, membershipEmployeeId, minPrice, monthYear, paymentStatus, projectId, query, sortDir, status, statusChip, tab, tasks, today, typeFilter, user.id]);
+  const dateRangeActive = readDateRange(dateFrom, dateTo).active;
+  const toggleSort = () => setSortDir((dir) => (dir === "desc" ? "asc" : "desc"));
 
   const selectedTasks = rows.filter((task) => selected.includes(task.id));
   const selectedUnpriced = selectedTasks.filter((task) => task.priceIncludingVat === null);
@@ -494,7 +514,7 @@ export function TasksManageView() {
 
       <FilterBar
         testId="tasks-filters"
-        activeCount={[query, employeeId, projectId, typeFilter, status, dateFrom || dateTo, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
+        activeCount={[query, employeeId, projectId, typeFilter, status, dateRangeActive, monthYear, paymentStatus, minPrice, maxPrice].filter(Boolean).length}
         onClear={() => {
           setQuery("");
           setEmployeeId("");
@@ -541,22 +561,19 @@ export function TasksManageView() {
             ))}
           </select>
         </FilterField>
-        <FilterField label={`${t("work.dateFrom")} – ${t("work.dateTo")}`}>
-          <DateRangeField
-            clearable
-            today={today}
-            from={dateFrom}
-            to={dateTo}
-            testId="tasks-date-range"
-            onChange={(range) => {
-              setDateFrom(range.from);
-              setDateTo(range.to);
-            }}
-          />
-        </FilterField>
         <FilterField label={t("work.pickMonthYear")}>
           <MonthField clearable today={today} value={monthYear} onChange={setMonthYear} testId="tasks-month" />
         </FilterField>
+        <TaskDateRangeFilter
+          from={dateFrom}
+          to={dateTo}
+          today={today}
+          testId="tasks-range"
+          onChange={(range) => {
+            setDateFrom(range.from);
+            setDateTo(range.to);
+          }}
+        />
         {canViewFinance ? (
           <div className="flex items-end">
             <button type="button" className="h-11 text-sm text-slate-600 underline" onClick={() => setMoreFilters((open) => !open)}>
@@ -633,6 +650,15 @@ export function TasksManageView() {
 
       {rows.length ? (
         <>
+          <div className="flex justify-end md:hidden">
+            <DateSortButton
+              dir={sortDir}
+              onToggle={toggleSort}
+              label={sortDir === "desc" ? t("tasksSort.newest") : t("tasksSort.oldest")}
+              testId="tasks-sort-mobile"
+              className="h-9 rounded-full bg-white px-3 text-xs font-medium text-slate-600 ring-1 ring-slate-200"
+            />
+          </div>
           <div className="grid gap-3 md:hidden">
             {rows.map((task) => (
               <div key={task.id} className="grid gap-1">
@@ -682,7 +708,13 @@ export function TasksManageView() {
                     </th>
                   ) : null}
                   {[t("work.task"), t("common.project"), t("work.participants"), t("work.dateColumn"), t("work.time"), t("common.status"), ...(canViewFinance ? [t("work.paymentStatus")] : []), t("common.actions")].map((item) => (
-                    <th key={item} className="px-3 py-3 font-medium">{item}</th>
+                    item === t("work.dateColumn") ? (
+                      <th key={item} className="px-3 py-3 font-medium" aria-sort={sortDir === "desc" ? "descending" : "ascending"}>
+                        <DateSortButton dir={sortDir} onToggle={toggleSort} label={item} testId="tasks-sort-date" className="font-medium text-slate-600 hover:text-slate-900" />
+                      </th>
+                    ) : (
+                      <th key={item} className="px-3 py-3 font-medium">{item}</th>
+                    )
                   ))}
                 </tr>
               </thead>
