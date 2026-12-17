@@ -47,7 +47,14 @@ export async function fetchAttendanceRequests(businessId: string, scope: "mine" 
   const result = await call(`/api/attendance/requests?${params}`);
   if (!result.ok) return result;
   const list = Array.isArray(result.payload.requests) ? (result.payload.requests as Record<string, unknown>[]) : [];
-  return { ok: true as const, requests: list.map(readRequest), pendingCount: Number(result.payload.pendingCount ?? 0) };
+  const counted = Array.isArray(result.payload.countedFromTasks) ? (result.payload.countedFromTasks as unknown[]).filter((id): id is string => typeof id === "string") : [];
+  return {
+    ok: true as const,
+    requests: list.map(readRequest),
+    pendingCount: Number(result.payload.pendingCount ?? 0),
+    /** Ids of pending requests for days that already count "by the tasks" (before the clock start). */
+    countedFromTasks: counted,
+  };
 }
 
 export type AttendanceRequestForm = {

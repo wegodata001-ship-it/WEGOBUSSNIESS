@@ -1,6 +1,8 @@
 "use client";
 
-import type { TaskSlot } from "@/lib/attendance/task-days";
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
+import { isBeforeClockStart, type TaskSlot } from "@/lib/attendance/task-days";
+import { FromTasksTag } from "@/components/attendance/from-tasks-tag";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Building2, ChevronDown, ClipboardCheck, CloudOff, Download, History, MapPin, NotebookPen, RefreshCw } from "lucide-react";
@@ -65,6 +67,7 @@ export function TeamWorkLogsView() {
   const [logs, setLogs] = useState<WorkLog[]>([]);
   const [attendance, setAttendance] = useState<Record<string, DayAttendance>>({});
   const [taskSlots, setTaskSlots] = useState<TaskSlot[]>([]);
+  const [clockStarts, setClockStarts] = useState<ClockStarts | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [clients, setClients] = useState<PickerClient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,6 +87,7 @@ export function TeamWorkLogsView() {
       setLogs(result.logs);
       setAttendance(result.attendance);
       setTaskSlots(result.taskSlots);
+      setClockStarts(result.clockStarts);
       setReviewCount(result.reviewCount);
       setError("");
     } else {
@@ -125,8 +129,8 @@ export function TeamWorkLogsView() {
 
   const allEntries = useMemo(() => visible.flatMap((item) => item.entries), [visible]);
   const teamRows = useMemo<TeamRow[]>(
-    () => workTeamRows({ logs: visible, attendance, employeeId, from, to, filtered: Boolean(target), taskSlots }),
-    [attendance, employeeId, from, target, taskSlots, to, visible],
+    () => workTeamRows({ logs: visible, attendance, employeeId, from, to, filtered: Boolean(target), taskSlots, clockStarts }),
+    [attendance, clockStarts, employeeId, from, target, taskSlots, to, visible],
   );
   const weekByClient = useMemo(() => {
     const map = new Map<string, number>();
@@ -310,6 +314,15 @@ export function TeamWorkLogsView() {
                               {t("hoursReport.noClockIn")}{row.noClockInDates.length > 1 ? ` · ${row.noClockInDates.length}` : ""}
                             </span>
                           ) : null}
+                          {row.taskDayDates.length ? (
+                            <span
+                              className="ms-2 inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+                              title={row.taskDayDates.map((date) => formatDateDisplay(date)).join(", ")}
+                              data-testid="team-from-tasks"
+                            >
+                              {t("hoursReport.fromTasks")}{row.taskDayDates.length > 1 ? ` · ${row.taskDayDates.length}` : ""}
+                            </span>
+                          ) : null}
                         </td>
                         <td className="px-2 py-2.5 tabular-nums">{row.attendance ? formatHoursMinutes(row.attendance) : "—"}</td>
                         <td className="px-2 py-2.5 tabular-nums">{row.reported ? formatHoursMinutes(row.reported) : <span className="text-slate-400">{t("workLog.team.notReported")}</span>}</td>
@@ -375,6 +388,7 @@ export function TeamWorkLogsView() {
                     log={log}
                     entries={entries}
                     day={attendance[`${log.employeeId}_${log.date}`]}
+                    fromTasks={isBeforeClockStart(log.date, clockStartFor(clockStarts, log.employeeId))}
                     name={nameOf(log.employeeId)}
                     showGap={!target}
                     open={expanded[log.id] ?? false}
@@ -401,6 +415,7 @@ export function TeamWorkLogsView() {
                   log={log}
                   entries={entries}
                   day={attendance[`${log.employeeId}_${log.date}`]}
+                  fromTasks={isBeforeClockStart(log.date, clockStartFor(clockStarts, log.employeeId))}
                   name={formatDateDisplay(log.date)}
                   showGap={!target}
                   open
@@ -430,6 +445,7 @@ function LogArticle({
   log,
   entries,
   day,
+  fromTasks,
   name,
   showGap,
   open,
@@ -440,6 +456,8 @@ function LogArticle({
   log: WorkLog;
   entries: WorkLogEntry[];
   day: DayAttendance | undefined;
+  /** Before the attendance clock start: a day without a shift counts "by the tasks". */
+  fromTasks: boolean;
   name: string;
   showGap: boolean;
   open: boolean;
@@ -465,7 +483,9 @@ function LogArticle({
         {onToggle ? <span className="text-slate-500">{formatDateDisplay(log.date)}</span> : null}
         <StatusPill status={log.status} />
         {minutes > 0 && !day?.minutes && !day?.open ? (
-          <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{t("hoursReport.noClockIn")}</span>
+          fromTasks ? <FromTasksTag /> : (
+            <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{t("hoursReport.noClockIn")}</span>
+          )
         ) : null}
         {where ? <span className="inline-flex items-center gap-1 text-xs text-slate-500"><MapPin className="h-3 w-3" /> {where}</span> : null}
         {log.editedAfterFinishAt ? (

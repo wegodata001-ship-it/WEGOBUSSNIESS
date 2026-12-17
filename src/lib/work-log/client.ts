@@ -1,6 +1,7 @@
 "use client";
 
 import type { TaskSlot } from "@/lib/attendance/task-days";
+import { sanitizeClockStarts } from "@/lib/attendance/clock-start";
 import { toWorkLog, toWorkLogHistoryItem } from "@/lib/work-log/rules";
 import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 
@@ -131,6 +132,7 @@ export async function fetchTeamLogs(businessId: string, from: string, to: string
     attendance: Record<string, DayAttendance>;
     reviewCount?: number;
     taskSlots?: TaskSlot[];
+    clockStarts?: unknown;
   }>(`/api/business/work-logs?${params}`);
   if (!result.ok) return { ok: false as const, error: result.error };
   return {
@@ -140,6 +142,7 @@ export async function fetchTeamLogs(businessId: string, from: string, to: string
     attendance: result.data.attendance,
     reviewCount: result.data.reviewCount ?? 0,
     taskSlots: Array.isArray(result.data.taskSlots) ? result.data.taskSlots : [],
+    clockStarts: sanitizeClockStarts(result.data.clockStarts),
   };
 }
 
@@ -153,11 +156,12 @@ export async function fetchLogHistory(businessId: string, logId: string) {
 /** Own logs in a range (hours report). */
 export async function fetchOwnLogs(businessId: string, from: string, to: string) {
   const params = new URLSearchParams({ businessId, from, to });
-  const result = await call<{ logs: Record<string, unknown>[]; taskSlots?: TaskSlot[] }>(`/api/business/work-logs/mine?${params}`);
+  const result = await call<{ logs: Record<string, unknown>[]; taskSlots?: TaskSlot[]; clockStarts?: unknown }>(`/api/business/work-logs/mine?${params}`);
   if (!result.ok) return { ok: false as const, error: result.error };
   return {
     ok: true as const,
     logs: result.data.logs.map((item) => readLog(item)!).filter(Boolean),
     taskSlots: Array.isArray(result.data.taskSlots) ? result.data.taskSlots : [],
+    clockStarts: sanitizeClockStarts(result.data.clockStarts),
   };
 }

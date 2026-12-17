@@ -74,6 +74,7 @@
     "test:attendance-workplace": "npx tsx src/lib/attendance/workplace.test.ts",
     "test:attendance-range": "npx tsx src/lib/attendance/range-summary.test.ts",
     "test:attendance-tasks": "npx tsx src/lib/attendance/task-days.test.ts && npx tsx --conditions=react-server src/lib/attendance/bulk-requests-server.test.ts",
+    "test:attendance-workdays": "npx tsx --conditions=react-server src/lib/attendance/workdays-from-tasks.test.ts",
     "test:attendance-requests": "npx tsx src/lib/attendance/manual-request.test.ts && npx tsx src/lib/attendance/day-report.test.ts",
     "test:phase1-security": "npm run test:cron-auth && npm run test:meeting-access && npm run test:project-access && npm run test:task-status-read && npm run test:records-access && npm run test:employee-directory && npm run test:task-access && npm run test:task-edit-own && npm run test:task-delete && npm run test:permissions && npm run test:firestore-rules",
     "inventory:reset-dry-run": "npx tsx scripts/inventory-reset-dry-run.ts",
