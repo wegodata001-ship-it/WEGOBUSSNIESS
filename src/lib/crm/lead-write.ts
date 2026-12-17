@@ -1,44 +1,40 @@
 import { writeActivity } from "@/lib/admin/activity";
 import { notifyEmployees, notifyManagers } from "@/lib/admin/notify";
-import { actorCan, type ServerActor } from "@/lib/auth/server-actor";
+import type { ServerActor } from "@/lib/auth/server-actor";
+import { DEFAULT_ACTION_TYPE_ID, findListItem, legacyActionFor } from "@/lib/crm/lead-actions";
+import { cancelOpenStepsOnClose, closeDueCallActions, planLeadAction, serializeAction } from "@/lib/crm/lead-actions-server";
 import { applyCallOutcome, isClosedStatus, normalizePhone, toLead, toLeadActivity } from "@/lib/crm/lead-rules";
+import {
+  actorName,
+  addLeadActivity,
+  canManageLeads,
+  canUseLeads,
+  canViewAllLeads,
+  canWorkLead,
+  listActionsOfLead,
+  readLeadLists,
+  refreshLeadNextStep,
+} from "@/lib/crm/lead-store";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { employeeDocPath, leadActivityPath, leadDocPath, leadsPath, userDocPath } from "@/lib/firebase/paths";
+import { leadActionsPath, leadActivityPath, leadDocPath, leadsPath, meetingDocPath } from "@/lib/firebase/paths";
 import {
   CALL_OUTCOMES,
   LEAD_SOURCES,
   LEAD_STATUSES,
   type CallOutcome,
   type Lead,
-  type LeadActivityType,
   type LeadField,
+  type LeadLists,
   type LeadSource,
   type LeadStatus,
 } from "@/types/lead";
+
+export { canManageLeads, canUseLeads, canViewAllLeads };
 
 type Failure = { ok: false; error: string; status: number };
 type Result<T> = { ok: true } & T;
 
 const fail = (error: string, status: number): Failure => ({ ok: false, error, status });
-
-// ---------------------------------------------------------------- access
-
-export function canUseLeads(actor: ServerActor) {
-  return actor.isSuperAdmin || actor.isOwnerOrManager || actorCan(actor, "leads.view");
-}
-
-export function canViewAllLeads(actor: ServerActor) {
-  return actor.isSuperAdmin || actor.isOwnerOrManager || actorCan(actor, "leads.viewAll");
-}
-
-export function canManageLeads(actor: ServerActor) {
-  return actor.isSuperAdmin || actor.isOwnerOrManager || actorCan(actor, "leads.manage");
-}
-
-function canWorkLead(actor: ServerActor, lead: Pick<Lead, "assignedEmployeeId">) {
-  if (canViewAllLeads(actor)) return true;
-  return Boolean(actor.employeeId) && lead.assignedEmployeeId === actor.employeeId;
-}
 
 // ---------------------------------------------------------------- helpers
 
@@ -54,40 +50,12 @@ function optionalDate(value: unknown): Date | null | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-async function actorName(actor: ServerActor) {
-  const db = getAdminDb();
-  if (actor.employeeId) {
-    const snap = await db.doc(employeeDocPath(actor.businessId, actor.employeeId)).get();
-    const name = snap.data()?.displayName;
-    if (typeof name === "string" && name) return name;
-  }
-  const user = await db.doc(userDocPath(actor.uid)).get();
-  const data = user.data() ?? {};
-  return (typeof data.displayName === "string" && data.displayName) || (typeof data.email === "string" ? data.email : "");
-}
-
-async function addLeadActivity(
-  businessId: string,
-  leadId: string,
-  entry: {
-    type: LeadActivityType;
-    note?: string;
-    outcome?: CallOutcome | null;
-    status?: LeadStatus | null;
-    byUserId: string | null;
-    byName: string;
-    at: Date;
-  },
-) {
-  await getAdminDb().collection(leadActivityPath(businessId, leadId)).add({
-    type: entry.type,
-    note: entry.note ?? "",
-    outcome: entry.outcome ?? null,
-    status: entry.status ?? null,
-    byUserId: entry.byUserId,
-    byName: entry.byName,
-    createdAt: entry.at,
-  });
+/** A category / industry id from the request: must be in the list ("" / null = none). */
+function listValue(lists: LeadLists, list: "categories" | "industries", value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  if (typeof value !== "string") return undefined;
+  return findListItem(lists, list, value.trim()) ? value.trim() : undefined;
 }
 
 /** JSON-safe lead (dates as ISO strings). */
@@ -124,11 +92,16 @@ export async function getLeadWithActivity(actor: ServerActor, leadId: string) {
   if (!snap.exists) return fail("NOT_FOUND", 404);
   const lead = toLead(snap.id, snap.data()!);
   if (!canWorkLead(actor, lead)) return fail("FORBIDDEN", 403);
-  const activitySnap = await db.collection(leadActivityPath(actor.businessId, leadId)).orderBy("createdAt", "desc").limit(100).get();
+  const [activitySnap, actions] = await Promise.all([
+    db.collection(leadActivityPath(actor.businessId, leadId)).orderBy("createdAt", "desc").limit(200).get(),
+    listActionsOfLead(actor.businessId, leadId),
+  ]);
+  const legacy = legacyActionFor(lead);
   return {
     ok: true as const,
     lead,
     activity: activitySnap.docs.map((doc) => toLeadActivity(doc.id, doc.data())),
+    actions: (legacy ? [...actions, legacy] : actions).map(serializeAction),
   };
 }
 
@@ -145,6 +118,7 @@ export async function createLead(actor: ServerActor, body: Record<string, unknow
   // Employees can add leads, but they are always assigned to themselves.
   const assignedEmployeeId = manager ? requestedAssignee : actor.employeeId;
   const source = LEAD_SOURCES.includes(body.source as LeadSource) ? (body.source as LeadSource) : "PHONE";
+  const lists = await readLeadLists(actor.businessId);
   const now = new Date();
   const ref = getAdminDb().collection(leadsPath(actor.businessId)).doc();
   await ref.set({
@@ -158,6 +132,8 @@ export async function createLead(actor: ServerActor, body: Record<string, unknow
     interest: text(body.interest, 300),
     notes: text(body.notes),
     assignedEmployeeId,
+    categoryId: listValue(lists, "categories", body.categoryId) ?? null,
+    industryId: listValue(lists, "industries", body.industryId) ?? null,
     metaLeadId: null,
     metaPageId: null,
     metaFormId: null,
@@ -219,8 +195,18 @@ export async function updateLead(actor: ServerActor, leadId: string, body: Recor
   }
   if (LEAD_SOURCES.includes(body.source as LeadSource)) patch.source = body.source;
 
+  if (body.categoryId !== undefined || body.industryId !== undefined) {
+    const lists = await readLeadLists(actor.businessId, db);
+    const category = listValue(lists, "categories", body.categoryId);
+    const industry = listValue(lists, "industries", body.industryId);
+    if (category !== undefined) patch.categoryId = category;
+    if (industry !== undefined) patch.industryId = industry;
+  }
+
+  // The follow-up time is set through follow-up actions now; the old field is still accepted
+  // for a lead that has no actions yet.
   const followUp = optionalDate(body.nextFollowUpAt);
-  if (followUp !== undefined) patch.nextFollowUpAt = followUp;
+  if (followUp !== undefined && !lead.nextActionId) patch.nextFollowUpAt = followUp;
 
   let statusChanged: LeadStatus | null = null;
   if (LEAD_STATUSES.includes(body.status as LeadStatus) && body.status !== lead.status) {
@@ -240,6 +226,10 @@ export async function updateLead(actor: ServerActor, leadId: string, body: Recor
 
   if (statusChanged) {
     await addLeadActivity(actor.businessId, leadId, { type: "STATUS", status: statusChanged, byUserId: actor.uid, byName, at: now });
+    if (isClosedStatus(statusChanged)) {
+      await cancelOpenStepsOnClose(actor, leadId, now);
+      if (lead.nextActionId) await refreshLeadNextStep(actor.businessId, leadId, now);
+    }
   }
   if (assignedTo !== undefined) {
     await addLeadActivity(actor.businessId, leadId, { type: "ASSIGN", note: assignedTo ?? "", byUserId: actor.uid, byName, at: now });
@@ -268,20 +258,48 @@ export async function logLeadCall(actor: ServerActor, leadId: string, body: Reco
     const followUpAt = optionalDate(body.followUpAt) ?? null;
     const change = applyCallOutcome(lead, { outcome, now, nextStatus, followUpAt });
     tx.set(ref, { ...change, updatedAt: now }, { merge: true });
-    return { ok: true as const, change };
+    return { ok: true as const, change, lead };
   });
   if (!result.ok) return result;
 
+  const note = text(body.note);
   await addLeadActivity(actor.businessId, leadId, {
     type: "CALL",
     outcome,
     status: result.change.status,
-    note: text(body.note),
+    note,
     byUserId: actor.uid,
     byName,
     at: now,
   });
-  return { ok: true as const, id: leadId, status: result.change.status, nextFollowUpAt: result.change.nextFollowUpAt?.toISOString() ?? null };
+  if (result.change.status !== result.lead.status && isClosedStatus(result.change.status)) {
+    await addLeadActivity(actor.businessId, leadId, { type: "STATUS", status: result.change.status, byUserId: actor.uid, byName, at: now });
+  }
+
+  // The call closes the call step it was made for (or the call steps that were due).
+  const afterCall: Lead = { ...result.lead, ...result.change, nextFollowUpAt: null, nextActionId: null };
+  const actionId = typeof body.actionId === "string" && body.actionId && !body.actionId.startsWith("legacy-") ? body.actionId : null;
+  await closeDueCallActions(actor, afterCall, { actionId, note, now, byName });
+
+  // Next step: the one chosen in the form; otherwise, when the lead was not reached, the
+  // automatic callback becomes a planned "call".
+  let nextError: string | null = null;
+  if (isClosedStatus(result.change.status)) {
+    await cancelOpenStepsOnClose(actor, leadId, now);
+  } else if (body.nextStep && typeof body.nextStep === "object") {
+    const planned = await planLeadAction(actor, afterCall, body.nextStep, { now, byName });
+    if (!planned.ok) nextError = planned.error;
+  } else if (result.change.nextFollowUpAt && (body.followUpAt || !(await listActionsOfLead(actor.businessId, leadId)).some((action) => action.status === "PLANNED"))) {
+    await planLeadAction(actor, afterCall, { typeId: DEFAULT_ACTION_TYPE_ID, at: result.change.nextFollowUpAt.toISOString() }, { now, byName });
+  }
+  const fields = await refreshLeadNextStep(actor.businessId, leadId, now);
+  return {
+    ok: true as const,
+    id: leadId,
+    status: result.change.status,
+    nextFollowUpAt: fields.nextFollowUpAt?.toISOString() ?? null,
+    nextError,
+  };
 }
 
 export async function addLeadNote(actor: ServerActor, leadId: string, body: Record<string, unknown>) {
@@ -304,9 +322,20 @@ export async function deleteLead(actor: ServerActor, leadId: string) {
   const ref = db.doc(leadDocPath(actor.businessId, leadId));
   const snap = await ref.get();
   if (!snap.exists) return fail("NOT_FOUND", 404);
-  const activity = await db.collection(leadActivityPath(actor.businessId, leadId)).get();
+  const [activity, actions] = await Promise.all([
+    db.collection(leadActivityPath(actor.businessId, leadId)).get(),
+    db.collection(leadActionsPath(actor.businessId)).where("leadId", "==", leadId).get(),
+  ]);
   const batch = db.batch();
   activity.docs.forEach((doc) => batch.delete(doc.ref));
+  actions.docs.forEach((doc) => {
+    batch.delete(doc.ref);
+    // A planned meeting of the deleted lead is cancelled in the calendar (kept for the record).
+    const meetingId = doc.data().meetingId;
+    if (typeof meetingId === "string" && meetingId && doc.data().status === "PLANNED") {
+      batch.set(db.doc(meetingDocPath(actor.businessId, meetingId)), { status: "CANCELLED", updatedAt: new Date() }, { merge: true });
+    }
+  });
   batch.delete(ref);
   await batch.commit();
   await writeActivity({

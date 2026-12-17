@@ -20,6 +20,8 @@ export type CalendarEvent = {
   departmentId: string | null;
   status: string;
   location: string | null;
+  /** A meeting planned as a lead's follow-up (shows the "ליד" tag). */
+  leadId?: string | null;
 };
 
 export function taskToEvent(task: Task): CalendarEvent | null {
@@ -62,6 +64,7 @@ export function meetingToEvent(meeting: Meeting): CalendarEvent | null {
     departmentId: null,
     status: meeting.status,
     location: meeting.location,
+    leadId: meeting.leadId ?? null,
   };
 }
 

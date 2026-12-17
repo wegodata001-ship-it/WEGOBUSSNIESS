@@ -15,7 +15,8 @@ export async function GET(request: Request, context: Context) {
   return NextResponse.json({
     data: {
       lead: serializeLead(result.lead),
-      activity: result.activity.map((item) => ({ ...item, createdAt: item.createdAt?.toISOString() ?? null })),
+      activity: result.activity.map((item) => ({ ...item, createdAt: item.createdAt?.toISOString() ?? null, actionAt: item.actionAt?.toISOString() ?? null })),
+      actions: result.actions,
     },
   });
 }

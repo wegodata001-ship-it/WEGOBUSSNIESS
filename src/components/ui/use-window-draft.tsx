@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useBusinessContext } from "@/components/providers/business-context";
+import { useAuth } from "@/components/providers/auth-provider";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { DraftRestoredNotice, UnsavedLabel } from "@/components/ui/unsaved-changes";
 import { draftStorageKey } from "@/lib/forms/form-draft";
@@ -35,7 +35,10 @@ export function useWindowDraft<T extends object>({
   enabled?: boolean;
 }) {
   const { t } = useI18n();
-  const { user, business } = useBusinessContext();
+  // Read the session without requiring it: the draft key simply has no user/business before it is ready.
+  const auth = useAuth();
+  const user = auth.status === "ready" ? auth.user : null;
+  const business = auth.status === "ready" ? auth.business : null;
   const [opened] = useState(value);
   /** Set by markSaved() when the window stays open after saving. */
   const [savedNow, setSavedNow] = useState<T | null>(null);

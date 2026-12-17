@@ -1,24 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CircleDot, MessageCircle, Phone, PhoneCall, StickyNote, Trash2, UserPlus } from "lucide-react";
+import { AlertTriangle, CalendarCheck2, CalendarPlus, CalendarX2, CircleDot, MessageCircle, Phone, PhoneCall, StickyNote, Trash2, UserPlus } from "lucide-react";
 import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { callOutcomeKey, LeadSourceBadge, LeadStatusBadge, leadSourceKey, leadStatusKey } from "@/components/crm/lead-badges";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { Spinner } from "@/components/ui/spinner";
+import type { MessageKey } from "@/lib/i18n/types";
 import { dateTimeLabel } from "@/lib/admin/relative-time";
 import {
   addNoteRequest,
   deleteLeadRequest,
   fetchLeadDetail,
-  fromLocalInputValue,
-  toLocalInputValue,
   updateLeadRequest,
 } from "@/lib/crm/client";
-import { normalizePhone, whatsappNumber } from "@/lib/crm/lead-rules";
+import { needsNextStep } from "@/lib/crm/lead-actions";
+import { isClosedStatus, normalizePhone, whatsappNumber } from "@/lib/crm/lead-rules";
 import type { Employee } from "@/types/employee";
-import { LEAD_SOURCES, LEAD_STATUSES, type Lead, type LeadActivity } from "@/types/lead";
-import { DateTimeField } from "@/components/ui/date-fields";
+import { LEAD_SOURCES, LEAD_STATUSES, type Lead, type LeadAction, type LeadActivity, type LeadLists } from "@/types/lead";
+import { LeadListSelect, listValueLabel, useLeadLists } from "@/components/crm/lead-lists";
+import { ActionCard, useActionWindows } from "@/components/crm/lead-next-step";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
 import { confirmDelete } from "@/components/ui/confirm-delete";
 
@@ -27,6 +28,7 @@ export function LeadDetailModal({
   leadId,
   employees,
   canManage,
+  myEmployeeId = null,
   onClose,
   onChanged,
   onLogCall,
@@ -35,13 +37,18 @@ export function LeadDetailModal({
   leadId: string;
   employees: Employee[];
   canManage: boolean;
+  myEmployeeId?: string | null;
   onClose: () => void;
   onChanged: () => void;
-  onLogCall: (lead: Lead) => void;
+  /** Opens the call log; with an action id the call closes that planned call. */
+  onLogCall: (lead: Lead, actionId?: string | null) => void;
 }) {
   const { t } = useI18n();
+  const { lists } = useLeadLists();
   const [lead, setLead] = useState<Lead | null>(null);
   const [activity, setActivity] = useState<LeadActivity[]>([]);
+  const [actions, setActions] = useState<LeadAction[]>([]);
+  const [now, setNow] = useState(() => new Date());
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   /** The lead as loaded — unsaved changes (and the browser draft) compare against it. */
@@ -57,6 +64,8 @@ export function LeadDetailModal({
     }
     setLead(result.lead);
     setActivity(result.activity);
+    setActions(result.actions);
+    setNow(new Date());
     const fields = {
       name: result.lead.name,
       phone: result.lead.phone,
@@ -66,7 +75,8 @@ export function LeadDetailModal({
       source: result.lead.source,
       status: result.lead.status,
       assignedEmployeeId: result.lead.assignedEmployeeId ?? "",
-      nextFollowUpAt: toLocalInputValue(result.lead.nextFollowUpAt),
+      categoryId: result.lead.categoryId ?? "",
+      industryId: result.lead.industryId ?? "",
       lostReason: result.lead.lostReason,
     };
     setDraft(fields);
@@ -96,7 +106,6 @@ export function LeadDetailModal({
     if (!lead) return;
     setBusy(true);
     setError("");
-    const followUp = fromLocalInputValue(draft.nextFollowUpAt ?? "");
     const patch: Record<string, unknown> = {
       name: draft.name,
       phone: draft.phone,
@@ -106,7 +115,8 @@ export function LeadDetailModal({
       source: draft.source,
       status: draft.status,
       lostReason: draft.lostReason,
-      nextFollowUpAt: followUp ? followUp.toISOString() : null,
+      categoryId: draft.categoryId || null,
+      industryId: draft.industryId || null,
     };
     if (canManage) patch.assignedEmployeeId = draft.assignedEmployeeId || null;
     const result = await updateLeadRequest(businessId, lead.id, patch);
@@ -144,8 +154,23 @@ export function LeadDetailModal({
   }
 
   const set = (key: string, value: string) => setDraft((current) => ({ ...current, [key]: value }));
+  const steps = useActionWindows({
+    businessId,
+    employees,
+    canAssign: canManage,
+    myEmployeeId,
+    onChanged: () => {
+      onChanged();
+      void load();
+    },
+  });
+  const planned = actions
+    .filter((item) => item.status === "PLANNED")
+    .sort((left, right) => (left.at?.getTime() ?? 0) - (right.at?.getTime() ?? 0));
+  const leadOpen = lead ? !isClosedStatus(lead.status) : false;
 
   return (
+    <>
     <Modal title={lead?.name || lead?.phone || t("crm.lead")} onClose={win.requestClose}>
       {!lead ? (
         error ? <p className="py-10 text-center text-sm text-red-600">{error}</p> : <Spinner label={t("common.loading")} />
@@ -185,6 +210,42 @@ export function LeadDetailModal({
               {t("crm.logCall")}
             </PrimaryButton>
           </div>
+
+          <section data-testid="lead-next-step" className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">{t("leadAction.nextStep")}</h3>
+              {leadOpen ? (
+                <button
+                  type="button"
+                  onClick={() => steps.plan(lead)}
+                  data-testid="plan-next-step"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--brand-gold)]/50 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  <CalendarPlus className="h-4 w-4 text-[var(--brand-gold-deep)]" />
+                  {t("leadAction.planStep")}
+                </button>
+              ) : null}
+            </div>
+            {planned.map((item) => (
+              <ActionCard
+                key={item.id}
+                action={item}
+                employees={employees}
+                now={now}
+                onDone={() => steps.markDone(lead, item)}
+                onEdit={() => steps.edit(lead, item)}
+                onCancel={() => void steps.cancel(lead, item)}
+                onLogCall={item.kind === "CALL" ? () => onLogCall(lead, item.id) : undefined}
+              />
+            ))}
+            {leadOpen && !planned.length && needsNextStep(lead) ? (
+              <p data-testid="lead-no-next-step" className="flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                {t("leadAction.noNextStepHint")}
+              </p>
+            ) : null}
+            {steps.error ? <p className="text-sm text-red-600">{steps.error}</p> : null}
+          </section>
 
           {lead.extraFields.length ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
@@ -234,12 +295,11 @@ export function LeadDetailModal({
                 {employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
               </select>
             </Field>
-            <Field label={t("crm.followUpAt")}>
-              <DateTimeField
-                clearable
-                value={draft.nextFollowUpAt ?? ""}
-                onChange={(next) => set("nextFollowUpAt", next)}
-              />
+            <Field label={t("leadList.category")}>
+              <LeadListSelect list="categories" value={draft.categoryId ?? ""} onChange={(next) => set("categoryId", next)} testId="lead-category" />
+            </Field>
+            <Field label={t("leadList.industry")}>
+              <LeadListSelect list="industries" value={draft.industryId ?? ""} onChange={(next) => set("industryId", next)} testId="lead-industry" />
             </Field>
             {draft.status === "LOST" ? (
               <div className="sm:col-span-2">
@@ -292,8 +352,8 @@ export function LeadDetailModal({
                   <span className="absolute -start-[27px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500">
                     <ActivityIcon type={item.type} />
                   </span>
-                  <p className="text-sm text-slate-800">
-                    {activityText(item, t, employeeName)}
+                  <p className="text-sm text-slate-800" data-testid="lead-history-item" data-type={item.type}>
+                    {activityText(item, t, employeeName, lists)}
                   </p>
                   {item.note && item.type !== "ASSIGN" ? <p className="mt-0.5 whitespace-pre-line text-sm text-slate-600">{item.note}</p> : null}
                   <p className="mt-0.5 text-xs text-slate-400">
@@ -307,6 +367,8 @@ export function LeadDetailModal({
         </div>
       )}
     </Modal>
+    {steps.windows}
+    </>
   );
 }
 
@@ -315,6 +377,9 @@ function ActivityIcon({ type }: { type: LeadActivity["type"] }) {
   if (type === "CALL") return <PhoneCall className={className} />;
   if (type === "NOTE") return <StickyNote className={className} />;
   if (type === "ASSIGN") return <UserPlus className={className} />;
+  if (type === "ACTION_PLANNED" || type === "ACTION_UPDATED") return <CalendarPlus className={className} />;
+  if (type === "ACTION_DONE") return <CalendarCheck2 className={className} />;
+  if (type === "ACTION_CANCELLED") return <CalendarX2 className={className} />;
   return <CircleDot className={className} />;
 }
 
@@ -322,7 +387,13 @@ function activityText(
   item: LeadActivity,
   t: ReturnType<typeof useI18n>["t"],
   employeeName: (id: string | null) => string,
+  lists: LeadLists,
 ) {
+  if (item.type.startsWith("ACTION_")) {
+    const label = listValueLabel(t, lists, "actionTypes", item.actionTypeId) || t("leadAction.step");
+    const when = item.actionAt ? ` · ${dateTimeLabel(item.actionAt)}` : "";
+    return `${t(`crm.activity.${item.type}` as MessageKey)}: ${label}${when}`;
+  }
   if (item.type === "CALL" && item.outcome) return `${t("crm.activity.call")}: ${t(callOutcomeKey(item.outcome))}`;
   if (item.type === "STATUS" && item.status) return `${t("crm.activity.status")}: ${t(leadStatusKey(item.status))}`;
   if (item.type === "ASSIGN") return `${t("crm.activity.assign")}: ${employeeName(item.note || null) || t("common.unassigned")}`;

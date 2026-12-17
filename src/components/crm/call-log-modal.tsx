@@ -5,11 +5,17 @@ import { Ban, Phone, PhoneMissed, PhoneOff, Voicemail } from "lucide-react";
 import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { callOutcomeKey, leadStatusKey } from "@/components/crm/lead-badges";
 import { useI18n } from "@/components/providers/i18n-provider";
-import { followUpPreset, fromLocalInputValue, logCallRequest, toLocalInputValue } from "@/lib/crm/client";
+import { logCallRequest } from "@/lib/crm/client";
 import { isUnreached, retryDelayFor } from "@/lib/crm/lead-rules";
+import { actionKindOf, isMeetingKind } from "@/lib/crm/lead-actions";
+import type { Employee } from "@/types/employee";
 import { type CallOutcome, type Lead, type LeadStatus } from "@/types/lead";
-import { DateTimeField } from "@/components/ui/date-fields";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
+import { useLeadLists } from "@/components/crm/lead-lists";
+import { emptyNextStep, NextStepFields, nextStepPayload, type NextStepDraft } from "@/components/crm/lead-next-step";
+
+/** auto = the automatic callback (not reached), plan = the step chosen here, none = no follow-up. */
+type StepMode = "auto" | "plan" | "none";
 
 const OUTCOME_ICONS = {
   ANSWERED: Phone,
@@ -31,29 +37,41 @@ function delayLabel(ms: number, t: ReturnType<typeof useI18n>["t"]) {
 export function CallLogModal({
   businessId,
   lead,
+  actionId = null,
+  employees = [],
+  canAssign = false,
+  myEmployeeId = null,
   onClose,
   onSaved,
 }: {
   businessId: string;
   lead: Lead;
+  /** The planned call this log is for (closed when the call is saved). */
+  actionId?: string | null;
+  employees?: Employee[];
+  canAssign?: boolean;
+  myEmployeeId?: string | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { t } = useI18n();
+  const { lists } = useLeadLists();
   const [outcome, setOutcome] = useState<CallOutcome | null>(null);
   const [status, setStatus] = useState<LeadStatus>(lead.status === "NEW" || lead.status === "NO_ANSWER" ? "FOLLOW_UP" : lead.status);
-  const [followUp, setFollowUp] = useState("");
+  const [stepMode, setStepMode] = useState<StepMode>("plan");
+  const [step, setStep] = useState<NextStepDraft>(() => emptyNextStep(lead, myEmployeeId));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const win = useWindowDraft({
     form: "callLog",
     recordId: lead.id,
-    value: { outcome, status, followUp, note },
+    value: { outcome, status, stepMode, step, note },
     onRestore: (draft) => {
       setOutcome(draft.outcome);
       setStatus(draft.status);
-      setFollowUp(draft.followUp);
+      if (draft.stepMode) setStepMode(draft.stepMode);
+      if (draft.step) setStep(draft.step);
       setNote(draft.note);
     },
     onClose,
@@ -61,17 +79,36 @@ export function CallLogModal({
 
   const unreached = outcome ? isUnreached(outcome) : false;
   const autoDelay = retryDelayFor(lead.unreachedCount + 1);
+  const closes = outcome === "WRONG_NUMBER" || (outcome === "ANSWERED" && (status === "WON" || status === "LOST"));
+  const wantsStep = Boolean(outcome) && !closes;
+
+  function pickOutcome(next: CallOutcome) {
+    setOutcome(next);
+    // Not reached → the automatic callback by default; reached → choose the next step.
+    setStepMode(isUnreached(next) ? "auto" : "plan");
+  }
+
+  function pickStatus(next: LeadStatus) {
+    setStatus(next);
+    // "Meeting set" suggests a meeting as the next step.
+    if (next === "MEETING" && !isMeetingKind(actionKindOf(lists, step.typeId))) setStep((current) => ({ ...current, typeId: "MEETING_OFFICE" }));
+  }
 
   async function save() {
     if (!outcome) return;
+    const nextStep = wantsStep && stepMode === "plan" ? nextStepPayload(step) : null;
+    if (wantsStep && stepMode === "plan" && !nextStep) {
+      setError(t("leadAction.error.when"));
+      return;
+    }
     setBusy(true);
     setError("");
-    const followUpDate = fromLocalInputValue(followUp);
     const result = await logCallRequest(businessId, lead.id, {
       outcome,
       note,
       nextStatus: outcome === "ANSWERED" ? status : null,
-      followUpAt: followUpDate ? followUpDate.toISOString() : null,
+      actionId,
+      nextStep,
     });
     setBusy(false);
     if (!result.ok) {
@@ -96,7 +133,7 @@ export function CallLogModal({
                 <button
                   key={item}
                   type="button"
-                  onClick={() => setOutcome(item)}
+                  onClick={() => pickOutcome(item)}
                   className={`flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border px-2 py-3 text-sm font-medium transition ${
                     active
                       ? item === "ANSWERED"
@@ -122,7 +159,7 @@ export function CallLogModal({
                 <button
                   key={item}
                   type="button"
-                  onClick={() => setStatus(item)}
+                  onClick={() => pickStatus(item)}
                   className={`rounded-xl border px-3 py-2 text-sm transition ${
                     status === item
                       ? "border-[var(--brand-gold)] bg-[rgb(var(--brand-primary-rgb)/0.08)] font-semibold text-[var(--brand-primary)]"
@@ -136,35 +173,39 @@ export function CallLogModal({
           </Field>
         ) : null}
 
-        {unreached ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
-            {t("crm.autoCallback", { when: delayLabel(autoDelay, t) })}
-          </div>
-        ) : null}
 
-        {outcome && outcome !== "WRONG_NUMBER" && !(outcome === "ANSWERED" && (status === "WON" || status === "LOST")) ? (
-          <Field label={unreached ? t("crm.callbackOverride") : t("crm.followUpAt")}>
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-2">
-                {(["hour", "tomorrow", "twoDays", "week"] as const).map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => setFollowUp(toLocalInputValue(followUpPreset(preset)))}
-                    className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-200"
-                  >
-                    {t(`crm.preset.${preset}`)}
-                  </button>
-                ))}
-                {followUp ? (
-                  <button type="button" onClick={() => setFollowUp("")} className="rounded-lg px-2.5 py-1.5 text-xs text-slate-500 hover:bg-slate-50">
-                    {t("crm.clear")}
-                  </button>
-                ) : null}
-              </div>
-              <DateTimeField clearable value={followUp} onChange={setFollowUp} />
+        {wantsStep ? (
+          <section data-testid="call-next-step" className="rounded-2xl border border-[var(--brand-gold)]/40 bg-[rgb(var(--brand-primary-rgb)/0.04)] p-3">
+            <h3 className="mb-2 text-sm font-semibold text-slate-900">{t("leadAction.nextStep")}</h3>
+            <div className="mb-3 flex flex-wrap gap-2">
+              {(unreached ? (["auto", "plan", "none"] as const) : (["plan", "none"] as const)).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  data-testid={`call-step-${mode}`}
+                  onClick={() => setStepMode(mode)}
+                  className={`rounded-xl border px-3 py-1.5 text-sm transition ${
+                    stepMode === mode
+                      ? "border-[var(--brand-gold)] bg-white font-semibold text-[var(--brand-primary)]"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {mode === "auto" ? t("leadAction.autoCallback") : mode === "plan" ? t("leadAction.planStep") : t("leadAction.noFollowUp")}
+                </button>
+              ))}
             </div>
-          </Field>
+            {stepMode === "auto" && unreached ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                {t("crm.autoCallback", { when: delayLabel(autoDelay, t) })}
+              </p>
+            ) : null}
+            {stepMode === "plan" ? (
+              <NextStepFields draft={step} onChange={setStep} employees={employees} canAssign={canAssign} testId="call-step" />
+            ) : null}
+            {stepMode === "none" ? (
+              <p className="text-sm text-amber-700">{t("leadAction.noNextStepHint")}</p>
+            ) : null}
+          </section>
         ) : null}
 
         <Field label={t("common.note")}>

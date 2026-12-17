@@ -466,6 +466,8 @@ export function toMeeting(id: string, data: DocumentData): Meeting {
     createdBy,
     createdByUserId: createdBy,
     createdByEmployeeId: asNullableString(data.createdByEmployeeId),
+    leadId: asNullableString(data.leadId),
+    leadActionId: asNullableString(data.leadActionId),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };

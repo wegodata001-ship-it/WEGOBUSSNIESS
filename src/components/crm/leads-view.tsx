@@ -4,7 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlarmClock,
+  AlertTriangle,
+  BarChart3,
+  CalendarDays,
   CheckCircle2,
+  ClipboardList,
+  List,
   Clock,
   Flame,
   MessageCircle,
@@ -21,6 +26,11 @@ import { Field, GhostButton, Modal, ModalSection, PageHeader, PrimaryButton, inp
 import { CallLogModal } from "@/components/crm/call-log-modal";
 import { callOutcomeKey, LeadSourceBadge, LeadStatusBadge, leadSourceKey } from "@/components/crm/lead-badges";
 import { LeadDetailModal } from "@/components/crm/lead-detail-modal";
+import { LeadAgenda } from "@/components/crm/lead-agenda";
+import { LeadAnalyticsView } from "@/components/crm/lead-analytics";
+import { LeadDailySummary } from "@/components/crm/lead-daily-summary";
+import { LeadListSelect, LeadListTags, LeadListsProvider, listValueLabel, useLeadLists, useLeadListsState } from "@/components/crm/lead-lists";
+import { needsNextStep } from "@/lib/crm/lead-actions";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -40,6 +50,7 @@ import {
   isStaleNewLead,
   leadBucket,
   matchesLeadSearch,
+  matchesListFilter,
   needsCallNow,
   normalizePhone,
   whatsappNumber,
@@ -52,6 +63,13 @@ import { useWindowDraft } from "@/components/ui/use-window-draft";
 
 type Tab = "callNow" | "noAnswer" | "active" | "all" | "closed";
 const TABS: Tab[] = ["callNow", "noAnswer", "active", "all", "closed"];
+type PageView = "list" | "agenda" | "daily" | "analytics";
+const PAGE_VIEWS: Array<{ id: PageView; icon: typeof List }> = [
+  { id: "list", icon: List },
+  { id: "agenda", icon: CalendarDays },
+  { id: "daily", icon: ClipboardList },
+  { id: "analytics", icon: BarChart3 },
+];
 const REFRESH_MS = 60_000;
 
 export function LeadsView() {
@@ -72,7 +90,15 @@ export function LeadsView() {
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<LeadSource | "">("");
   const [assignee, setAssignee] = useState<string>("");
-  const [callLead, setCallLead] = useState<Lead | null>(null);
+  const [category, setCategory] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [callFor, setCallFor] = useState<{ lead: Lead; actionId: string | null } | null>(null);
+  const callLead = callFor?.lead ?? null;
+  const setCallLead = (lead: Lead | null, actionId: string | null = null) => setCallFor(lead ? { lead, actionId } : null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const listsState = useLeadListsState(allowed ? businessId : null);
+  const viewParam = searchParams.get("view");
+  const pageView: PageView = viewParam === "agenda" || viewParam === "daily" || viewParam === "analytics" ? viewParam : "list";
   const [creating, setCreating] = useState(false);
   const [meta, setMeta] = useState<MetaStatus | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -129,8 +155,10 @@ export function LeadsView() {
     if (source && lead.source !== source) return false;
     if (assignee === "none" && lead.assignedEmployeeId) return false;
     if (assignee && assignee !== "none" && lead.assignedEmployeeId !== assignee) return false;
+    if (!matchesListFilter(lead.categoryId, category)) return false;
+    if (!matchesListFilter(lead.industryId, industry)) return false;
     return true;
-  }), [assignee, leads, query, source]);
+  }), [assignee, category, industry, leads, query, source]);
 
   const byTab = useMemo(() => {
     const closed = filtered.filter((lead) => isClosedStatus(lead.status));
@@ -156,6 +184,19 @@ export function LeadsView() {
       wonMonth: leads.filter((lead) => lead.status === "WON" && (lead.updatedAt?.getTime() ?? 0) >= startOfMonth.getTime()).length,
     };
   }, [leads, now]);
+
+  function setPageView(next: PageView) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "list") params.delete("view");
+    else params.set("view", next);
+    const qs = params.toString();
+    router.replace(qs ? `/leads?${qs}` : "/leads", { scroll: false });
+  }
+
+  function changed() {
+    void load(true);
+    setRefreshKey((value) => value + 1);
+  }
 
   function openLead(id: string | null) {
     const params = new URLSearchParams(searchParams.toString());
@@ -186,6 +227,7 @@ export function LeadsView() {
   const rows = byTab[tab];
 
   return (
+    <LeadListsProvider value={listsState}>
     <div className="space-y-5">
       <PageHeader
         title={t("crm.title")}
@@ -215,6 +257,43 @@ export function LeadsView() {
       {syncMessage ? <p className="text-sm text-slate-600">{syncMessage}</p> : null}
       {loadError ? <p className="text-sm text-red-600">{t("crm.loadFailed")}</p> : null}
 
+      <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-[var(--line)] bg-white p-1 shadow-[var(--shadow)]" data-testid="leads-views">
+        {PAGE_VIEWS.map(({ id, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            data-testid={`leads-view-${id}`}
+            aria-pressed={pageView === id}
+            onClick={() => setPageView(id)}
+            className={`flex shrink-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm transition ${
+              pageView === id ? "brand-gold-bg font-semibold" : "text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            <Icon className="h-4 w-4" />
+            {t(`leadsPage.view.${id}` as MessageKey)}
+          </button>
+        ))}
+      </nav>
+
+      {pageView === "agenda" && businessId ? (
+        <LeadAgenda
+          businessId={businessId}
+          leads={leads}
+          employees={employees}
+          viewAll={access.viewAll}
+          canAssign={access.manage}
+          myEmployeeId={access.employeeId}
+          refreshKey={refreshKey}
+          onOpenLead={(id) => openLead(id)}
+          onLogCall={(lead, actionId) => setCallLead(lead, actionId)}
+          onChanged={() => void load(true)}
+        />
+      ) : null}
+      {pageView === "daily" && businessId ? <LeadDailySummary businessId={businessId} onOpenLead={(id) => openLead(id)} /> : null}
+      {pageView === "analytics" && businessId ? <LeadAnalyticsView businessId={businessId} employees={employees} onOpenLead={(id) => openLead(id)} /> : null}
+
+      {pageView === "list" ? (
+      <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat icon={Flame} tone="gold" label={t("crm.kpi.callNow")} value={stats.callNow} onClick={() => setTab("callNow")} />
         <Stat icon={PhoneMissed} tone="amber" label={t("crm.kpi.noAnswer")} value={stats.noAnswer} onClick={() => setTab("noAnswer")} />
@@ -262,7 +341,25 @@ export function LeadsView() {
                 {employees.map((item) => <option key={item.id} value={item.id}>{item.displayName}</option>)}
               </select>
             ) : null}
-            {query || source || assignee ? (
+            <LeadListSelect
+              list="categories"
+              value={category}
+              onChange={setCategory}
+              emptyLabel={t("leadList.allCategories")}
+              className={`${inputClass} h-10 w-auto`}
+              testId="filter-category"
+              filter
+            />
+            <LeadListSelect
+              list="industries"
+              value={industry}
+              onChange={setIndustry}
+              emptyLabel={t("leadList.allIndustries")}
+              className={`${inputClass} h-10 w-auto`}
+              testId="filter-industry"
+              filter
+            />
+            {query || source || assignee || category || industry ? (
               <button
                 type="button"
                 data-testid="leads-filters-clear"
@@ -270,6 +367,8 @@ export function LeadsView() {
                   setQuery("");
                   setSource("");
                   setAssignee("");
+                  setCategory("");
+                  setIndustry("");
                 }}
                 className="inline-flex h-10 items-center gap-1 rounded-xl px-3 text-sm font-medium text-[var(--brand-primary)] hover:bg-amber-50"
               >
@@ -301,15 +400,21 @@ export function LeadsView() {
           </div>
         )}
       </div>
+      </>
+      ) : null}
 
       {callLead && businessId ? (
         <CallLogModal
           businessId={businessId}
           lead={callLead}
+          actionId={callFor?.actionId ?? null}
+          employees={employees}
+          canAssign={access.manage}
+          myEmployeeId={access.employeeId}
           onClose={() => setCallLead(null)}
           onSaved={() => {
             setCallLead(null);
-            void load(true);
+            changed();
           }}
         />
       ) : null}
@@ -320,9 +425,10 @@ export function LeadsView() {
           leadId={openLeadId}
           employees={employees}
           canManage={access.manage}
+          myEmployeeId={access.employeeId}
           onClose={() => openLead(null)}
-          onChanged={() => void load(true)}
-          onLogCall={(lead) => setCallLead(lead)}
+          onChanged={changed}
+          onLogCall={(lead, actionId) => setCallLead(lead, actionId ?? null)}
         />
       ) : null}
 
@@ -334,12 +440,13 @@ export function LeadsView() {
           onClose={() => setCreating(false)}
           onCreated={(id) => {
             setCreating(false);
-            void load(true);
+            changed();
             openLead(id);
           }}
         />
       ) : null}
     </div>
+    </LeadListsProvider>
   );
 }
 
@@ -380,7 +487,7 @@ function Stat({
   );
 }
 
-function LeadRow({
+export function LeadRow({
   lead,
   now,
   assigneeName,
@@ -394,9 +501,12 @@ function LeadRow({
   onLogCall: () => void;
 }) {
   const { t } = useI18n();
+  const { lists } = useLeadLists();
   const bucket = leadBucket(lead, now);
   const stale = isStaleNewLead(lead, now);
   const overdue = bucket === "due";
+  const noNextStep = needsNextStep(lead);
+  const nextType = listValueLabel(t, lists, "actionTypes", lead.nextActionTypeId);
 
   return (
     <li className="flex flex-col gap-3 px-4 py-3.5 transition hover:bg-slate-50 md:flex-row md:items-center">
@@ -413,6 +523,13 @@ function LeadRow({
             <span className="truncate font-semibold text-slate-900">{lead.name || t("crm.noName")}</span>
             <LeadStatusBadge status={lead.status} />
             <LeadSourceBadge source={lead.source} platform={lead.metaPlatform} />
+            <LeadListTags categoryId={lead.categoryId} industryId={lead.industryId} />
+            {noNextStep ? (
+              <span data-testid="lead-no-next-step-tag" className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200/60">
+                <AlertTriangle className="h-3 w-3" />
+                {t("leadAction.noNextStep")}
+              </span>
+            ) : null}
           </span>
           <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
             {lead.phone ? <span dir="ltr">{lead.phone}</span> : null}
@@ -431,7 +548,7 @@ function LeadRow({
             {lead.nextFollowUpAt && !isClosedStatus(lead.status) ? (
               <span className={overdue ? "font-semibold text-red-600" : "text-violet-700"}>
                 {overdue ? <AlarmClock className="me-1 inline h-3 w-3" /> : <Clock className="me-1 inline h-3 w-3" />}
-                {overdue ? t("crm.callbackDue") : t("crm.callbackAt")} {dateTimeLabel(lead.nextFollowUpAt)}
+                {nextType ? `${nextType} · ` : overdue ? `${t("crm.callbackDue")} ` : `${t("crm.callbackAt")} `}{dateTimeLabel(lead.nextFollowUpAt)}
               </span>
             ) : null}
             {stale ? <span className="font-semibold text-red-600">{t("crm.waitingTooLong")}</span> : null}
@@ -490,7 +607,7 @@ function NewLeadModal({
   onCreated: (id: string) => void;
 }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState({ name: "", phone: "", email: "", interest: "", source: "PHONE" as LeadSource, assignedEmployeeId: "", notes: "" });
+  const [draft, setDraft] = useState({ name: "", phone: "", email: "", interest: "", source: "PHONE" as LeadSource, assignedEmployeeId: "", notes: "", categoryId: "", industryId: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const win = useWindowDraft({ form: "lead", recordId: "new", value: draft, onRestore: setDraft, onClose });
@@ -501,6 +618,8 @@ function NewLeadModal({
     const result = await createLeadRequest(businessId, {
       ...draft,
       assignedEmployeeId: draft.assignedEmployeeId || null,
+      categoryId: draft.categoryId || null,
+      industryId: draft.industryId || null,
     });
     setBusy(false);
     if (!result.ok) {
@@ -537,6 +656,12 @@ function NewLeadModal({
           <select className={inputClass} value={draft.source} onChange={(event) => setDraft({ ...draft, source: event.target.value as LeadSource })}>
             {LEAD_SOURCES.map((item) => <option key={item} value={item}>{t(leadSourceKey(item))}</option>)}
           </select>
+        </Field>
+        <Field label={t("leadList.category")}>
+          <LeadListSelect list="categories" value={draft.categoryId ?? ""} onChange={(value) => setDraft({ ...draft, categoryId: value })} testId="new-lead-category" />
+        </Field>
+        <Field label={t("leadList.industry")}>
+          <LeadListSelect list="industries" value={draft.industryId ?? ""} onChange={(value) => setDraft({ ...draft, industryId: value })} testId="new-lead-industry" />
         </Field>
         {canAssign ? (
           <Field label={t("crm.assignee")}>

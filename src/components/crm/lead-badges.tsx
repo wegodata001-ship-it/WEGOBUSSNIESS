@@ -55,3 +55,16 @@ export function LeadSourceBadge({ source, platform = "" }: { source: LeadSource;
     </span>
   );
 }
+
+/** Marks a meeting that was planned from a lead (meetings calendar). */
+export function LeadMeetingTag({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <span
+      data-testid="lead-meeting-tag"
+      className={`inline-flex shrink-0 items-center rounded-full bg-emerald-600 font-semibold text-white ${compact ? "px-1 text-[9px] leading-[13px]" : "px-2 py-0.5 text-[11px]"}`}
+    >
+      {t("leadAction.leadTag")}
+    </span>
+  );
+}

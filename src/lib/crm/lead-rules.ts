@@ -135,6 +135,13 @@ export function whatsappNumber(phone: string) {
   return normalized;
 }
 
+/** Category / industry filter: "" = all, "none" = leads without a value. */
+export function matchesListFilter(value: string | null, filter: string) {
+  if (!filter) return true;
+  if (filter === "none") return !value;
+  return value === filter;
+}
+
 export function matchesLeadSearch(lead: Pick<Lead, "name" | "phone" | "email" | "interest" | "campaignName">, query: string) {
   const value = query.trim().toLowerCase();
   if (!value) return true;
@@ -207,6 +214,10 @@ export function toLead(id: string, data: Record<string, unknown>): Lead {
     lastCallAt: toDate(data.lastCallAt),
     lastCallOutcome: data.lastCallOutcome ? oneOf<CallOutcome>(data.lastCallOutcome, CALL_OUTCOMES, "NO_ANSWER") : null,
     nextFollowUpAt: toDate(data.nextFollowUpAt),
+    nextActionId: nullableStr(data.nextActionId),
+    nextActionTypeId: nullableStr(data.nextActionTypeId),
+    categoryId: nullableStr(data.categoryId),
+    industryId: nullableStr(data.industryId),
     lostReason: str(data.lostReason),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -220,6 +231,9 @@ export function toLeadActivity(id: string, data: Record<string, unknown>): LeadA
     outcome: data.outcome ? oneOf<CallOutcome>(data.outcome, CALL_OUTCOMES, "NO_ANSWER") : null,
     status: data.status ? oneOf<LeadStatus>(data.status, LEAD_STATUSES, "NEW") : null,
     note: str(data.note),
+    actionId: nullableStr(data.actionId),
+    actionTypeId: nullableStr(data.actionTypeId),
+    actionAt: toDate(data.actionAt),
     byUserId: nullableStr(data.byUserId),
     byName: str(data.byName),
     createdAt: toDate(data.createdAt),
