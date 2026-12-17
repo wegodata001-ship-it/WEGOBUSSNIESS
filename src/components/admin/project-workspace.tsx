@@ -1,5 +1,6 @@
 "use client";
 
+import { ProjectAnalysisPanel } from "@/components/projects/project-analysis-panel";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -40,8 +41,9 @@ import { recordedMovements } from "@/lib/finance/summary";
 import { formatIls } from "@/lib/finance/money";
 import type { MessageKey } from "@/lib/i18n";
 
-const TABS: Array<{ id: "overview" | "tasks" | "hours" | "updates" | "documents" | "team" | "activity" | "finance" | "system"; key: MessageKey }> = [
+const TABS: Array<{ id: "overview" | "analysis" | "tasks" | "hours" | "updates" | "documents" | "team" | "activity" | "finance" | "system"; key: MessageKey }> = [
   { id: "overview", key: "projects.tabOverview" },
+  { id: "analysis", key: "projectAnalysis.tab" },
   { id: "tasks", key: "work.tabTasks" },
   { id: "hours", key: "projects.tabHours" },
   { id: "updates", key: "pc.tabUpdates" },
@@ -394,6 +396,10 @@ export function ProjectWorkspace() {
             onChanged={() => void reload({ silent: true })}
           />
         </SectionCard>
+      ) : null}
+
+      {tab === "analysis" && business?.id ? (
+        <ProjectAnalysisPanel businessId={business.id} projectId={project.id} employees={data.employees} />
       ) : null}
 
       {tab === "system" && business?.id ? (

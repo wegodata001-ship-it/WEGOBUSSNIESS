@@ -25,13 +25,15 @@ import { BUSINESS_ROLES } from "@/types/roles";
 import type { Employee } from "@/types/employee";
 import { useWindowDraft } from "@/components/ui/use-window-draft";
 import { confirmDelete } from "@/components/ui/confirm-delete";
+import { LeadListsSettings } from "@/components/crm/lead-lists-settings";
 
-type SettingsTab = "team" | "categories" | "statuses" | "mail" | "business";
+type SettingsTab = "team" | "categories" | "statuses" | "leads" | "mail" | "business";
 
 const TABS: Array<{ id: SettingsTab; key: MessageKey }> = [
   { id: "team", key: "nav.team" },
   { id: "categories", key: "settings.categories" },
   { id: "statuses", key: "settings.statuses" },
+  { id: "leads", key: "leadList.settingsTab" },
   { id: "mail", key: "settings.mailTab" },
   { id: "business", key: "settings.businessTab" },
 ];
@@ -90,10 +92,13 @@ export function SettingsControlView() {
   const canStatuses = canBiz || canCategories;
   // "סוגי משימות": owners and managers (the server checks the same).
   const canTaskTypes = owner || membership?.role === "MANAGER";
+  // Lead lists: whoever may manage leads (the server checks the same).
+  const canLeadLists = owner || membership?.role === "MANAGER" || permissions.includes("leads.manage");
   // "Attendance clock start": owners and managers only (the server checks the same).
   const canClockStart = owner || membership?.role === "MANAGER" || isSuperAdmin;
   const tabs = TABS.filter((tab) =>
     (tab.id !== "business" || canBiz || canClockStart)
+    && (tab.id !== "leads" || canLeadLists)
     && (tab.id !== "statuses" || canStatuses)
     && (tab.id !== "categories" || canCategories)
     && (tab.id !== "mail" || canBiz)
@@ -158,6 +163,15 @@ export function SettingsControlView() {
     setEmployeeDraft(next);
   }
 
+  // "/settings?tab=leads" opens a tab directly; a tab the user cannot see falls back to the first one.
+  const tabParam = searchParams.get("tab");
+  const visibleTabIds = tabs.map((item) => item.id).join(",");
+  useEffect(() => {
+    const ids = visibleTabIds.split(",") as SettingsTab[];
+    if (tabParam && ids.includes(tabParam as SettingsTab)) setTab(tabParam as SettingsTab);
+    else if (ids[0]) setTab((current) => (ids.includes(current) ? current : ids[0]));
+  }, [tabParam, visibleTabIds]);
+
   useEffect(() => {
     if (searchParams.get("new") === "employee" && canTeam) {
       setTab("team");
@@ -189,7 +203,7 @@ export function SettingsControlView() {
   const employees = useMemo(() => data.employees, [data.employees]);
 
   if (loading) return <Spinner label={t("common.loading")} />;
-  if (!canTeam && !canCategories && !canBiz) {
+  if (!canTeam && !canCategories && !canBiz && !canLeadLists) {
     return <EmptyState icon={Users} title={t("empty.noAccess")} />;
   }
 
@@ -539,6 +553,12 @@ export function SettingsControlView() {
       {tab === "statuses" && canStatuses && canTaskTypes && business?.id ? (
         <SectionCard title={t("taskTypes.title")}>
           <TaskTypesSettings businessId={business.id} />
+        </SectionCard>
+      ) : null}
+
+      {tab === "leads" && canLeadLists && business?.id ? (
+        <SectionCard title={t("leadList.settingsTitle")}>
+          <LeadListsSettings businessId={business.id} />
         </SectionCard>
       ) : null}
 

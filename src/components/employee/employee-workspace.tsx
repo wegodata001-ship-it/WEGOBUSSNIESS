@@ -57,6 +57,7 @@ import { finishTask } from "@/lib/tasks/actions";
 import type { Project } from "@/types/department";
 import { isPendingApproval, type Task, type TaskWriteStatus } from "@/types/task";
 import type { Meeting } from "@/types/meeting";
+import { MyLeadActionsToday } from "@/components/crm/my-lead-actions";
 import { confirmDelete } from "@/components/ui/confirm-delete";
 
 const STORE_KEY = "wego.employeeWorkspace";
@@ -222,6 +223,7 @@ export function EmployeeWorkspace() {
     };
   }, [reload]);
 
+  const canLeads = permissions.includes("leads.view") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canCreateTask = permissions.includes("tasks.create") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canCreateMeeting = permissions.includes("meetings.create") || permissions.includes("meetings.manage") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
   const canEditTeam = permissions.includes("tasks.edit") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER";
@@ -552,6 +554,8 @@ export function EmployeeWorkspace() {
           </div>
         ) : null}
       </div>
+
+      {canLeads && businessId ? <MyLeadActionsToday businessId={businessId} myEmployeeId={employeeId} /> : null}
 
       {mode === "board" ? (
         <div className="grid gap-5 xl:grid-cols-2">

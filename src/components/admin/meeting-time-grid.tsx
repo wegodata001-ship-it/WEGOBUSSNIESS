@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ClipboardCheck } from "lucide-react";
+import { LeadMeetingTag } from "@/components/crm/lead-badges";
 import {
   CALENDAR_HOUR_END,
   CALENDAR_HOUR_START,
@@ -353,6 +354,7 @@ export function MeetingTimeGrid({
       >
         <p className={`flex min-w-0 items-center gap-1 text-[11px] ${stacked ? "leading-[14px]" : "leading-4"}`}>
           {isTask ? <ClipboardCheck className="h-3 w-3 shrink-0" style={{ color: hex }} aria-hidden /> : null}
+          {event.leadId ? <LeadMeetingTag compact /> : null}
           <span className="shrink-0 font-semibold tabular-nums" dir="ltr">{live?.startTime ?? event.startTime}</span>
           {stacked ? null : <span className="shrink-0 opacity-70" aria-hidden>·</span>}
           {stacked ? null : <span className="min-w-0 truncate font-medium">{event.title}</span>}
@@ -561,7 +563,7 @@ export function MeetingTimeGrid({
                 <span className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-[4px]" style={calendarEventStyle(event.kind, hex)} />
                 <span className="min-w-0">
                   <span className="block tabular-nums text-slate-500" dir="ltr" style={{ textAlign: "end" }}>{timeRange(event.startTime, event.endTime)}</span>
-                  <span className="block font-semibold text-slate-900">{event.title}</span>
+                  <span className="flex items-center gap-1 font-semibold text-slate-900">{event.leadId ? <LeadMeetingTag compact /> : null}{event.title}</span>
                   <span className="block text-[11px] text-slate-500">
                     {event.kind === "task" ? t("schedule.task") : t("schedule.meeting")}
                     {event.people.length ? ` · ${event.people.map((id) => employeeName(employees, id)).join(", ")}` : ""}

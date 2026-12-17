@@ -29,6 +29,7 @@ export const businessCollections = {
   taskStatuses: "taskStatuses",
   movements: "movements",
   leads: "leads",
+  leadActions: "leadActions",
   workLogs: "workLogs",
   attendanceRequests: "attendanceRequests",
 } as const;
@@ -298,6 +299,18 @@ export function leadsPath(businessId: string) {
 
 export function leadDocPath(businessId: string, leadId: string) {
   return `${leadsPath(businessId)}/${leadId}`;
+}
+
+export function leadActionsPath(businessId: string) {
+  return businessScopedPath(businessId, businessCollections.leadActions);
+}
+
+export function leadActionDocPath(businessId: string, actionId: string) {
+  return `${leadActionsPath(businessId)}/${actionId}`;
+}
+
+export function leadListsDocPath(businessId: string) {
+  return businessSettingsDocPath(businessId, "leadLists");
 }
 
 export function leadActivityPath(businessId: string, leadId: string) {

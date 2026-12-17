@@ -58,6 +58,8 @@
     "test:mail-env": "npx tsx src/lib/mail/env.test.ts",
     "test:firestore-rules": "npx tsx src/lib/security/firestore-rules.regression.test.ts",
     "test:crm": "npx tsx src/lib/crm/lead-rules.test.ts && npx tsx src/lib/crm/meta.test.ts",
+    "test:leads-followup": "npx tsx --conditions=react-server src/lib/crm/lead-followup.test.ts",
+    "test:leads-clients-bi": "npx tsx --conditions=react-server src/lib/crm/leads-clients-bi.test.ts",
     "test:work-log": "npx tsx src/lib/work-log/rules.test.ts && npx tsx src/lib/work-log/entry-time.test.ts && npx tsx src/lib/work-log/add-all-tasks.test.ts && npx tsx src/lib/work-log/activity.test.ts",
     "test:project-hours": "npx tsx src/lib/work-log/project-hours.test.ts",
     "test:calendar-layout": "npx tsx src/lib/admin/calendar-layout.test.ts",

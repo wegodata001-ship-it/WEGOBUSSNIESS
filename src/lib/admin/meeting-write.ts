@@ -4,6 +4,7 @@ import { notifyEmployees } from "@/lib/admin/notify";
 import { actorCan, type ServerActor } from "@/lib/auth/server-actor";
 import { isDateOnly, isTimeOnly } from "@/lib/dates/format";
 import { DEFAULT_TIMEZONE } from "@/lib/env";
+import { syncLeadActionFromMeeting } from "@/lib/crm/lead-store";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { businessDocPath, employeeDocPath, meetingDocPath, meetingsPath, projectDocPath } from "@/lib/firebase/paths";
 
@@ -56,13 +57,19 @@ export async function upsertMeeting(input: {
   businessId: string;
   meetingId?: string;
   data: Record<string, unknown>;
+  /**
+   * Set only by the leads module, after it checked the actor may work the lead: the meeting is
+   * created / changed for the lead's action (no meetings permission needed, the actor is not
+   * added as a participant, and the change is not synced back to the action).
+   */
+  fromLead?: { leadId: string; leadActionId: string };
 }): Promise<MeetingWriteResult> {
-  const { actor, businessId, data } = input;
+  const { actor, businessId, data, fromLead } = input;
   const isUpdate = Boolean(input.meetingId);
   const db = getAdminDb();
   const now = new Date();
 
-  if (!isUpdate && !canCreateMeeting(actor)) {
+  if (!isUpdate && !fromLead && !canCreateMeeting(actor)) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
 
@@ -71,7 +78,7 @@ export async function upsertMeeting(input: {
     return { ok: false, error: "NOT_FOUND", status: 404 };
   }
   const existing = existingSnap?.data() ?? {};
-  if (isUpdate && !canEditMeetingDoc(actor, existing)) {
+  if (isUpdate && !(fromLead && existing.leadActionId === fromLead.leadActionId) && !canEditMeetingDoc(actor, existing)) {
     return { ok: false, error: "FORBIDDEN", status: 403 };
   }
 
@@ -102,7 +109,7 @@ export async function upsertMeeting(input: {
   const incoming = Array.isArray(data.participantIds)
     ? stringArray(data.participantIds)
     : stringArray(data.participantEmployeeIds);
-  const participants = actor.employeeId && !incoming.includes(actor.employeeId)
+  const participants = !fromLead && actor.employeeId && !incoming.includes(actor.employeeId)
     ? [...incoming, actor.employeeId]
     : incoming;
   for (const employeeId of participants) {
@@ -143,6 +150,9 @@ export async function upsertMeeting(input: {
     createdBy,
     createdByUserId: createdBy,
     createdByEmployeeId: createdByEmployeeId ?? null,
+    // A meeting planned from a lead stays linked to it (edits from the calendar keep the link).
+    leadId: fromLead?.leadId ?? (typeof existing.leadId === "string" ? existing.leadId : null),
+    leadActionId: fromLead?.leadActionId ?? (typeof existing.leadActionId === "string" ? existing.leadActionId : null),
     updatedAt: now,
   };
 
@@ -222,6 +232,18 @@ export async function upsertMeeting(input: {
     }
   }
 
+  if (isUpdate && !fromLead && payload.leadActionId) {
+    await syncLeadActionFromMeeting({
+      businessId,
+      actionId: payload.leadActionId,
+      startAt,
+      endAt: resolvedEndAt,
+      meetingStatus: status,
+      location: payload.location,
+      actor,
+    }).catch(() => undefined);
+  }
+
   await writeActivity({
     businessId,
     actorUserId: actor.uid,
@@ -252,6 +274,15 @@ export async function deleteMeetingDoc(input: {
     return { ok: false, error: "NOT_FOUND", status: 404 };
   }
   await ref.delete();
+  const leadActionId = snap.data()?.leadActionId;
+  if (typeof leadActionId === "string" && leadActionId) {
+    await syncLeadActionFromMeeting({
+      businessId: input.businessId,
+      actionId: leadActionId,
+      deleted: true,
+      actor: input.actor,
+    }).catch(() => undefined);
+  }
   await writeActivity({
     businessId: input.businessId,
     actorUserId: input.actor.uid,

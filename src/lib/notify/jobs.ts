@@ -1,6 +1,7 @@
 import { todayInTimeZone, shiftDateOnly } from "@/lib/dates/format";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { businessDocPath, collections, employeesPath, meetingsPath, tasksPath } from "@/lib/firebase/paths";
+import { businessDocPath, collections, employeesPath, leadActionsPath, leadDocPath, meetingsPath, tasksPath } from "@/lib/firebase/paths";
+import { actionReminderDue, toLeadAction } from "@/lib/crm/lead-actions";
 import { isCompletedTaskStatus } from "@/lib/admin/project-progress";
 import { isOverdue } from "@/lib/admin/time";
 import { isRepeating } from "@/lib/tasks/recurrence";
@@ -35,7 +36,7 @@ export async function runNotificationJobs(input?: { businessId?: string; forceMo
     ? [{ id: input.businessId }]
     : (await db.collection(collections.businesses).get()).docs.map((docSnap) => ({ id: docSnap.id }));
 
-  const summary = { businesses: 0, overdue: 0, upcoming: 0, today: 0, digest: 0, meetings: 0 };
+  const summary = { businesses: 0, overdue: 0, upcoming: 0, today: 0, digest: 0, meetings: 0, leadActions: 0 };
 
   for (const business of businesses) {
     const bizSnap = await db.doc(businessDocPath(business.id)).get();
@@ -55,6 +56,7 @@ export async function runNotificationJobs(input?: { businessId?: string; forceMo
     }
 
     summary.meetings += await sendMeetingReminders(business.id, timezone, settings.meetingReminderMinutes, settings.meetingReminderEmail);
+    summary.leadActions += await sendLeadActionReminders(business.id).catch(() => 0);
     summary.businesses += 1;
   }
 
@@ -215,6 +217,51 @@ async function sendAdminDigest(businessId: string, tasks: Task[], today: string,
     dedupeKey: `DAILY_DIGEST:admin:${today}`,
   });
   return 1;
+}
+
+/**
+ * Lead follow-up actions: a bell reminder to the owner 15 minutes before, and one notice when
+ * it was missed (time passed and not marked done). dedupeKey makes each one go out once.
+ */
+async function sendLeadActionReminders(businessId: string) {
+  const db = getAdminDb();
+  const now = new Date();
+  const snap = await db.collection(leadActionsPath(businessId))
+    .where("at", ">=", new Date(now.getTime() - 2 * 86_400_000))
+    .where("at", "<=", new Date(now.getTime() + 30 * 60_000))
+    .get();
+  let count = 0;
+  const leadNames = new Map<string, { name: string; owner: string | null }>();
+  for (const docSnap of snap.docs) {
+    const action = toLeadAction(docSnap.id, docSnap.data());
+    const due = actionReminderDue(action, now);
+    if (!due) continue;
+    if (!leadNames.has(action.leadId)) {
+      const lead = await db.doc(leadDocPath(businessId, action.leadId)).get();
+      const data = lead.data() ?? {};
+      leadNames.set(action.leadId, {
+        name: text(data.name) || text(data.phone),
+        owner: typeof data.assignedEmployeeId === "string" && data.assignedEmployeeId ? data.assignedEmployeeId : null,
+      });
+    }
+    const lead = leadNames.get(action.leadId)!;
+    const employeeId = action.assigneeEmployeeId ?? lead.owner;
+    if (!employeeId) continue;
+    await sendEmployeeNotification({
+      businessId,
+      type: due === "reminder" ? "lead.action.reminder" : "lead.action.missed",
+      title: due === "reminder" ? "תזכורת: פעולת המשך לליד בעוד 15 דקות" : "פעולת המשך לליד הוחמצה",
+      message: lead.name,
+      href: `/leads?leadId=${encodeURIComponent(action.leadId)}`,
+      entityType: "lead",
+      entityId: action.leadId,
+      employeeIds: [employeeId],
+      channels: { inApp: true, email: false },
+      dedupeKey: `LEAD_ACTION_${due === "reminder" ? "REMINDER" : "MISSED"}:${action.id}:${action.at?.toISOString() ?? ""}`,
+    });
+    count += 1;
+  }
+  return count;
 }
 
 async function sendMeetingReminders(businessId: string, timezone: string, minutesList: number[], email: boolean) {

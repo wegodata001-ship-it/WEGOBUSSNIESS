@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { ControlCenterDashboard } from "@/components/admin/control-center-dashboard";
 import { WorkLogShortcut } from "@/components/work-log/work-log-shortcut";
+import { MyLeadActionsToday } from "@/components/crm/my-lead-actions";
 import { TaskFormModal, emptyTaskDraft, taskDraftPayload, type TaskDraft } from "@/components/admin/task-form-modal";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -203,6 +204,12 @@ export function AdminDashboard() {
         onNewTask={() => setDraft(emptyTaskDraft(today))}
         extraActions={<WorkLogShortcut />}
       />
+
+      {business?.id && (permissions.includes("leads.view") || membership?.role === "BUSINESS_OWNER" || membership?.role === "MANAGER") ? (
+        <div className="mt-5">
+          <MyLeadActionsToday businessId={business.id} myEmployeeId={membership?.employeeId ?? null} />
+        </div>
+      ) : null}
 
       {toast ? (
         <div className="fixed bottom-24 start-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-sm text-white shadow-lg lg:bottom-8">

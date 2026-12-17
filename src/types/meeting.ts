@@ -41,6 +41,9 @@ export type Meeting = {
   createdBy: string;
   createdByUserId: string;
   createdByEmployeeId: string | null;
+  /** Set when the meeting was planned as a lead's follow-up action. */
+  leadId?: string | null;
+  leadActionId?: string | null;
   createdAt: Date | null;
   updatedAt: Date | null;
 };

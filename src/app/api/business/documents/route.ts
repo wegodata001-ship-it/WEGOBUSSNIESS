@@ -49,6 +49,7 @@ export async function POST(request: Request) {
     url: null,
     projectId: String(form.get("projectId") ?? "").trim() || null,
     clientName: String(form.get("clientName") ?? "").trim(),
+    clientId: /^[A-Za-z0-9_-]{1,128}$/.test(String(form.get("clientId") ?? "")) ? String(form.get("clientId")) : null,
     category: String(form.get("category") ?? "OTHER"),
     note: String(form.get("note") ?? "").trim(),
     uploadedByUserId: actor.uid,

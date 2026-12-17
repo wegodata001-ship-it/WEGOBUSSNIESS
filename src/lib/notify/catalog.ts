@@ -92,7 +92,7 @@ export function settingKeyFor(type: string, audience: NotifyAudience): string {
   }
   if (type === "task.added" || type === "task.assigned") return "task.assigned";
   if (type === "task.removed" || type === "task.updated") return "task.updated";
-  if (type === "task.reminder" || type === "employee.digest") return "task.reminder";
+  if (type === "task.reminder" || type === "employee.digest" || type.startsWith("lead.action.")) return "task.reminder";
   if (type === "task.overdue") return "task.overdue";
   if (type.startsWith("meeting.")) return "meeting.created";
   if (type === "task.mention") return "task.mention";

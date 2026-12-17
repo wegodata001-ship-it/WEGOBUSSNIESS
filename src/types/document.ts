@@ -20,6 +20,8 @@ export type BusinessDocument = {
   url: string | null;
   projectId: string | null;
   clientName: string;
+  /** Set when the client is known (quotes from a converted lead, newer uploads). */
+  clientId?: string | null;
   category: DocumentCategory;
   note: string;
   uploadedByUserId: string;

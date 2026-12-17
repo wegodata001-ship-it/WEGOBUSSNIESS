@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { EmployeeMultiSelect } from "@/components/admin/employee-multi-select";
+import { LeadMeetingTag } from "@/components/crm/lead-badges";
 import { ColorPicker } from "@/components/admin/form-chips";
 import { DatePicker, Field, GhostButton, Modal, ModalSection, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -227,6 +229,14 @@ export function MeetingQuickView({
   return (
     <Modal title={meeting.title} onClose={onClose}>
       <div className="space-y-4 text-sm">
+        {meeting.leadId ? (
+          <p className="flex flex-wrap items-center gap-2">
+            <LeadMeetingTag />
+            <Link href={`/leads?leadId=${encodeURIComponent(meeting.leadId)}`} className="text-sm font-medium text-[var(--brand-primary)] underline-offset-2 hover:underline" data-testid="meeting-open-lead">
+              {t("leadAction.openLead")}
+            </Link>
+          </p>
+        ) : null}
         {(() => {
           const when = formatMeetingWhen(meeting.date, meeting.startTime, meeting.endTime, locale);
           return (

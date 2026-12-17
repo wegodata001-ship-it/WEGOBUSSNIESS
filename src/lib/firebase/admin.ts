@@ -96,7 +96,20 @@ export function getAdminAuth(): Auth {
   return getAuth(getAdminApp());
 }
 
+/** In-memory database used by server tests only (never set in the app). */
+let testDb: Firestore | null = null;
+
+/**
+ * Tests only: route every getAdminDb() call to a fake, so server code can be tested without
+ * touching any real Firebase. Refused unless WEGO_TEST_FAKE_DB=1 is set by the test itself.
+ */
+export function setFakeAdminDbForTests(db: unknown) {
+  if (process.env.WEGO_TEST_FAKE_DB !== "1") throw new Error("setFakeAdminDbForTests is for tests only");
+  testDb = db as Firestore;
+}
+
 export function getAdminDb(): Firestore {
+  if (testDb) return testDb;
   return getFirestore(getAdminApp());
 }
 

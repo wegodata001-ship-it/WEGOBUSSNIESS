@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FileText } from "lucide-react";
 import { DocumentsView } from "@/components/admin/documents-view";
 import { Field, GhostButton, Modal, PageHeader, PrimaryButton, StatusBadge } from "@/components/admin/ui";
@@ -33,6 +33,10 @@ export function DocumentsHub() {
   const router = useRouter();
   const canManage = permissions.includes("documents.manage") || membership?.role === "BUSINESS_OWNER";
   const [tab, setTab] = useState<"docs" | "archive">("docs");
+  // Links from a project / client analysis open the file archive directly.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("view") === "archive") setTab("archive");
+  }, []);
   const [filter, setFilter] = useState("");
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<BusinessDocKind>("QUOTE");

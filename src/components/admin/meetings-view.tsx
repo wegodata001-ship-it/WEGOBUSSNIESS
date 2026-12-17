@@ -31,6 +31,7 @@ import type { Employee } from "@/types/employee";
 import type { Meeting } from "@/types/meeting";
 import type { Task } from "@/types/task";
 import { confirmDelete } from "@/components/ui/confirm-delete";
+import { LeadMeetingTag } from "@/components/crm/lead-badges";
 
 type CalendarView = "month" | "week" | "day" | "three" | "agenda";
 
@@ -780,6 +781,7 @@ function MonthGrid({
                         style={calendarEventStyle(event.kind, hex)}
                         data-kind={event.kind}
                       >
+                        {event.leadId ? <LeadMeetingTag compact /> : null}
                         <span className="shrink-0 font-semibold tabular-nums" dir="ltr">{event.startTime}</span>
                         <span className="min-w-0 truncate">{event.title}</span>
                       </button>
@@ -836,7 +838,7 @@ function AgendaList({
                 className={`flex w-full items-start justify-between rounded-xl border border-s-4 px-3 py-2 text-start hover:bg-slate-50 ${CALENDAR_COLOR_META[event.color].border}`}
               >
                 <div>
-                  <p className="font-medium">{event.title}</p>
+                  <p className="flex flex-wrap items-center gap-1.5 font-medium">{event.leadId ? <LeadMeetingTag /> : null}{event.title}</p>
                   <p className="text-xs text-slate-500">
                     <span dir="ltr">{event.startTime}{event.endTime ? `–${event.endTime}` : ""}</span>
                     {" · "}
