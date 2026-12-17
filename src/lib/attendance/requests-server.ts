@@ -21,6 +21,7 @@ import {
   attendanceRequestDocPath,
   attendanceRequestsPath,
   businessDocPath,
+  workLogsPath,
   employeeDocPath,
   workSessionsPath,
 } from "@/lib/firebase/paths";
@@ -31,6 +32,11 @@ import {
   type AttendanceRequestStatus,
   type Workplace,
 } from "@/types/work-hours";
+import { clockStartFor } from "@/lib/attendance/clock-start";
+import { readClockStarts } from "@/lib/attendance/clock-start-server";
+import { isBeforeClockStart } from "@/lib/attendance/task-days";
+import { entryMinutes, isBlankEntry, toWorkLog } from "@/lib/work-log/rules";
+import { readTaskSlots } from "@/lib/work-log/server";
 
 type Fail = { ok: false; error: string; status: number };
 const fail = (error: string, status: number): Fail => ({ ok: false, error, status });
@@ -205,7 +211,36 @@ export async function listAttendanceRequests(actor: ServerActor, params: URLSear
     .sort((left, right) => Number(right.status === "PENDING") - Number(left.status === "PENDING")
       || (right.createdAt?.getTime() ?? 0) - (left.createdAt?.getTime() ?? 0))
     .slice(0, LIST_LIMIT);
-  return { ok: true as const, requests, pendingCount: requests.filter((item) => item.status === "PENDING").length };
+  return {
+    ok: true as const,
+    requests,
+    pendingCount: requests.filter((item) => item.status === "PENDING").length,
+    countedFromTasks: all ? await requestsCountedFromTasks(db, actor.businessId, requests) : [],
+  };
+}
+
+/**
+ * Read-only: pending requests for days before the attendance clock start on which the employee
+ * already has tasks with hours or logged time — those days already count "by the tasks", so the
+ * manager sees a note (approving adds a shift, and the shift then decides the day: never twice).
+ */
+export async function requestsCountedFromTasks(db: Firestore, businessId: string, requests: AttendanceRequest[]): Promise<string[]> {
+  const starts = await readClockStarts(db, businessId);
+  const early = requests.filter((item) => item.status === "PENDING" && isBeforeClockStart(item.date, clockStartFor(starts, item.employeeId)));
+  if (!early.length) return [];
+  const dates = early.map((item) => item.date).sort();
+  const from = dates[0];
+  const to = dates[dates.length - 1];
+  const [slots, logsSnap] = await Promise.all([
+    readTaskSlots(db, businessId, from, to),
+    db.collection(workLogsPath(businessId)).where("date", ">=", from).where("date", "<=", to).get(),
+  ]);
+  const worked = new Set(slots.map((slot) => `${slot.employeeId}_${slot.date}`));
+  for (const docSnap of logsSnap.docs) {
+    const log = toWorkLog(docSnap.id, docSnap.data());
+    if (log.entries.some((entry) => !isBlankEntry(entry) && entryMinutes(entry) > 0)) worked.add(`${log.employeeId}_${log.date}`);
+  }
+  return early.filter((item) => worked.has(`${item.employeeId}_${item.date}`)).map((item) => item.id);
 }
 
 /** Approve (creates the shift, in the same transaction) or reject (with a note). */

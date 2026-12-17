@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   if (resolved.error) return resolved.error;
   const result = await listAttendanceRequests(resolved.actor, new URL(request.url).searchParams);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-  return NextResponse.json({ requests: result.requests.map(serializeAttendanceRequest), pendingCount: result.pendingCount });
+  return NextResponse.json({ requests: result.requests.map(serializeAttendanceRequest), pendingCount: result.pendingCount, countedFromTasks: result.countedFromTasks });
 }
 
 /**

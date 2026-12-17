@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Users, Tags } from "lucide-react";
 import { BusinessSettingsForm } from "@/components/admin/business-settings-form";
+import { ClockStartSettings } from "@/components/attendance/clock-start-settings";
+import { todayInTimeZone } from "@/lib/dates/format";
 import { NotificationSettingsPanel } from "@/components/admin/notification-settings";
 import { TaskStatusesSettings } from "@/components/admin/task-statuses-settings";
 import { TaskTypesSettings } from "@/components/tasks/task-type-field";
@@ -78,7 +80,7 @@ const EMPTY_EMPLOYEE: EmployeeDraft = {
 
 export function SettingsControlView() {
   const { t, locale } = useI18n();
-  const { business, permissions, membership } = useBusinessContext();
+  const { business, permissions, membership, isSuperAdmin } = useBusinessContext();
   const { refresh } = useAuth();
   const { data, loading, reload } = useBusinessCatalog(business?.id ?? null);
   const searchParams = useSearchParams();
@@ -92,8 +94,10 @@ export function SettingsControlView() {
   const canTaskTypes = owner || membership?.role === "MANAGER";
   // Lead lists: whoever may manage leads (the server checks the same).
   const canLeadLists = owner || membership?.role === "MANAGER" || permissions.includes("leads.manage");
+  // "Attendance clock start": owners and managers only (the server checks the same).
+  const canClockStart = owner || membership?.role === "MANAGER" || isSuperAdmin;
   const tabs = TABS.filter((tab) =>
-    (tab.id !== "business" || canBiz)
+    (tab.id !== "business" || canBiz || canClockStart)
     && (tab.id !== "leads" || canLeadLists)
     && (tab.id !== "statuses" || canStatuses)
     && (tab.id !== "categories" || canCategories)
@@ -658,6 +662,9 @@ export function SettingsControlView() {
             />
           </div>
         </SectionCard>
+      ) : null}
+      {tab === "business" && canClockStart && business?.id ? (
+        <ClockStartSettings businessId={business.id} today={todayInTimeZone(business.timezone)} />
       ) : null}
 
       {employeeDraft ? (

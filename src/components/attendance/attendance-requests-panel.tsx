@@ -44,6 +44,8 @@ export function AttendanceRequestsPanel({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkNotice, setBulkNotice] = useState("");
+  /** Pending requests for days already counted "by the tasks" (before the attendance clock start). */
+  const [countedFromTasks, setCountedFromTasks] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     const result = await fetchAttendanceRequests(businessId, "all");
@@ -54,6 +56,7 @@ export function AttendanceRequestsPanel({
     }
     setLoadError(false);
     setRequests(result.requests);
+    setCountedFromTasks(new Set(result.countedFromTasks));
     onPendingCount?.(result.pendingCount);
   }, [businessId, onPendingCount]);
 
@@ -222,6 +225,11 @@ export function AttendanceRequestsPanel({
                   </div>
                   <RequestStatusPill status={request.status} />
                 </div>
+                {request.status === "PENDING" && countedFromTasks.has(request.id) ? (
+                  <p className="mt-2 inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300" data-testid="request-counted-from-tasks">
+                    {t("attReq.countedFromTasks")}
+                  </p>
+                ) : null}
                 <p className="mt-2 whitespace-pre-wrap rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700">{request.reason}</p>
                 {request.createdAt ? (
                   <p className="mt-1 text-xs text-slate-500">

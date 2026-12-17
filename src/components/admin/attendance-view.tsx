@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { clockStartFor, type ClockStarts } from "@/lib/attendance/clock-start";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AttendanceCard } from "@/components/admin/attendance-card";
 import { AttendanceGapReport } from "@/components/admin/attendance-gap-report";
@@ -8,6 +9,8 @@ import { AttendanceRequestsPanel } from "@/components/attendance/attendance-requ
 import { fetchAttendanceRequests } from "@/lib/attendance/requests-client";
 import { isManualShift } from "@/lib/attendance/manual-request";
 import { previousMonthRange, rangeSummary } from "@/lib/attendance/range-summary";
+import { buildDayRows, type DayRow } from "@/lib/attendance/day-report";
+import { FromTasksTag } from "@/components/attendance/from-tasks-tag";
 import { AttendanceRangeSummary } from "@/components/attendance/attendance-range-summary";
 import { fetchOwnLogs, fetchTeamLogs } from "@/lib/work-log/client";
 import type { WorkLogEntry } from "@/types/work-log";
@@ -24,6 +27,7 @@ import {
   attendanceStatusLabel,
   formatDurationForExport,
   formatDurationWords,
+  formatHoursMinutes,
   sessionMinutes,
 } from "@/lib/admin/attendance";
 import { employeeName, useBusinessCatalog } from "@/lib/admin/catalog";
@@ -64,11 +68,12 @@ export function AttendanceView() {
   const [tab, setTab] = useState<"sheet" | "gaps" | "requests">(() => (searchParams.get("tab") === "requests" ? "requests" : "sheet"));
   const [pendingCount, setPendingCount] = useState(0);
   /** Work-log days in the chosen range — for "days with a log but no clock-in" (null = not available). */
-  const [loadedLogs, setLoadedLogs] = useState<{ key: string; logs: Array<{ employeeId: string; date: string; entries: WorkLogEntry[] }>; taskSlots: TaskSlot[] } | null>(null);
+  const [loadedLogs, setLoadedLogs] = useState<{ key: string; logs: Array<{ employeeId: string; date: string; entries: WorkLogEntry[] }>; taskSlots: TaskSlot[]; clockStarts: ClockStarts | null } | null>(null);
   const rangeKey = `${from}|${to}`;
   // Only logs of the range on screen count (never the previous range's while the new one loads).
   const rangeLogs = loadedLogs?.key === rangeKey ? loadedLogs.logs : null;
-  const rangeTaskSlots = loadedLogs?.key === rangeKey ? loadedLogs.taskSlots : [];
+  const rangeTaskSlots = useMemo(() => (loadedLogs?.key === rangeKey ? loadedLogs.taskSlots : []), [loadedLogs, rangeKey]);
+  const clockStarts = loadedLogs?.clockStarts ?? null;
   const onPendingCount = useCallback((count: number) => setPendingCount(count), []);
   const businessIdForCount = business?.id ?? null;
   useEffect(() => {
@@ -88,7 +93,7 @@ export function AttendanceView() {
     void load.then((result) => {
       if (!alive) return;
       setLoadedLogs(result.ok
-        ? { key: `${from}|${to}`, logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })), taskSlots: result.taskSlots }
+        ? { key: `${from}|${to}`, logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })), taskSlots: result.taskSlots, clockStarts: result.clockStarts }
         : null);
     });
     return () => {
@@ -127,6 +132,34 @@ export function AttendanceView() {
     });
   }, [data.employees, data.sessions, employeeId, from, myEmployeeId, search, status, to, viewAll]);
 
+  // Days before the attendance clock start, counted "by the tasks" (computed, never stored).
+  const taskDayRows = useMemo(() => {
+    if (!rangeLogs || !clockStarts || status === "OPEN") return [];
+    const scopeEmployee = employeeId || (!viewAll ? myEmployeeId ?? "" : "");
+    return buildDayRows({
+      sessions: viewAll ? data.sessions : data.sessions.filter((item) => item.employeeId === myEmployeeId),
+      logs: rangeLogs,
+      taskSlots: rangeTaskSlots,
+      clockStarts,
+      from,
+      to,
+      employeeId: scopeEmployee || undefined,
+    }).filter((row) => {
+      if (!row.fromTasks) return false;
+      const employee = data.employees.find((item) => item.id === row.employeeId);
+      return !search || Boolean(employee?.displayName.toLowerCase().includes(search.trim().toLowerCase()));
+    });
+  }, [clockStarts, data.employees, data.sessions, employeeId, from, myEmployeeId, rangeLogs, rangeTaskSlots, search, status, to, viewAll]);
+
+  const tableRows = useMemo(() => {
+    const items: Array<{ kind: "shift"; date: string; order: number; session: WorkSession } | { kind: "tasks"; date: string; order: number; row: DayRow }> = [
+      ...records.map((session, order) => ({ kind: "shift" as const, date: session.date, order, session })),
+      ...taskDayRows.map((row, order) => ({ kind: "tasks" as const, date: row.date, order: records.length + order, row })),
+    ];
+    return items.sort((left, right) => right.date.localeCompare(left.date) || left.order - right.order);
+  }, [records, taskDayRows]);
+  const [openTaskDay, setOpenTaskDay] = useState<string | null>(null);
+
   if (loading) return <Spinner label={t("common.loading")} />;
   if (!business?.id) return null;
   const businessId = business.id;
@@ -154,6 +187,7 @@ export function AttendanceView() {
       sessions: viewAll ? data.sessions : data.sessions.filter((item) => item.employeeId === myEmployeeId),
       logs: rangeLogs ?? [],
       taskSlots: rangeTaskSlots,
+      clockStarts,
       from,
       to,
       employeeId: selectedEmployee || undefined,
@@ -183,17 +217,32 @@ export function AttendanceView() {
   }
 
   function exportCsv() {
-    const header = [t("attendance.employee"), t("attendance.date"), t("attendance.in"), t("attendance.out"), t("attendance.total"), t("attendance.status"), t("attendance.note")];
+    const header = [t("attendance.employee"), t("attendance.date"), t("attendance.in"), t("attendance.out"), t("attendance.total"), t("attendance.status"), t("attendance.note"), t("hoursReport.colSource")];
     const lines = [header];
-    const groups = new Map<string, WorkSession[]>();
-    for (const row of records) {
-      const list = groups.get(row.employeeId) ?? [];
-      list.push(row);
-      groups.set(row.employeeId, list);
+    const groups = new Map<string, typeof tableRows>();
+    for (const item of tableRows) {
+      const id = item.kind === "shift" ? item.session.employeeId : item.row.employeeId;
+      groups.set(id, [...(groups.get(id) ?? []), item]);
     }
     for (const [id, rows] of groups) {
       let total = 0;
-      for (const session of rows) {
+      for (const item of rows) {
+        if (item.kind === "tasks") {
+          // A "by the tasks" day: its hours are the union of task and log times.
+          total += item.row.attendanceMinutes;
+          lines.push([
+            employeeName(data.employees, id),
+            item.row.date,
+            item.row.taskDayStart ?? "—",
+            item.row.taskDayEnd ?? "—",
+            formatDurationForExport(item.row.attendanceMinutes, wordsLocale),
+            "",
+            "",
+            t("hoursReport.fromTasks"),
+          ]);
+          continue;
+        }
+        const session = item.session;
         const minutes = sessionMinutes(session);
         total += minutes;
         lines.push([
@@ -204,9 +253,10 @@ export function AttendanceView() {
           formatDurationForExport(minutes, wordsLocale),
           attendanceStatusLabel(session.status, wordsLocale),
           session.note ?? "",
+          isManualShift(session) ? t("hoursReport.manual") : t("hoursReport.sourceClock"),
         ]);
       }
-      lines.push([employeeName(data.employees, id), "", "", t("attendance.total"), formatDurationForExport(total, wordsLocale), "", ""]);
+      lines.push([employeeName(data.employees, id), "", "", t("attendance.total"), formatDurationForExport(total, wordsLocale), "", "", ""]);
     }
     const blob = new Blob([`\uFEFF${lines.map((row) => row.map(csvEscape).join(",")).join("\n")}`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -318,6 +368,8 @@ export function AttendanceView() {
         logsLoaded={Boolean(rangeLogs)}
         hoursReportHref={hoursReportHref}
         formatMinutes={formatMinutes}
+        clockStart={selectedEmployee ? clockStartFor(clockStarts, selectedEmployee) : null}
+        clockStartName={selectedEmployee && selectedEmployee !== myEmployeeId ? employeeName(data.employees, selectedEmployee) : undefined}
       />
 
       <FilterBar
@@ -381,7 +433,40 @@ export function AttendanceView() {
             </tr>
           </thead>
           <tbody>
-            {records.map((session) => (
+            {tableRows.map((item) => item.kind === "tasks" ? (
+              <Fragment key={`tasks-${item.row.key}`}>
+                <tr
+                  className="cursor-pointer border-t border-slate-100 hover:bg-slate-50"
+                  tabIndex={0}
+                  aria-expanded={openTaskDay === item.row.key}
+                  onClick={() => setOpenTaskDay(openTaskDay === item.row.key ? null : item.row.key)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setOpenTaskDay(openTaskDay === item.row.key ? null : item.row.key);
+                    }
+                  }}
+                  data-testid="attendance-task-day-row"
+                >
+                  <td className="px-3 py-2">{employeeName(data.employees, item.row.employeeId)}</td>
+                  <td className="px-3 py-2">{item.row.date}</td>
+                  <td className="px-3 py-2 tabular-nums">{item.row.taskDayStart ?? "—"}</td>
+                  <td className="px-3 py-2 tabular-nums">{item.row.taskDayEnd ?? "—"}</td>
+                  <td className="px-3 py-2">{formatMinutes(item.row.attendanceMinutes)}</td>
+                  <td className="px-3 py-2"><FromTasksTag /></td>
+                  <td className="px-3 py-2">—</td>
+                  <td className="px-3 py-2">—</td>
+                  {canManage ? <td className="px-3 py-2" /> : null}
+                </tr>
+                {openTaskDay === item.row.key ? (
+                  <tr className="bg-slate-50/60">
+                    <td colSpan={canManage ? 9 : 8} className="px-3 pb-3"><TaskDayDetails row={item.row} /></td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            ) : (() => {
+              const session = item.session;
+              return (
               <tr key={session.id} className="border-t border-slate-100">
                 <td className="px-3 py-2">{employeeName(data.employees, session.employeeId)}</td>
                 <td className="px-3 py-2">{session.date}</td>
@@ -417,13 +502,43 @@ export function AttendanceView() {
                   </td>
                 ) : null}
               </tr>
-            ))}
+              );
+            })())}
           </tbody>
         </table>
       </div>
 
       <div className="grid gap-3 md:hidden">
-        {records.map((session) => (
+        {tableRows.map((item) => item.kind === "tasks" ? (
+          <div key={`tasks-${item.row.key}`} className="rounded-2xl border border-[#E2E8F0] bg-white p-4" data-testid="attendance-task-day-card">
+            <button
+              type="button"
+              aria-expanded={openTaskDay === item.row.key}
+              onClick={() => setOpenTaskDay(openTaskDay === item.row.key ? null : item.row.key)}
+              className="w-full text-start"
+            >
+              <p className="flex flex-wrap items-center justify-between gap-2 font-semibold text-[#0F172A]">
+                {employeeName(data.employees, item.row.employeeId)}
+                <FromTasksTag />
+              </p>
+              <p className="text-xs text-[#64748B]">{item.row.date}</p>
+              <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-xs text-[#64748B]">{t("attendance.in")}</p>
+                  <p className="font-medium tabular-nums">{item.row.taskDayStart ?? "—"}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-[#64748B]">{t("attendance.out")}</p>
+                  <p className="font-medium tabular-nums">{item.row.taskDayEnd ?? "—"}</p>
+                </div>
+              </div>
+              <p className="mt-3 text-sm">{t("attendance.total")}: {formatDurationWords(item.row.attendanceMinutes, wordsLocale)}</p>
+            </button>
+            {openTaskDay === item.row.key ? <div className="mt-3 border-t border-[var(--line)] pt-3"><TaskDayDetails row={item.row} /></div> : null}
+          </div>
+        ) : (() => {
+          const session = item.session;
+          return (
           <button
             key={session.id}
             type="button"
@@ -459,7 +574,8 @@ export function AttendanceView() {
               {isManualShift(session) ? <ManualTag /> : null}
             </p>
           </button>
-        ))}
+          );
+        })())}
       </div>
 
       </>
@@ -490,6 +606,42 @@ export function AttendanceView() {
             </PrimaryButton>
           </div>
         </Modal>
+      ) : null}
+    </div>
+  );
+}
+
+/** A "by the tasks" day opened: the tasks and logged rows its hours come from. */
+function TaskDayDetails({ row }: { row: DayRow }) {
+  const { t } = useI18n();
+  return (
+    <div className="space-y-2 pt-1 text-xs" data-testid="attendance-task-day-details">
+      <p className="text-sky-800 dark:text-sky-200">{t("hoursReport.fromTasksHint")}</p>
+      {row.taskSlots.length ? (
+        <div>
+          <p className="mb-1 font-semibold text-slate-600">{t("hoursReport.taskRows")}</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {row.taskSlots.map((slot) => (
+              <li key={slot.taskId} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-[var(--line)] bg-white px-2.5 py-1 text-slate-700">
+                <span className="shrink-0 tabular-nums" dir="ltr">{slot.startTime}–{slot.endTime}</span>
+                <span className="min-w-0 truncate">{slot.title || t("attReq.bulkUntitled")}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {row.entries.length ? (
+        <div>
+          <p className="mb-1 font-semibold text-slate-600">{t("hoursReport.logRows")}</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {row.entries.map((entry) => (
+              <li key={entry.id} className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-[var(--line)] bg-white px-2.5 py-1 text-slate-700">
+                <span className="shrink-0 tabular-nums" dir="ltr">{entry.startTime || entry.endTime ? `${entry.startTime ?? ""}–${entry.endTime ?? ""}` : formatHoursMinutes(entry.minutes)}</span>
+                <span className="min-w-0 truncate">{entry.taskTitle || entry.description || entry.projectName || entry.clientName || "—"}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );
