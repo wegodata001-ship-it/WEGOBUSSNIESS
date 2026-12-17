@@ -1,5 +1,6 @@
 import { workDate } from "@/lib/admin/work-date";
 import { formatDateDisplay } from "@/lib/admin/meeting-time";
+import { presetRange, taskInDateRange } from "@/lib/tasks/task-sort-range";
 import type { Task } from "@/types/task";
 
 /** YYYY-MM from a date-only string, or null. */
@@ -16,39 +17,23 @@ export function taskWorkDateLabel(task: Pick<Task, "scheduledDate" | "startDate"
 /**
  * Date / month filters for the tasks control center.
  * All active filters combine with AND.
- * - Exact: dateFrom set, dateTo empty → match that day
- * - Range: both set → inclusive [from, to]
- * - Month: YYYY-MM prefix match on workDate
+ * - Only dateFrom → that day onward; only dateTo → up to and including that day
+ * - Both → inclusive [from, to]; "to" before "from" → invalid, not filtered (the page shows a note)
+ * - Month: the task's day falls in that month
+ * A repeating task matches when one of its days falls inside. No date → out when any filter is set.
  */
 export function taskMatchesDateFilters(
-  task: Pick<Task, "scheduledDate" | "startDate" | "dueDate">,
+  task: Pick<Task, "scheduledDate" | "startDate" | "dueDate"> & Partial<Pick<Task, "repeat">>,
   filters: {
     dateFrom?: string;
     dateTo?: string;
     monthYear?: string;
   },
 ) {
-  const date = workDate(task);
-  const from = filters.dateFrom?.trim() || "";
-  const to = filters.dateTo?.trim() || "";
   const month = filters.monthYear?.trim() || "";
-
-  if (!from && !to && !month) return true;
-  if (!date) return false;
-
-  if (month) {
-    if (yearMonthOf(date) !== month) return false;
+  if (month && /^\d{4}-\d{2}$/.test(month)) {
+    const range = presetRange("month", `${month}-01`);
+    if (!taskInDateRange(task, range.from, range.to)) return false;
   }
-
-  if (from && !to) {
-    if (date !== from) return false;
-  } else if (!from && to) {
-    if (date !== to) return false;
-  } else if (from && to) {
-    const lo = from <= to ? from : to;
-    const hi = from <= to ? to : from;
-    if (date < lo || date > hi) return false;
-  }
-
-  return true;
+  return taskInDateRange(task, filters.dateFrom, filters.dateTo);
 }

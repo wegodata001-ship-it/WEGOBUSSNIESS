@@ -54,6 +54,8 @@
     "test:time-overdue": "npx tsx src/lib/admin/time-overdue.test.ts",
     "test:project-progress": "npx tsx src/lib/admin/project-progress.test.ts",
     "test:task-date-filter": "npx tsx src/lib/admin/task-date-filter.test.ts",
+    "test:tasks-sort-range": "npx tsx src/lib/tasks/task-sort-range.test.ts && npx tsx src/lib/admin/task-date-filter.test.ts && npx tsx src/lib/admin/dashboard-deeplink.test.ts",
+    "test:tasks-sort-range-ui": "playwright test tests/ui/tasks-sort-range.spec.ts --project=desktop --project=iphone-14",
     "test:password-reset": "npx tsx src/lib/auth/password-reset.test.ts",
     "test:mail-env": "npx tsx src/lib/mail/env.test.ts",
     "test:firestore-rules": "npx tsx src/lib/security/firestore-rules.regression.test.ts",
