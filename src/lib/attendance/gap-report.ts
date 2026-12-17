@@ -1,6 +1,6 @@
 import { attendanceGap } from "@/lib/work-log/rules";
 import { dayShifts, dayWorkplaces } from "@/lib/attendance/workplace";
-import type { TaskSlot } from "@/lib/attendance/task-days";
+import { isBeforeClockStart, type TaskSlot } from "@/lib/attendance/task-days";
 import type { Workplace, WorkSession, WorkSessionGeo } from "@/types/work-hours";
 
 export type GapRow = {
@@ -21,6 +21,8 @@ export type GapRow = {
   noClockIn: boolean;
   /** A shift of the day was added from an approved completion request. */
   manual: boolean;
+  /** Before the clock start, no shift: counted as a work day "by the tasks" — not "without clock-in". */
+  fromTasks: boolean;
 };
 
 type LogLike = { employeeId: string; date: string; totalMinutes: number };
@@ -36,6 +38,7 @@ export function buildGapRows(input: {
   sessions: WorkSession[];
   employeeId?: string;
   taskSlots?: TaskSlot[];
+  clockStart?: string | null;
 }): GapRow[] {
   const keys = new Set<string>(Object.keys(input.attendance));
   const tasksByDay = new Map<string, number>();
@@ -60,6 +63,9 @@ export function buildGapRows(input: {
     const day = input.attendance[key];
     const attendanceMinutes = day?.minutes ?? 0;
     const reportedMinutes = log?.totalMinutes ?? 0;
+    const worked = reportedMinutes > 0 || tasksByDay.has(key);
+    const noShift = attendanceMinutes === 0 && !day?.open;
+    const fromTasks = worked && noShift && isBeforeClockStart(date, input.clockStart);
     const { gap, flagged } = attendanceGap(reportedMinutes, attendanceMinutes);
     const shifts = dayShifts(input.sessions, employeeId, date);
     const { places, geo } = dayWorkplaces(shifts);
@@ -72,12 +78,14 @@ export function buildGapRows(input: {
       hasLog: Boolean(log),
       open: Boolean(day?.open),
       gap,
-      flagged,
+      // No attendance to compare with on a "by the tasks" day.
+      flagged: fromTasks ? false : flagged,
       places,
       geo,
       taskCount: tasksByDay.get(key) ?? 0,
-      noClockIn: (reportedMinutes > 0 || tasksByDay.has(key)) && attendanceMinutes === 0 && !day?.open,
+      noClockIn: worked && noShift && !fromTasks,
       manual: shifts.some((shift) => shift.source === "MANUAL_REQUEST"),
+      fromTasks,
     });
   }
   return rows.sort((left, right) => right.date.localeCompare(left.date) || left.employeeId.localeCompare(right.employeeId));

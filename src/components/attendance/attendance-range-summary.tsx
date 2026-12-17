@@ -76,7 +76,13 @@ export function AttendanceRangeSummary({
           </p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
             <Card label={t("attendance.rangeHours")} range={rangeLabel} value={formatMinutes(summary.minutes)} testId="summary-hours" />
-            <Card label={t("attendance.workDays")} range={rangeLabel} value={summary.workDays} testId="summary-work-days" />
+            <Card
+              label={t("attendance.workDays")}
+              range={rangeLabel}
+              value={summary.workDays}
+              testId="summary-work-days"
+              note={summary.taskDays ? t("attendance.fromTasksOf", { count: String(summary.taskDays) }) : undefined}
+            />
             <Card label={t("attendance.avgHours")} range={rangeLabel} value={formatMinutes(summary.avgMinutes)} testId="summary-avg" />
           </div>
           {logsLoaded ? (
@@ -95,12 +101,13 @@ export function AttendanceRangeSummary({
   );
 }
 
-function Card({ label, range, value, testId }: { label: string; range: string; value: string | number; testId: string }) {
+function Card({ label, range, value, testId, note }: { label: string; range: string; value: string | number; testId: string; note?: string }) {
   return (
     <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3" data-testid={testId}>
       <p className="text-xs text-[#64748B]">{label}</p>
       <p className="text-[11px] text-[#64748B]"><bdi dir="ltr" className="whitespace-nowrap">{range}</bdi></p>
       <p className="mt-1 text-xl font-semibold text-[#0F172A]">{value}</p>
+      {note ? <p className="text-[11px] text-sky-700 dark:text-sky-300" data-testid={`${testId}-from-tasks`}>{note}</p> : null}
     </div>
   );
 }

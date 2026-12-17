@@ -52,6 +52,7 @@ import { sanitizeClientTypes, type ClientType } from "@/lib/clients/client-types
 import { isDoneOn, isRepeating, occursOn, sanitizeOccurrenceDone, sanitizeRepeat } from "@/lib/tasks/recurrence";
 import type { WorkLog, WorkLogEntry, WorkLogStatus } from "@/types/work-log";
 import { taskSlotsInRange, type TaskForSlots, type TaskSlot } from "@/lib/attendance/task-days";
+import { readClockStart } from "@/lib/attendance/clock-start-server";
 
 type Failure = { ok: false; error: string; status: number; log?: WorkLog | null; problems?: Array<{ id: string; problem: EntryProblem }> };
 const fail = (error: string, status: number, extra: Partial<Failure> = {}): Failure => ({ ok: false, error, status, ...extra });
@@ -263,7 +264,7 @@ export async function readTaskSlots(db: Firestore, businessId: string, from: str
   const snap = await db.collection(tasksPath(businessId)).select(
     "title", "status", "deletedAt", "projectId", "startTime", "endTime", "occurrenceTimes", "repeat",
     "scheduledDate", "startDate", "dueDate", "assigneeId", "assigneeEmployeeId", "collaboratorIds",
-    "assigneeEmployeeIds", "participantIds",
+    "assigneeEmployeeIds", "participantIds", "createdByEmployeeId",
   ).get();
   const str = (value: unknown) => (typeof value === "string" ? value : null);
   const ids = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
@@ -287,6 +288,7 @@ export async function readTaskSlots(db: Firestore, businessId: string, from: str
       collaboratorIds: ids(data.collaboratorIds),
       assigneeEmployeeIds: ids(data.assigneeEmployeeIds),
       participantIds: ids(data.participantIds),
+      createdByEmployeeId: str(data.createdByEmployeeId),
     };
   });
   return taskSlotsInRange(tasks, { from, to, employeeId });
@@ -307,8 +309,11 @@ export async function listOwnLogs(actor: ServerActor, params: URLSearchParams) {
     .map((docSnap) => toWorkLog(docSnap.id, docSnap.data()))
     .filter((log) => log.date >= from && log.date <= to)
     .sort((left, right) => right.date.localeCompare(left.date));
-  const taskSlots = await readTaskSlots(db, actor.businessId, from, to, actor.employeeId);
-  return { ok: true as const, today, from, to, logs, taskSlots };
+  const [taskSlots, clock] = await Promise.all([
+    readTaskSlots(db, actor.businessId, from, to, actor.employeeId),
+    readClockStart(db, actor.businessId),
+  ]);
+  return { ok: true as const, today, from, to, logs, taskSlots, clockStart: clock.clockStart };
 }
 
 type SaveInput = {
@@ -728,6 +733,8 @@ export async function listLogs(actor: ServerActor, params: URLSearchParams) {
     attendance,
     reviewCount,
     taskSlots: await readTaskSlots(db, actor.businessId, from, to),
+    // Days before this are counted "by the tasks" (read-only, nothing is written for them).
+    clockStart: (await readClockStart(db, actor.businessId)).clockStart,
   };
 }
 

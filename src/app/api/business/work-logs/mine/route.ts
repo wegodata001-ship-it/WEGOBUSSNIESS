@@ -9,5 +9,5 @@ export async function GET(request: Request) {
   if (resolved.error) return resolved.error;
   const result = await listOwnLogs(resolved.actor, new URL(request.url).searchParams);
   if (!result.ok) return failureResponse(result);
-  return NextResponse.json({ today: result.today, from: result.from, to: result.to, logs: result.logs.map(serializeForClient), taskSlots: result.taskSlots });
+  return NextResponse.json({ today: result.today, from: result.from, to: result.to, logs: result.logs.map(serializeForClient), taskSlots: result.taskSlots, clockStart: result.clockStart });
 }

@@ -36,6 +36,8 @@ export type TaskForSlots = {
   collaboratorIds?: string[] | null;
   assigneeEmployeeIds?: string[] | null;
   participantIds?: string[] | null;
+  /** Counts as the doer only when nobody else is on the task. */
+  createdByEmployeeId?: string | null;
 };
 
 const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -76,7 +78,10 @@ export function taskSlotsInRange(
   const slots: TaskSlot[] = [];
   for (const task of tasks) {
     if (task.deletedAt || SKIPPED_STATUSES.has(String(task.status ?? ""))) continue;
-    const people = taskPeople(task).filter((id) => !range.employeeId || id === range.employeeId);
+    const doers = taskPeople(task);
+    // A task nobody was put on was done by the one who opened it.
+    if (!doers.length && task.createdByEmployeeId) doers.push(task.createdByEmployeeId);
+    const people = doers.filter((id) => !range.employeeId || id === range.employeeId);
     if (!people.length) continue;
     const first = task.scheduledDate || task.startDate || task.dueDate || null;
     const days: string[] = [];
@@ -136,4 +141,73 @@ export function suggestedShift(input: {
     .filter((value): value is string => typeof value === "string" && CLOCK.test(value))
     .sort();
   return { startTime: starts[0] ?? "", endTime: ends.at(-1) ?? "" };
+}
+
+function toClock(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** Overlapping (or touching) [start, end) intervals joined into one; sorted by start. */
+export function mergeIntervals(intervals: Array<[number, number]>): Array<[number, number]> {
+  const sorted = intervals
+    .filter(([start, end]) => end > start)
+    .map(([start, end]): [number, number] => [start, end])
+    .sort((left, right) => left[0] - right[0] || left[1] - right[1]);
+  const merged: Array<[number, number]> = [];
+  for (const [start, end] of sorted) {
+    const last = merged.at(-1);
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
+}
+
+type EntryLike = { timeMode?: string | null; startTime: string | null; endTime: string | null; minutes?: number | null };
+
+/** A logged row on the day's clock: a range, or a start with a typed duration. Null when it has no clock time. */
+function entryInterval(entry: EntryLike): [number, number] | null {
+  const start = entry.startTime ? clockMinutes(entry.startTime) : null;
+  if (start === null) return null;
+  const end = entry.endTime ? clockMinutes(entry.endTime) : null;
+  if (end !== null && end > start) return [start, end];
+  const minutes = typeof entry.minutes === "number" && Number.isFinite(entry.minutes) ? Math.round(entry.minutes) : 0;
+  if (entry.timeMode !== "RANGE" && minutes > 0) return [start, Math.min(24 * 60, start + minutes)];
+  return null;
+}
+
+/**
+ * Hours of a day worked "by the tasks": the union of the day's task hours and logged rows on the
+ * clock — overlapping time counted once (not "first start to last end"). Logged rows with only a
+ * duration (no clock time) count only when nothing on the day is on the clock: they can't be
+ * placed, and might repeat a task's time.
+ */
+export function taskDayHours(input: { slots: Array<{ startTime: string; endTime: string }>; entries: EntryLike[] }) {
+  const intervals: Array<[number, number]> = [];
+  for (const slot of input.slots) {
+    const start = clockMinutes(slot.startTime);
+    const end = clockMinutes(slot.endTime);
+    if (start !== null && end !== null && end > start) intervals.push([start, end]);
+  }
+  for (const entry of input.entries) {
+    const interval = entryInterval(entry);
+    if (interval) intervals.push(interval);
+  }
+  const merged = mergeIntervals(intervals);
+  if (!merged.length) {
+    const loose = input.entries.reduce(
+      (sum, entry) => sum + (typeof entry.minutes === "number" && Number.isFinite(entry.minutes) && entry.minutes > 0 ? Math.round(entry.minutes) : 0),
+      0,
+    );
+    return { minutes: Math.min(24 * 60, loose), startTime: null as string | null, endTime: null as string | null };
+  }
+  return {
+    minutes: merged.reduce((sum, [start, end]) => sum + end - start, 0),
+    startTime: toClock(merged[0][0]) as string | null,
+    endTime: toClock(merged.at(-1)![1]) as string | null,
+  };
+}
+
+/** Days before the business's attendance clock start are counted from tasks and the work log. */
+export function isBeforeClockStart(date: string, clockStart: string | null | undefined) {
+  return Boolean(clockStart) && DATE.test(clockStart!) && date < clockStart!;
 }

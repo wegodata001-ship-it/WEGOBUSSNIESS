@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, Clock3, FilePlus2, ListChecks, NotebookPen, UserCheck } from "lucide-react";
 import { BulkCompletionModal } from "@/components/attendance/bulk-completion-modal";
+import { FromTasksTag } from "@/components/attendance/from-tasks-tag";
 import type { TaskSlot } from "@/lib/attendance/task-days";
 import { PageHeader, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { WorkplaceBadge } from "@/components/admin/workplace-badge";
@@ -29,8 +30,8 @@ import type { AttendanceRequest } from "@/types/work-hours";
 import type { WorkLogEntry } from "@/types/work-log";
 
 type LogDay = { employeeId: string; date: string; entries: WorkLogEntry[] };
-type LoadedDays = { logs: LogDay[]; taskSlots: TaskSlot[] };
-const NO_DAYS: LoadedDays = { logs: [], taskSlots: [] };
+type LoadedDays = { logs: LogDay[]; taskSlots: TaskSlot[]; clockStart: string | null };
+const NO_DAYS: LoadedDays = { logs: [], taskSlots: [], clockStart: null };
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -85,6 +86,7 @@ export function HoursView() {
     return {
       logs: result.logs.map((log) => ({ employeeId: log.employeeId, date: log.date, entries: log.entries })),
       taskSlots: result.taskSlots,
+      clockStart: result.clockStart,
     };
   }, [businessId, viewAll]);
 
@@ -141,12 +143,12 @@ export function HoursView() {
   const scopeEmployee = employeeId || (viewAll ? undefined : myEmployeeId ?? undefined);
 
   const rows = useMemo(
-    () => buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, from, to, employeeId: scopeEmployee, projectId: projectId || undefined, now }),
+    () => buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, clockStart: loaded.clockStart, from, to, employeeId: scopeEmployee, projectId: projectId || undefined, now }),
     [from, loaded, now, projectId, scopeEmployee, scopedSessions, to],
   );
 
   const cards = useMemo(() => {
-    const totals = (rangeFrom: string) => periodTotals(buildDayRows({ sessions: scopedSessions, logs: cardLoaded.logs, taskSlots: cardLoaded.taskSlots, from: rangeFrom, to: today, employeeId: scopeEmployee, now }));
+    const totals = (rangeFrom: string) => periodTotals(buildDayRows({ sessions: scopedSessions, logs: cardLoaded.logs, taskSlots: cardLoaded.taskSlots, clockStart: cardLoaded.clockStart, from: rangeFrom, to: today, employeeId: scopeEmployee, now }));
     return [
       { key: "today", label: t("hours.todayTotal"), ...totals(today) },
       { key: "week", label: t("attendance.week"), ...totals(weekStart) },
@@ -156,9 +158,10 @@ export function HoursView() {
 
   const pendingDates = useMemo(() => new Set(requests.filter((item) => item.status === "PENDING").map((item) => item.date)), [requests]);
   // "Complete attendance from tasks": my own days in the range with work and no clock-in, not already asked for.
+  // Only from the attendance clock start on — earlier days already count "by the tasks".
   const bulkDays = useMemo(() => {
     if (!myEmployeeId) return [];
-    return buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, from, to, employeeId: myEmployeeId, now })
+    return buildDayRows({ sessions: scopedSessions, logs: loaded.logs, taskSlots: loaded.taskSlots, clockStart: loaded.clockStart, from, to, employeeId: myEmployeeId, now })
       .filter((row) => row.noClockIn && !pendingDates.has(row.date))
       .sort((left, right) => left.date.localeCompare(right.date));
   }, [from, loaded, myEmployeeId, now, pendingDates, scopedSessions, to]);
@@ -177,6 +180,7 @@ export function HoursView() {
   }
 
   function attendanceText(row: DayRow) {
+    if (row.fromTasks) return row.taskDayStart && row.taskDayEnd ? `${row.taskDayStart}–${row.taskDayEnd}` : formatHoursMinutes(row.attendanceMinutes);
     if (!row.shifts.length) return "";
     if (row.shifts.length === 1) {
       const shift = row.shifts[0];
@@ -189,9 +193,16 @@ export function HoursView() {
     return row.places.map((place) => `${t(`attendance.workplace.${place.workplace}` as MessageKey)}${place.clientName ? ` · ${place.clientName}` : ""}`).join(" / ");
   }
 
+  function sourceText(row: DayRow) {
+    if (row.source === "TASKS") return t("hoursReport.fromTasks");
+    if (row.source === "MANUAL") return t("hoursReport.manual");
+    if (row.source === "CLOCK") return t("hoursReport.sourceClock");
+    return "";
+  }
+
   function exportCsv() {
     if (!viewAll) return;
-    const header = [t("hoursReport.colDate"), t("common.employee"), t("hoursReport.colAttendance"), t("hoursReport.colReported"), t("hoursReport.colGap"), t("hoursReport.colPlace"), ""];
+    const header = [t("hoursReport.colDate"), t("common.employee"), t("hoursReport.colAttendance"), t("hoursReport.colReported"), t("hoursReport.colGap"), t("hoursReport.colPlace"), t("hoursReport.colSource"), ""];
     const lines = [header, ...rows.map((row) => [
       row.date,
       employeeName(data.employees, row.employeeId),
@@ -199,6 +210,7 @@ export function HoursView() {
       formatDurationForExport(row.reportedMinutes, wordsLocale),
       row.gap ? gapLabel(row.gap.gap) : "",
       placeText(row),
+      sourceText(row),
       [row.noClockIn ? t("hoursReport.noClockIn") : "", row.manual ? t("hoursReport.manual") : ""].filter(Boolean).join(" · "),
     ])];
     const blob = new Blob([`﻿${lines.map((line) => line.map(csvEscape).join(",")).join("\n")}`], { type: "text/csv;charset=utf-8" });
@@ -226,6 +238,7 @@ export function HoursView() {
         {row.manual ? (
           <span className="inline-flex rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{t("hoursReport.manual")}</span>
         ) : null}
+        {row.fromTasks ? <FromTasksTag /> : null}
         {row.noClockIn && mine ? (
           pendingDates.has(row.date) ? (
             <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">{t("hoursReport.pending")}</span>
@@ -395,7 +408,12 @@ export function HoursView() {
                           </td>
                           {showEmployee ? <td className="py-2.5">{employeeName(data.employees, row.employeeId)}</td> : null}
                           <td className="py-2.5">
-                            {row.shifts.length ? (
+                            {row.fromTasks ? (
+                              <>
+                                <span className="tabular-nums" dir="ltr">{attendanceText(row)}</span>
+                                {row.taskDayStart ? <span className="block text-xs tabular-nums text-slate-500" dir="ltr">{formatHoursMinutes(row.attendanceMinutes)}</span> : null}
+                              </>
+                            ) : row.shifts.length ? (
                               <>
                                 <span className="tabular-nums" dir="ltr">{attendanceText(row)}</span>
                                 {row.shifts.length > 1 ? <span className="ms-1.5 text-xs text-slate-500">{t("hoursReport.shifts", { count: String(row.shifts.length) })}</span> : null}
@@ -450,7 +468,8 @@ export function HoursView() {
                       <span className="mt-2 grid grid-cols-2 gap-2 text-sm">
                         <span>
                           <span className="block text-xs text-slate-500">{t("hoursReport.colAttendance")}</span>
-                          <span className="block font-medium tabular-nums" dir="ltr">{row.shifts.length ? formatHoursMinutes(row.attendanceMinutes) : "—"}</span>
+                          <span className="block font-medium tabular-nums" dir="ltr">{row.shifts.length || row.fromTasks ? formatHoursMinutes(row.attendanceMinutes) : "—"}</span>
+                          {row.fromTasks && row.taskDayStart ? <span className="block text-xs text-slate-500" dir="ltr">{attendanceText(row)}</span> : null}
                           {row.shifts.length ? (
                             <span className="block text-xs text-slate-500">
                               {row.shifts.length > 1 ? t("hoursReport.shifts", { count: String(row.shifts.length) }) : <span dir="ltr">{attendanceText(row)}</span>}
@@ -527,6 +546,11 @@ function DayDetails({ row }: { row: DayRow }) {
   const { t } = useI18n();
   return (
     <div className="space-y-3 pt-1" data-testid="hours-day-details">
+      {row.fromTasks ? (
+        <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-800 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-200" data-testid="hours-day-from-tasks">
+          {t("hoursReport.fromTasksHint")} <span className="font-semibold tabular-nums" dir="ltr">{formatHoursMinutes(row.attendanceMinutes)}</span>
+        </p>
+      ) : null}
       {row.shifts.length ? (
         <div>
           <p className="mb-1 text-xs font-semibold text-slate-600">{t("hoursReport.shiftsTitle")}</p>

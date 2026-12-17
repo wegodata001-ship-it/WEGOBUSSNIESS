@@ -1,6 +1,7 @@
 "use client";
 
 import type { TaskSlot } from "@/lib/attendance/task-days";
+import { FromTasksTag } from "@/components/attendance/from-tasks-tag";
 import { Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { GhostButton, inputClass } from "@/components/admin/ui";
@@ -27,9 +28,10 @@ function csvEscape(value: string) {
 /** "Work without clock-in" / "completed manually" next to a day. */
 function DayTags({ row }: { row: GapRow }) {
   const { t } = useI18n();
-  if (!row.noClockIn && !row.manual) return null;
+  if (!row.noClockIn && !row.manual && !row.fromTasks) return null;
   return (
     <span className="mt-1 flex flex-wrap gap-1">
+      {row.fromTasks ? <FromTasksTag /> : null}
       {row.noClockIn ? <span className="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{t("hoursReport.noClockIn")}</span> : null}
       {row.manual ? <span className="inline-flex rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{t("hoursReport.manual")}</span> : null}
     </span>
@@ -52,7 +54,7 @@ export function AttendanceGapReport({
   const [from, setFrom] = useState(defaultFrom);
   const [to, setTo] = useState(today);
   const [employeeId, setEmployeeId] = useState("");
-  const [data, setData] = useState<{ logs: WorkLog[]; attendance: Record<string, DayAttendance>; taskSlots: TaskSlot[] } | null>(null);
+  const [data, setData] = useState<{ logs: WorkLog[]; attendance: Record<string, DayAttendance>; taskSlots: TaskSlot[]; clockStart: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -72,7 +74,7 @@ export function AttendanceGapReport({
         setError(result.error === "RANGE_TOO_LONG" ? t("attendance.gaps.rangeTooLong") : t("attendance.gaps.loadFailed"));
         return;
       }
-      setData({ logs: result.logs, attendance: result.attendance, taskSlots: result.taskSlots });
+      setData({ logs: result.logs, attendance: result.attendance, taskSlots: result.taskSlots, clockStart: result.clockStart });
     });
     return () => {
       alive = false;
@@ -80,7 +82,7 @@ export function AttendanceGapReport({
   }, [businessId, from, t, to]);
 
   const rows = useMemo<GapRow[]>(
-    () => (data ? buildGapRows({ logs: data.logs, attendance: data.attendance, sessions, employeeId: employeeId || undefined, taskSlots: data.taskSlots }) : []),
+    () => (data ? buildGapRows({ logs: data.logs, attendance: data.attendance, sessions, employeeId: employeeId || undefined, taskSlots: data.taskSlots, clockStart: data.clockStart }) : []),
     [data, employeeId, sessions],
   );
   const flaggedCount = rows.filter((row) => row.flagged).length;
@@ -107,10 +109,10 @@ export function AttendanceGapReport({
       row.date,
       clockMinutes(row.attendanceMinutes),
       row.hasLog ? clockMinutes(row.reportedMinutes) : "",
-      gapLabel(row.gap),
+      row.fromTasks ? "" : gapLabel(row.gap),
       placeText(row),
       mapLink(row.geo) ?? "",
-      [row.noClockIn ? t("hoursReport.noClockIn") : "", row.manual ? t("hoursReport.manual") : ""].filter(Boolean).join(" · "),
+      [row.noClockIn ? t("hoursReport.noClockIn") : "", row.manual ? t("hoursReport.manual") : "", row.fromTasks ? t("hoursReport.fromTasks") : ""].filter(Boolean).join(" · "),
     ])];
     const blob = new Blob([`﻿${lines.map((line) => line.map(csvEscape).join(",")).join("\n")}`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -200,7 +202,7 @@ export function AttendanceGapReport({
                       <td className="px-3 py-2 tabular-nums">
                         {row.hasLog ? <span dir="ltr">{clockMinutes(row.reportedMinutes)}</span> : <span className="text-slate-400">{t("attendance.gaps.noLog")}</span>}
                       </td>
-                      <td className="px-3 py-2 font-semibold"><GapValue gap={row.gap} flagged={row.flagged} /></td>
+                      <td className="px-3 py-2 font-semibold">{row.fromTasks ? "—" : <GapValue gap={row.gap} flagged={row.flagged} />}</td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">
                           {row.places.length
@@ -223,7 +225,7 @@ export function AttendanceGapReport({
                       <p className="text-xs tabular-nums text-slate-500" dir="ltr">{row.date}</p>
                       <DayTags row={row} />
                     </div>
-                    <span className="text-lg font-semibold"><GapValue gap={row.gap} flagged={row.flagged} /></span>
+                    <span className="text-lg font-semibold">{row.fromTasks ? "—" : <GapValue gap={row.gap} flagged={row.flagged} />}</span>
                   </div>
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
                     <div>

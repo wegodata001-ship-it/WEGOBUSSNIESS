@@ -16,5 +16,6 @@ export async function GET(request: Request) {
     logs: result.logs.map(serializeForClient),
     attendance: result.attendance,
     taskSlots: result.taskSlots,
+    clockStart: result.clockStart,
   });
 }

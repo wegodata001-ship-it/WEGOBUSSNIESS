@@ -1,5 +1,5 @@
 import { attendanceGap, entryMinutes, entryTargetLabel } from "@/lib/work-log/rules";
-import type { TaskSlot } from "@/lib/attendance/task-days";
+import { isBeforeClockStart, taskDayHours, type TaskSlot } from "@/lib/attendance/task-days";
 import type { Workplace } from "@/types/work-hours";
 import type { WorkLog, WorkLogEntry } from "@/types/work-log";
 
@@ -15,8 +15,13 @@ export type TeamRow = {
   open: boolean;
   places: DayPlace[];
   topWork: Array<{ label: string; minutes: number }>;
-  /** Days with logged time or tasks with hours, and no attendance at all ("work without clock-in"). */
+  /**
+   * Days with logged time or tasks with hours, and no attendance at all ("work without clock-in"),
+   * from the clock start on — earlier days count "by the tasks".
+   */
   noClockInDates: string[];
+  /** Days before the clock start without a shift, counted "by the tasks" (their hours are in attendance). */
+  taskDayDates: string[];
 };
 
 /** Sunday of the date's week (the business week starts on Sunday). */
@@ -44,8 +49,12 @@ export function workTeamRows(input: {
   filtered?: boolean;
   /** Tasks with hours per employee and day; their days count as work without clock-in. */
   taskSlots?: TaskSlot[];
+  /** Business attendance clock start: shift-less days before it are never "without clock-in". */
+  clockStart?: string | null;
 }): TeamRow[] {
   const rows = new Map<string, { reported: number; days: Set<string>; work: Map<string, number>; reportedByDay: Map<string, number> }>();
+  const entriesByDay = new Map<string, WorkLogEntry[]>();
+  const slotsByDay = new Map<string, TaskSlot[]>();
   const ensure = (employeeId: string) => {
     const existing = rows.get(employeeId);
     if (existing) return existing;
@@ -58,6 +67,8 @@ export function workTeamRows(input: {
     if (input.employeeId && log.employeeId !== input.employeeId) continue;
     const row = ensure(log.employeeId);
     row.days.add(log.date);
+    const dayKey = `${log.employeeId}_${log.date}`;
+    entriesByDay.set(dayKey, [...(entriesByDay.get(dayKey) ?? []), ...entries]);
     for (const entry of entries) {
       const minutes = entryMinutes(entry);
       row.reported += minutes;
@@ -73,6 +84,8 @@ export function workTeamRows(input: {
       if (slot.date < input.from || slot.date > input.to) continue;
       if (input.employeeId && slot.employeeId !== input.employeeId) continue;
       ensure(slot.employeeId);
+      const dayKey = `${slot.employeeId}_${slot.date}`;
+      slotsByDay.set(dayKey, [...(slotsByDay.get(dayKey) ?? []), slot]);
       taskDays.set(slot.employeeId, (taskDays.get(slot.employeeId) ?? new Set<string>()).add(slot.date));
     }
     for (const key of Object.keys(input.attendance)) {
@@ -99,6 +112,22 @@ export function workTeamRows(input: {
           places.push({ workplace: day.workplace, workplaceClientName: day.workplaceClientName });
         }
       }
+      const workedDates = input.filtered ? [] : [...new Set([
+        ...[...row.reportedByDay.entries()].filter(([, minutes]) => minutes > 0).map(([date]) => date),
+        ...(taskDays.get(employeeId) ?? []),
+      ])]
+        .filter((date) => {
+          const day = input.attendance[`${employeeId}_${date}`];
+          return !day?.minutes && !day?.open;
+        })
+        .sort();
+      // Before the clock start these days count "by the tasks": their hours (task and log times
+      // joined, overlaps once) go into attendance, so the gap does not flag them.
+      const taskDayDates = workedDates.filter((date) => isBeforeClockStart(date, input.clockStart));
+      for (const date of taskDayDates) {
+        const key = `${employeeId}_${date}`;
+        attendance += taskDayHours({ slots: slotsByDay.get(key) ?? [], entries: entriesByDay.get(key) ?? [] }).minutes;
+      }
       return {
         employeeId,
         attendance,
@@ -106,15 +135,8 @@ export function workTeamRows(input: {
         gap: input.filtered ? null : attendanceGap(row.reported, attendance),
         open,
         places,
-        noClockInDates: input.filtered ? [] : [...new Set([
-          ...[...row.reportedByDay.entries()].filter(([, minutes]) => minutes > 0).map(([date]) => date),
-          ...(taskDays.get(employeeId) ?? []),
-        ])]
-          .filter((date) => {
-            const day = input.attendance[`${employeeId}_${date}`];
-            return !day?.minutes && !day?.open;
-          })
-          .sort(),
+        noClockInDates: workedDates.filter((date) => !isBeforeClockStart(date, input.clockStart)),
+        taskDayDates,
         topWork: [...row.work.entries()]
           .map(([label, minutes]) => ({ label, minutes }))
           .sort((a, b) => b.minutes - a.minutes)
