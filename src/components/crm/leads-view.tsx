@@ -198,10 +198,12 @@ export function LeadsView() {
     setRefreshKey((value) => value + 1);
   }
 
-  function openLead(id: string | null) {
+  function openLead(id: string | null, convert = false) {
     const params = new URLSearchParams(searchParams.toString());
     if (id) params.set("leadId", id);
     else params.delete("leadId");
+    if (id && convert) params.set("convert", "1");
+    else params.delete("convert");
     const qs = params.toString();
     router.replace(qs ? `/leads?${qs}` : "/leads", { scroll: false });
   }
@@ -285,12 +287,13 @@ export function LeadsView() {
           myEmployeeId={access.employeeId}
           refreshKey={refreshKey}
           onOpenLead={(id) => openLead(id)}
+          onConvertLead={access.manage ? (id) => openLead(id, true) : undefined}
           onLogCall={(lead, actionId) => setCallLead(lead, actionId)}
           onChanged={() => void load(true)}
         />
       ) : null}
-      {pageView === "daily" && businessId ? <LeadDailySummary businessId={businessId} onOpenLead={(id) => openLead(id)} /> : null}
-      {pageView === "analytics" && businessId ? <LeadAnalyticsView businessId={businessId} employees={employees} onOpenLead={(id) => openLead(id)} /> : null}
+      {pageView === "daily" && businessId ? <LeadDailySummary businessId={businessId} employees={employees} onOpenLead={(id) => openLead(id)} /> : null}
+      {pageView === "analytics" && businessId ? <LeadAnalyticsView businessId={businessId} employees={employees} viewAll={access.viewAll} canAssign={access.manage} myEmployeeId={access.employeeId} onChanged={() => void load(true)} onOpenLead={(id) => openLead(id)} /> : null}
 
       {pageView === "list" ? (
       <>
@@ -423,6 +426,7 @@ export function LeadsView() {
         <LeadDetailModal
           businessId={businessId}
           leadId={openLeadId}
+          autoConvert={searchParams.get("convert") === "1"}
           employees={employees}
           canManage={access.manage}
           myEmployeeId={access.employeeId}

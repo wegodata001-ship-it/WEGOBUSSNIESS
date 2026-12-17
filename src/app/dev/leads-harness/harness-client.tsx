@@ -76,7 +76,7 @@ export function LeadsHarnessClient() {
             onChanged={() => setSaved((value) => value + 1)}
           />
         ) : null}
-        {panel === "daily" ? <LeadDailySummary businessId="harness" onOpenLead={setOpenLead} /> : null}
+        {panel === "daily" ? <LeadDailySummary businessId="harness" employees={EMPLOYEES} onOpenLead={setOpenLead} /> : null}
         {panel === "analytics" ? <LeadAnalyticsView businessId="harness" employees={EMPLOYEES} onOpenLead={setOpenLead} /> : null}
         {panel === "settings" ? <LeadListsSettings businessId="harness" /> : null}
 

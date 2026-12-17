@@ -77,6 +77,7 @@ class FakeSnapshot {
   get id() { return this.ref.id; }
   get exists() { return this.value !== undefined; }
   data() { return this.value ? clone(this.value) : undefined; }
+  get(field: string) { return this.value?.[field]; }
 }
 
 class FakeDocRef {
@@ -115,6 +116,11 @@ class FakeQuery {
   }
   limit(count: number) {
     return new FakeQuery(this.db, this.path, this.filters, this.order, count);
+  }
+  /** Field projection: the fake returns whole documents (the code reads only the named fields). */
+  select(...fields: string[]) {
+    void fields;
+    return this;
   }
   async get() {
     let rows = this.db.childrenOf(this.path).filter(({ data }) => this.filters.every(([field, op, value]) => matches(data[field], op, value)));

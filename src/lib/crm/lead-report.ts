@@ -2,7 +2,9 @@
  * Daily summary and lead-handling analysis — pure functions over leads, their activity
  * and their follow-up actions. The server feeds them; tests call them directly.
  */
+import { dateTimeInZone } from "@/lib/admin/meeting-time";
 import { shiftDateOnly } from "@/lib/dates/format";
+import { DEFAULT_TIMEZONE } from "@/lib/env";
 import { isMeetingKind, needsNextStep, STUCK_AFTER_DAYS } from "@/lib/crm/lead-actions";
 import {
   CALL_OUTCOMES,
@@ -169,11 +171,44 @@ export type GroupRow = {
   avgCloseHours: number | null;
 };
 
-export type StuckLead = { leadId: string; name: string; reason: "NO_NEXT_STEP" | "IDLE"; idleDays: number; assignedEmployeeId: string | null };
+export type StuckLead = {
+  leadId: string;
+  name: string;
+  phone?: string;
+  status?: LeadStatus;
+  reason: "NO_NEXT_STEP" | "IDLE";
+  idleDays: number;
+  assignedEmployeeId: string | null;
+};
+
+export type TrendPoint = { bucket: string; leads: number; won: number };
+export type PipelineRow = { status: LeadStatus; count: number; value: number };
+export type TransitionRow = { from: FunnelStage; to: FunnelStage; percent: number };
+
+/** Headline numbers that are compared with the previous period of the same length. */
+export type LeadKpis = {
+  newLeads: number;
+  won: number;
+  conversionRate: number;
+  avgFirstCallHours: number | null;
+  avgCloseHours: number | null;
+  meetingsHeld: number;
+};
 
 export type LeadAnalytics = {
   total: number;
+  kpis: LeadKpis;
+  /** Same numbers for the period just before (null when not computed). */
+  previous: LeadKpis | null;
   funnel: FunnelRow[];
+  /** Pass-through percent between consecutive funnel stages (new → handling → meeting → won). */
+  transitions: TransitionRow[];
+  trend: TrendPoint[];
+  trendUnit: "week" | "month";
+  byLostReason: GroupRow[];
+  /** Open leads (any creation date): how many and how much estimated value per status. */
+  pipeline: PipelineRow[];
+  openValue: number;
   bySource: GroupRow[];
   byCategory: GroupRow[];
   byIndustry: GroupRow[];
@@ -260,6 +295,60 @@ export function lastTouch(lead: Lead, entries: LeadActivity[]) {
   return times.length ? new Date(Math.max(...times)) : null;
 }
 
+const FUNNEL_PATH: FunnelStage[] = ["NEW", "IN_PROGRESS", "MEETING", "WON"];
+
+/** Week (Sunday) or month bucket of a date, in the business time zone. */
+export function trendBucket(date: Date, unit: "week" | "month", timeZone = DEFAULT_TIMEZONE) {
+  const day = dateTimeInZone(date, timeZone)?.date ?? date.toISOString().slice(0, 10);
+  if (unit === "month") return day.slice(0, 7);
+  const weekday = new Date(`${day}T12:00:00Z`).getUTCDay();
+  return shiftDateOnly(day, -weekday);
+}
+
+/** Every bucket of the range, in order (so empty weeks show as 0). */
+export function trendBuckets(range: ReportRange, unit: "week" | "month", timeZone = DEFAULT_TIMEZONE) {
+  const buckets: string[] = [];
+  const last = trendBucket(new Date(range.to.getTime() - 1), unit, timeZone);
+  let current = trendBucket(range.from, unit, timeZone);
+  for (let guard = 0; guard < 400 && current <= last; guard += 1) {
+    buckets.push(current);
+    if (unit === "week") current = shiftDateOnly(current, 7);
+    else {
+      const [year, month] = current.split("-").map(Number);
+      current = month === 12 ? `${year! + 1}-01` : `${year}-${String(month! + 1).padStart(2, "0")}`;
+    }
+  }
+  return buckets;
+}
+
+/** The same-length period right before a range (for "vs. previous period"). */
+export function previousRange(range: ReportRange): ReportRange {
+  const length = range.to.getTime() - range.from.getTime();
+  return { from: new Date(range.from.getTime() - length), to: range.from };
+}
+
+/** Change from the previous value in percent (null when there is nothing to compare). */
+export function changePercent(current: number | null, previous: number | null) {
+  if (current === null || previous === null) return null;
+  if (previous === 0) return current === 0 ? 0 : null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
+/** Headline numbers for the leads created in the range. */
+export function buildLeadKpis(input: { leads: Lead[]; activity: Map<string, LeadActivity[]>; actions: LeadAction[]; range: ReportRange }): LeadKpis {
+  const meetingLeadIds = new Set(input.actions.filter((action) => isMeetingKind(action.kind) && action.status !== "CANCELLED").map((action) => action.leadId));
+  const facts = input.leads.filter((lead) => inRange(lead.createdAt, input.range)).map((lead) => leadFacts(lead, input.activity.get(lead.id) ?? [], meetingLeadIds));
+  const won = facts.filter((fact) => fact.lead.status === "WON").length;
+  return {
+    newLeads: facts.length,
+    won,
+    conversionRate: percent(won, facts.length),
+    avgFirstCallHours: average(facts.map((fact) => fact.firstCallHours)),
+    avgCloseHours: average(facts.map((fact) => fact.closeHours)),
+    meetingsHeld: input.actions.filter((action) => isMeetingKind(action.kind) && action.status === "DONE" && inRange(action.at, input.range)).length,
+  };
+}
+
 /**
  * Funnel and breakdowns for the leads created in the range; "stuck" looks at every open
  * lead (no next step, or nothing done for STUCK_AFTER_DAYS days).
@@ -270,6 +359,9 @@ export function buildLeadAnalytics(input: {
   actions: LeadAction[];
   range: ReportRange;
   now: Date;
+  timeZone?: string;
+  /** Compare the KPIs with the period just before the range. */
+  withPrevious?: boolean;
 }): LeadAnalytics {
   const meetingLeadIds = new Set(input.actions.filter((action) => isMeetingKind(action.kind) && action.status !== "CANCELLED").map((action) => action.leadId));
   const cohort = input.leads.filter((lead) => inRange(lead.createdAt, input.range));
@@ -289,17 +381,51 @@ export function buildLeadAnalytics(input: {
     if (CLOSED_LEAD_STATUSES.includes(lead.status)) continue;
     const touched = lastTouch(lead, input.activity.get(lead.id) ?? []);
     const idleDays = touched ? Math.floor((input.now.getTime() - touched.getTime()) / DAY) : 0;
-    if (needsNextStep(lead)) {
-      stuck.push({ leadId: lead.id, name: lead.name || lead.phone, reason: "NO_NEXT_STEP", idleDays, assignedEmployeeId: lead.assignedEmployeeId });
-    } else if (idleDays > STUCK_AFTER_DAYS) {
-      stuck.push({ leadId: lead.id, name: lead.name || lead.phone, reason: "IDLE", idleDays, assignedEmployeeId: lead.assignedEmployeeId });
-    }
+    const base = { leadId: lead.id, name: lead.name || lead.phone, phone: lead.phone, status: lead.status, idleDays, assignedEmployeeId: lead.assignedEmployeeId };
+    if (needsNextStep(lead)) stuck.push({ ...base, reason: "NO_NEXT_STEP" });
+    else if (idleDays > STUCK_AFTER_DAYS) stuck.push({ ...base, reason: "IDLE" });
   }
   stuck.sort((left, right) => right.idleDays - left.idleDays);
 
+  const timeZone = input.timeZone ?? DEFAULT_TIMEZONE;
+  const days = (input.range.to.getTime() - input.range.from.getTime()) / DAY;
+  const trendUnit: "week" | "month" = days > 92 ? "month" : "week";
+  const trendMap = new Map(trendBuckets(input.range, trendUnit, timeZone).map((bucket) => [bucket, { bucket, leads: 0, won: 0 }]));
+  for (const fact of facts) {
+    const point = trendMap.get(trendBucket(fact.lead.createdAt!, trendUnit, timeZone));
+    if (!point) continue;
+    point.leads += 1;
+    if (fact.lead.status === "WON") point.won += 1;
+  }
+
+  const pipeline = new Map<LeadStatus, PipelineRow>();
+  let openValue = 0;
+  for (const lead of input.leads) {
+    if (CLOSED_LEAD_STATUSES.includes(lead.status)) continue;
+    const row = pipeline.get(lead.status) ?? { status: lead.status, count: 0, value: 0 };
+    row.count += 1;
+    row.value += lead.estimatedValue ?? 0;
+    openValue += lead.estimatedValue ?? 0;
+    pipeline.set(lead.status, row);
+  }
+
+  const kpis = buildLeadKpis(input);
+  const previous = input.withPrevious ? buildLeadKpis({ ...input, range: previousRange(input.range) }) : null;
+
   return {
     total,
+    kpis,
+    previous,
     funnel: FUNNEL_STAGES.map((stage) => ({ stage, count: funnelCounts[stage], percent: percent(funnelCounts[stage], total) })),
+    transitions: FUNNEL_PATH.slice(1).map((stage, index) => {
+      const from = FUNNEL_PATH[index]!;
+      return { from, to: stage, percent: percent(funnelCounts[stage], funnelCounts[from]) };
+    }),
+    trend: [...trendMap.values()],
+    trendUnit,
+    byLostReason: groupBy(facts.filter((fact) => fact.lead.status === "LOST"), (lead) => lead.lostReasonId ?? ""),
+    pipeline: LEAD_STATUSES.map((status) => pipeline.get(status)).filter((row): row is PipelineRow => Boolean(row)),
+    openValue: Math.round(openValue * 100) / 100,
     bySource: groupBy(facts, (lead) => lead.source),
     byCategory: groupBy(facts, (lead) => lead.categoryId ?? ""),
     byIndustry: groupBy(facts, (lead) => lead.industryId ?? ""),

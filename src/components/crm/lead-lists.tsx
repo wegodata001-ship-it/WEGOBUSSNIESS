@@ -5,7 +5,7 @@ import { Check, X } from "lucide-react";
 import { inputClass } from "@/components/admin/ui";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { changeLeadListRequest, fetchLeadLists, type LeadListChange } from "@/lib/crm/client";
-import { DEFAULT_LEAD_LISTS } from "@/lib/crm/lead-actions";
+import { DEFAULT_LEAD_LISTS, listLabelPrefix } from "@/lib/crm/lead-actions";
 import type { MessageKey } from "@/lib/i18n/types";
 import type { LeadListItem, LeadListName, LeadLists } from "@/types/lead";
 
@@ -14,7 +14,7 @@ type Translate = ReturnType<typeof useI18n>["t"];
 /** A value's name: what the business typed, or the translated name of a built-in value. */
 export function listItemLabel(t: Translate, list: LeadListName, item: LeadListItem) {
   if (item.label) return item.label;
-  const prefix = list === "actionTypes" ? "leadAction.type" : list === "industries" ? "leadList.industry" : "leadList.category";
+  const prefix = listLabelPrefix(list);
   return t(`${prefix}.${item.id}` as MessageKey);
 }
 
@@ -119,7 +119,7 @@ export function LeadListSelect({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const items = lists[list].filter((item) => filter || item.active || item.id === value);
-  const addKey: MessageKey = list === "categories" ? "leadList.addCategory" : list === "industries" ? "leadList.addIndustry" : "leadList.addActionType";
+  const addKey: MessageKey = list === "categories" ? "leadList.addCategory" : list === "industries" ? "leadList.addIndustry" : list === "lostReasons" ? "leadList.addLostReason" : "leadList.addActionType";
 
   async function save() {
     if (!label.trim()) return;

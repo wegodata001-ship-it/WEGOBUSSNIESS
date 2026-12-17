@@ -162,8 +162,9 @@ function reviveSummary(raw: DailySummary): DailySummary {
 
 export type LeadReport = { timezone: string; truncated: boolean; summary: DailySummary; analytics: LeadAnalytics; actions: LeadAction[] };
 
-export async function fetchLeadReport(businessId: string, from: string, to: string): Promise<{ ok: true; report: LeadReport } | { ok: false; error: string }> {
+export async function fetchLeadReport(businessId: string, from: string, to: string, employeeId = ""): Promise<{ ok: true; report: LeadReport } | { ok: false; error: string }> {
   const params = new URLSearchParams({ businessId, from, to });
+  if (employeeId) params.set("employeeId", employeeId);
   const result = await call<{ data: LeadReport & { actions: Record<string, unknown>[] } }>(`/api/business/leads/report?${params}`);
   if (!result.ok) return result;
   const data = result.data.data;
@@ -242,4 +243,36 @@ export function followUpPreset(kind: "hour" | "tomorrow" | "twoDays" | "week", n
   date.setDate(date.getDate() + (kind === "tomorrow" ? 1 : kind === "twoDays" ? 2 : 7));
   date.setHours(10, 0, 0, 0);
   return date;
+}
+
+// ---------------------------------------------------------------- "הפיכה ללקוח"
+
+export type SimilarClient = { id: string; name: string; phone: string | null; taxId: string | null; email: string | null; reasons: Array<"PHONE" | "TAX_ID" | "NAME"> };
+
+export async function fetchSimilarClients(businessId: string, input: { name?: string; phone?: string; taxId?: string }) {
+  const params = new URLSearchParams({ businessId, name: input.name ?? "", phone: input.phone ?? "", taxId: input.taxId ?? "" });
+  const result = await call<{ data: SimilarClient[] }>(`/api/business/leads/similar-clients?${params}`);
+  return result.ok ? result.data.data : [];
+}
+
+export type ConvertResult =
+  | { ok: true; clientId: string; clientName: string; projectId: string | null; taskIds: string[]; taskErrors: string[]; documentId: string | null; needsManagerReview: boolean }
+  | { ok: false; error: string; matches?: SimilarClient[]; clientId?: string };
+
+/** Sends the wizard (and the quote file, if one was picked) in one request. */
+export async function convertLeadRequest(businessId: string, leadId: string, payload: Record<string, unknown>, file: File | null): Promise<ConvertResult> {
+  const form = new FormData();
+  form.set("businessId", businessId);
+  form.set("payload", JSON.stringify(payload));
+  if (file) form.set("file", file);
+  try {
+    const response = await fetch(`/api/business/leads/${encodeURIComponent(leadId)}/convert`, { method: "POST", credentials: "include", body: form });
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!response.ok || data.error) {
+      return { ok: false, error: String(data.error || "SAVE_FAILED"), matches: data.matches as SimilarClient[] | undefined, clientId: data.clientId as string | undefined };
+    }
+    return data as ConvertResult;
+  } catch {
+    return { ok: false, error: "NETWORK" };
+  }
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { changeLeadLists, getLeadListsForActor } from "@/lib/crm/lead-actions-server";
+import { listLabelPrefix } from "@/lib/crm/lead-actions";
 import { failure, resolveLeadActor } from "@/lib/crm/route-helpers";
 import { he } from "@/lib/i18n/he";
 import type { MessageKey } from "@/lib/i18n/types";
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** Hebrew name of a built-in value, so "+ new" cannot add a second copy of it. */
 function builtinLabel(list: LeadListName, id: string) {
-  const prefix = list === "actionTypes" ? "leadAction.type" : list === "industries" ? "leadList.industry" : "leadList.category";
+  const prefix = listLabelPrefix(list);
   return he[`${prefix}.${id}` as MessageKey] ?? id;
 }
 

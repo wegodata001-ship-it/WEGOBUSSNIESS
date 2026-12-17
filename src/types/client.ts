@@ -12,6 +12,14 @@ export type BusinessClient = {
   clientTypes?: ClientType[];
   /** Added by an employee (not a manager). */
   createdByEmployee?: boolean;
+  /** "הפיכה ללקוח": the lead this client was made from. */
+  leadId?: string | null;
+  /** Employees who handle the client. */
+  assignedEmployeeIds?: string[];
+  contactName?: string | null;
+  category?: string | null;
+  industry?: string | null;
+  notes?: string | null;
   createdAt: Date | null;
   updatedAt: Date | null;
 };

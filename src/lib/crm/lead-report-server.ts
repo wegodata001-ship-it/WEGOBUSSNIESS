@@ -2,7 +2,7 @@ import { zonedDateTime } from "@/lib/admin/meeting-time";
 import type { ServerActor } from "@/lib/auth/server-actor";
 import { serializeAction } from "@/lib/crm/lead-actions-server";
 import { toLeadAction } from "@/lib/crm/lead-actions";
-import { buildDailySummary, buildLeadAnalytics } from "@/lib/crm/lead-report";
+import { buildDailySummary, buildLeadAnalytics, previousRange } from "@/lib/crm/lead-report";
 import { toLead, toLeadActivity } from "@/lib/crm/lead-rules";
 import { canUseLeads, canViewAllLeads } from "@/lib/crm/lead-store";
 import { isDateOnly, shiftDateOnly } from "@/lib/dates/format";
@@ -21,7 +21,7 @@ type Failure = { ok: false; error: string; status: number };
  * Daily summary + analysis for a date range (business time zone), over the leads the actor
  * may see. Reads only.
  */
-export async function buildLeadReport(actor: ServerActor, input: { from: string; to: string }) {
+export async function buildLeadReport(actor: ServerActor, input: { from: string; to: string; employeeId?: string }) {
   if (!canUseLeads(actor)) return { ok: false, error: "FORBIDDEN", status: 403 } satisfies Failure;
   if (!isDateOnly(input.from) || !isDateOnly(input.to) || input.to < input.from) {
     return { ok: false, error: "BAD_RANGE", status: 400 } satisfies Failure;
@@ -41,7 +41,13 @@ export async function buildLeadReport(actor: ServerActor, input: { from: string;
     : actor.employeeId
       ? await db.collection(leadsPath(actor.businessId)).where("assignedEmployeeId", "==", actor.employeeId).get()
       : null;
-  const leads: Lead[] = (leadsSnap?.docs ?? []).map((doc) => toLead(doc.id, doc.data()));
+  // Employee filter (only for those who see every lead): "none" = leads without an owner.
+  const filter = viewAll ? (input.employeeId ?? "").trim() : "";
+  const leads: Lead[] = (leadsSnap?.docs ?? [])
+    .map((doc) => toLead(doc.id, doc.data()))
+    .filter((lead) => !filter || (filter === "none" ? !lead.assignedEmployeeId : lead.assignedEmployeeId === filter));
+  // KPIs are compared with the period of the same length just before.
+  const previous = previousRange({ from, to });
   const visibleIds = new Set(leads.map((lead) => lead.id));
 
   // History is needed for leads created in the range or touched since it started.
@@ -49,7 +55,7 @@ export async function buildLeadReport(actor: ServerActor, input: { from: string;
     .filter((lead) => {
       const created = lead.createdAt?.getTime() ?? 0;
       const updated = lead.updatedAt?.getTime() ?? created;
-      return created < to.getTime() && (updated >= from.getTime() || created >= from.getTime());
+      return created < to.getTime() && (updated >= previous.from.getTime() || created >= previous.from.getTime());
     })
     .sort((left, right) => (right.updatedAt?.getTime() ?? 0) - (left.updatedAt?.getTime() ?? 0))
     .slice(0, MAX_LEADS_WITH_HISTORY);
@@ -61,7 +67,7 @@ export async function buildLeadReport(actor: ServerActor, input: { from: string;
   }));
 
   const [byTime, byCreated, meetings] = await Promise.all([
-    db.collection(leadActionsPath(actor.businessId)).where("at", ">=", from).where("at", "<", to).get(),
+    db.collection(leadActionsPath(actor.businessId)).where("at", ">=", previous.from).where("at", "<", to).get(),
     db.collection(leadActionsPath(actor.businessId)).where("createdAt", ">=", from).where("createdAt", "<", to).get(),
     db.collection(leadActionsPath(actor.businessId)).where("kind", "in", [...MEETING_ACTION_KINDS]).get(),
   ]);
@@ -81,7 +87,7 @@ export async function buildLeadReport(actor: ServerActor, input: { from: string;
     to: to.toISOString(),
     truncated: touched.length >= MAX_LEADS_WITH_HISTORY,
     summary: buildDailySummary({ leads, activity, actions: actionList, range }),
-    analytics: buildLeadAnalytics({ leads, activity, actions: actionList, range, now }),
+    analytics: buildLeadAnalytics({ leads, activity, actions: actionList, range, now, timeZone: timezone, withPrevious: true }),
     actions: actionList.filter((action) => action.at && action.at >= from && action.at < to).map(serializeAction),
   };
 }

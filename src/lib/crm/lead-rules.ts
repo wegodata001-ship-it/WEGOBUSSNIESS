@@ -219,6 +219,10 @@ export function toLead(id: string, data: Record<string, unknown>): Lead {
     categoryId: nullableStr(data.categoryId),
     industryId: nullableStr(data.industryId),
     lostReason: str(data.lostReason),
+    lostReasonId: nullableStr(data.lostReasonId),
+    estimatedValue: typeof data.estimatedValue === "number" && Number.isFinite(data.estimatedValue) && data.estimatedValue >= 0 ? data.estimatedValue : null,
+    clientId: nullableStr(data.clientId),
+    convertedAt: toDate(data.convertedAt),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
   };

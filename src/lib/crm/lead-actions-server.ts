@@ -483,7 +483,7 @@ async function listValueInUse(businessId: string, list: LeadListName, id: string
     const snap = await db.collection(leadActionsPath(businessId)).where("typeId", "==", id).limit(1).get();
     return !snap.empty;
   }
-  const field = list === "categories" ? "categoryId" : "industryId";
+  const field = list === "categories" ? "categoryId" : list === "lostReasons" ? "lostReasonId" : "industryId";
   const snap = await db.collection(leadsPath(businessId)).where(field, "==", id).limit(1).get();
   return !snap.empty;
 }

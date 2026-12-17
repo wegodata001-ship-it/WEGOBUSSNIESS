@@ -15,6 +15,7 @@ const LISTS: Array<{ id: LeadListName; title: MessageKey; add: MessageKey }> = [
   { id: "categories", title: "leadList.category", add: "leadList.addCategory" },
   { id: "industries", title: "leadList.industry", add: "leadList.addIndustry" },
   { id: "actionTypes", title: "leadAction.typesTitle", add: "leadList.addActionType" },
+  { id: "lostReasons", title: "leadList.lostReason", add: "leadList.addLostReason" },
 ];
 
 /**

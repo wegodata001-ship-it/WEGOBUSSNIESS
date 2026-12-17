@@ -1,7 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { BarChart3 } from "lucide-react";
-import { PageHeader } from "@/components/admin/ui";
+import { PageHeader, inputClass } from "@/components/admin/ui";
+import { ClientAnalysisPanel } from "@/components/clients/client-analysis-panel";
+import { ProjectAnalysisPanel } from "@/components/projects/project-analysis-panel";
 import { useBusinessContext } from "@/components/providers/business-context";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -35,14 +38,63 @@ function Bars({ items }: { items: { label: string; value: number }[] }) {
   );
 }
 
+type BiTab = "overview" | "project" | "client";
+
 export function BiView() {
   const { t } = useI18n();
   const { business } = useBusinessContext();
   const { data, loading } = useBusinessCatalog(business?.id ?? null);
-  const today = todayInTimeZone(business?.timezone);
-  const month = today.slice(0, 7);
+  const [tab, setTab] = useState<BiTab>("overview");
+  const [projectId, setProjectId] = useState("");
+  const [clientId, setClientId] = useState("");
 
   if (loading) return <Spinner label={t("bi.loading")} />;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title={t("nav.bi")} subtitle={t("bi.subtitle")} />
+      <nav className="flex gap-1 overflow-x-auto rounded-2xl border border-[var(--line)] bg-white p-1 shadow-[var(--shadow)] sm:w-fit" data-testid="bi-tabs">
+        {(["overview", "project", "client"] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            data-testid={`bi-tab-${item}`}
+            aria-pressed={tab === item}
+            onClick={() => setTab(item)}
+            className={`shrink-0 flex-1 rounded-xl px-4 py-2 text-sm transition sm:flex-none ${tab === item ? "brand-gold-bg font-semibold" : "text-slate-600 hover:bg-slate-50"}`}
+          >
+            {t(item === "overview" ? "bi.tabOverview" : item === "project" ? "bi.tabProject" : "bi.tabClient")}
+          </button>
+        ))}
+      </nav>
+      {tab === "overview" ? <BiOverview data={data} /> : null}
+      {tab === "project" && business?.id ? (
+        <div className="space-y-4">
+          <select className={`${inputClass} sm:max-w-md`} value={projectId} onChange={(event) => setProjectId(event.target.value)} data-testid="bi-project-select">
+            <option value="">{t("bi.pickProject")}</option>
+            {[...data.projects].sort((left, right) => left.name.localeCompare(right.name)).map((item) => <option key={item.id} value={item.id}>{item.name}{item.clientName ? ` · ${item.clientName}` : ""}</option>)}
+          </select>
+          {projectId ? <ProjectAnalysisPanel businessId={business.id} projectId={projectId} employees={data.employees} showHeader /> : <EmptyState icon={FolderKanban} title={t("bi.pickProject")} />}
+        </div>
+      ) : null}
+      {tab === "client" && business?.id ? (
+        <div className="space-y-4">
+          <select className={`${inputClass} sm:max-w-md`} value={clientId} onChange={(event) => setClientId(event.target.value)} data-testid="bi-client-select">
+            <option value="">{t("bi.pickClient")}</option>
+            {[...data.clients].sort((left, right) => left.name.localeCompare(right.name)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          {clientId ? <ClientAnalysisPanel businessId={business.id} clientId={clientId} employees={data.employees} showHeader /> : <EmptyState icon={Users} title={t("bi.pickClient")} />}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function BiOverview({ data }: { data: ReturnType<typeof useBusinessCatalog>["data"] }) {
+  const { t } = useI18n();
+  const { business } = useBusinessContext();
+  const today = todayInTimeZone(business?.timezone);
+  const month = today.slice(0, 7);
 
   const monthSessions = data.sessions.filter((item) => item.date.startsWith(month));
   const done = data.tasks.filter((task) => task.status === "DONE" || task.status === "COMPLETED");
@@ -71,7 +123,6 @@ export function BiView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("nav.bi")} subtitle={t("bi.subtitle")} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard label={t("attendance.monthHours")} value={sessionHours(monthSessions)} icon={Clock3} />
         <KpiCard label={t("bi.doneTasks")} value={done.length} icon={CheckSquare} tone="success" />

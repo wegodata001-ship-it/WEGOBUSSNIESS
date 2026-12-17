@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlarmClock, CalendarCheck2, CalendarClock, ChevronLeft, ChevronRight, PhoneCall } from "lucide-react";
 import { inputClass } from "@/components/admin/ui";
 import { listItemLabel, useLeadLists } from "@/components/crm/lead-lists";
-import { ActionCard, useActionWindows } from "@/components/crm/lead-next-step";
+import { ActionCard, KIND_ICONS, KIND_TONE, useActionWindows } from "@/components/crm/lead-next-step";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Spinner } from "@/components/ui/spinner";
@@ -19,6 +19,13 @@ export type AgendaView = "day" | "week" | "month";
 const VIEWS: AgendaView[] = ["day", "week", "month"];
 /** The "today" list also shows planned steps missed in the last two weeks. */
 const BACKLOG_DAYS = 14;
+/** Actions shown in a week / month cell before "+X". */
+export const CELL_ITEMS = 3;
+
+function clockOf(date: Date | null) {
+  if (!date) return "";
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
 
 /** YYYY-MM-DD in the browser's time zone. */
 export function localDate(date = new Date()) {
@@ -60,7 +67,10 @@ export function LeadAgenda({
   onOpenLead,
   onLogCall,
   onChanged,
+  onConvertLead,
 }: {
+  /** "Done" with a positive result → open the lead with "הפיכה ללקוח". */
+  onConvertLead?: (id: string) => void;
   businessId: string;
   leads: Lead[];
   employees: Employee[];
@@ -116,6 +126,7 @@ export function LeadAgenda({
       onChanged();
       void load();
     },
+    onPositive: onConvertLead,
   });
 
   const leadById = useMemo(() => {
@@ -136,6 +147,18 @@ export function LeadAgenda({
     const map = agendaByDay(inView, now, Intl.DateTimeFormat().resolvedOptions().timeZone);
     return map;
   }, [inView, now]);
+
+  // Week / month cells list the actions themselves (time · lead), by time.
+  const itemsByDay = useMemo(() => {
+    const map = new Map<string, LeadAction[]>();
+    for (const action of inView) {
+      if (action.status === "CANCELLED" || !action.at) continue;
+      const date = localDate(action.at);
+      map.set(date, [...(map.get(date) ?? []), action]);
+    }
+    for (const list of map.values()) list.sort((left, right) => (left.at?.getTime() ?? 0) - (right.at?.getTime() ?? 0));
+    return map;
+  }, [inView]);
 
   const listDate = view === "day" ? anchor : selected;
   const listed = useMemo(() => {
@@ -249,28 +272,59 @@ export function LeadAgenda({
             {datesBetween(first, last).map((date) => {
               const day = byDay.get(date);
               const active = selected === date;
+              const items = itemsByDay.get(date) ?? [];
+              const shown = items.slice(0, CELL_ITEMS);
+              const more = items.length - shown.length;
               return (
-                <button
+                <div
                   key={date}
-                  type="button"
                   data-testid="agenda-day"
                   data-date={date}
-                  onClick={() => setSelected(active ? null : date)}
-                  className={`flex min-h-16 flex-col items-start gap-0.5 border-b border-s border-slate-100 p-1.5 text-start transition hover:bg-slate-50 ${active ? "bg-[rgb(var(--brand-primary-rgb)/0.08)] ring-2 ring-inset ring-[var(--brand-gold)]" : ""} ${date === today ? "bg-amber-50/60" : ""}`}
+                  className={`flex min-h-24 min-w-0 flex-col gap-0.5 border-b border-s border-slate-100 p-1 text-start transition ${active ? "bg-[rgb(var(--brand-primary-rgb)/0.08)] ring-2 ring-inset ring-[var(--brand-gold)]" : ""} ${date === today && !active ? "bg-amber-50" : ""}`}
                 >
-                  <span className={`text-xs tabular-nums ${date === today ? "font-bold text-[var(--brand-primary)]" : "text-slate-600"}`}>{Number(date.slice(8))}</span>
-                  {day && day.calls + day.other ? (
-                    <span className="flex items-center gap-0.5 text-[11px] text-slate-700" data-testid="agenda-day-calls">
-                      <PhoneCall className="h-3 w-3 shrink-0" /> {day.calls + day.other}
-                    </span>
+                  <button
+                    type="button"
+                    data-testid="agenda-day-open"
+                    onClick={() => setSelected(active ? null : date)}
+                    aria-label={new Intl.DateTimeFormat(locale === "ar" ? "ar" : "he-IL", { weekday: "long", day: "numeric", month: "long" }).format(startOf(date))}
+                    className={`flex items-center justify-between rounded-md px-0.5 text-xs tabular-nums hover:bg-slate-100 ${date === today ? "font-bold text-[var(--brand-primary)]" : "text-slate-600"}`}
+                  >
+                    <span>{Number(date.slice(8))}</span>
+                    {day?.missed ? <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-label={t("leadAgenda.missed")} /> : null}
+                  </button>
+                  {shown.map((action) => {
+                    const state = actionState(action, now);
+                    const Icon = KIND_ICONS[action.kind];
+                    const lead = leadById.get(action.leadId);
+                    const name = lead?.name || lead?.phone || t("crm.noName");
+                    return (
+                      <button
+                        key={action.id}
+                        type="button"
+                        data-testid="agenda-cell-item"
+                        data-state={state}
+                        data-kind={action.kind}
+                        onClick={() => onOpenLead(action.leadId)}
+                        title={`${clockOf(action.at)} · ${name}`}
+                        className={`flex w-full min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-[11px] leading-tight transition hover:brightness-95 ${state === "MISSED" ? "bg-red-50 font-semibold text-red-700" : KIND_TONE[action.kind]} ${state === "DONE" ? "opacity-60" : ""}`}
+                      >
+                        <Icon className="hidden h-3 w-3 shrink-0 sm:block" aria-hidden />
+                        <span className="shrink-0 tabular-nums" dir="ltr">{clockOf(action.at)}</span>
+                        <span className="min-w-0 truncate"><span className="hidden sm:inline">· </span>{name}</span>
+                      </button>
+                    );
+                  })}
+                  {more > 0 ? (
+                    <button
+                      type="button"
+                      data-testid="agenda-cell-more"
+                      onClick={() => setSelected(date)}
+                      className="rounded-md px-1 text-start text-[11px] font-semibold text-[var(--brand-primary)] hover:bg-slate-100"
+                    >
+                      +{more}
+                    </button>
                   ) : null}
-                  {day?.meetings ? (
-                    <span className="flex items-center gap-0.5 text-[11px] text-sky-700" data-testid="agenda-day-meetings">
-                      <CalendarClock className="h-3 w-3 shrink-0" /> {day.meetings}
-                    </span>
-                  ) : null}
-                  {day?.missed ? <span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-label={t("leadAgenda.missed")} /> : null}
-                </button>
+                </div>
               );
             })}
           </div>

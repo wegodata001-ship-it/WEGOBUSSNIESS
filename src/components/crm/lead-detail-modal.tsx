@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, CalendarCheck2, CalendarPlus, CalendarX2, CircleDot, MessageCircle, Phone, PhoneCall, StickyNote, Trash2, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, CalendarCheck2, CalendarPlus, CalendarX2, CircleDot, MessageCircle, Phone, PhoneCall, StickyNote, Trash2, UserPlus, UserRoundCheck } from "lucide-react";
+import { ConvertDoneNotice, LeadConvertWizard } from "@/components/crm/lead-convert-wizard";
 import { Field, GhostButton, Modal, PrimaryButton, inputClass } from "@/components/admin/ui";
 import { callOutcomeKey, LeadSourceBadge, LeadStatusBadge, leadSourceKey, leadStatusKey } from "@/components/crm/lead-badges";
 import { useI18n } from "@/components/providers/i18n-provider";
@@ -13,6 +15,7 @@ import {
   deleteLeadRequest,
   fetchLeadDetail,
   updateLeadRequest,
+  type ConvertResult,
 } from "@/lib/crm/client";
 import { needsNextStep } from "@/lib/crm/lead-actions";
 import { isClosedStatus, normalizePhone, whatsappNumber } from "@/lib/crm/lead-rules";
@@ -32,7 +35,10 @@ export function LeadDetailModal({
   onClose,
   onChanged,
   onLogCall,
+  autoConvert = false,
 }: {
+  /** Opens "הפיכה ללקוח" as soon as the lead is loaded (after a positive "done" in the agenda). */
+  autoConvert?: boolean;
   businessId: string;
   leadId: string;
   employees: Employee[];
@@ -55,6 +61,10 @@ export function LeadDetailModal({
   const [loaded, setLoaded] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [converting, setConverting] = useState(false);
+  const [offer, setOffer] = useState(false);
+  const [converted, setConverted] = useState<Extract<ConvertResult, { ok: true }> | null>(null);
+  const [autoOpened, setAutoOpened] = useState(false);
 
   const load = useCallback(async () => {
     const result = await fetchLeadDetail(businessId, leadId);
@@ -78,6 +88,8 @@ export function LeadDetailModal({
       categoryId: result.lead.categoryId ?? "",
       industryId: result.lead.industryId ?? "",
       lostReason: result.lead.lostReason,
+      lostReasonId: result.lead.lostReasonId ?? "",
+      estimatedValue: result.lead.estimatedValue === null ? "" : String(result.lead.estimatedValue),
     };
     setDraft(fields);
     setLoaded(fields);
@@ -115,6 +127,8 @@ export function LeadDetailModal({
       source: draft.source,
       status: draft.status,
       lostReason: draft.lostReason,
+      lostReasonId: draft.lostReasonId || null,
+      estimatedValue: draft.estimatedValue?.trim() ? draft.estimatedValue : null,
       categoryId: draft.categoryId || null,
       industryId: draft.industryId || null,
     };
@@ -126,6 +140,8 @@ export function LeadDetailModal({
       return;
     }
     onChanged();
+    // Closed as won and not linked to a client yet: offer "הפיכה ללקוח".
+    if (draft.status === "WON" && lead.status !== "WON" && !lead.clientId && canManage) setOffer(true);
     await load();
   }
 
@@ -163,7 +179,14 @@ export function LeadDetailModal({
       onChanged();
       void load();
     },
+    onPositive: canManage ? () => setConverting(true) : undefined,
   });
+
+  useEffect(() => {
+    if (!autoConvert || autoOpened || !lead) return;
+    setAutoOpened(true);
+    if (!lead.clientId && canManage) setConverting(true);
+  }, [autoConvert, autoOpened, canManage, lead]);
   const planned = actions
     .filter((item) => item.status === "PLANNED")
     .sort((left, right) => (left.at?.getTime() ?? 0) - (right.at?.getTime() ?? 0));
@@ -209,7 +232,29 @@ export function LeadDetailModal({
               <PhoneCall className="h-4 w-4" />
               {t("crm.logCall")}
             </PrimaryButton>
+            {canManage && !lead.clientId ? (
+              <button
+                type="button"
+                onClick={() => setConverting(true)}
+                data-testid="lead-convert"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                <UserRoundCheck className="h-4 w-4" />
+                {t("leadConvert.button")}
+              </button>
+            ) : null}
           </div>
+
+          {lead.clientId ? (
+            <Link
+              href={`/clients/${lead.clientId}`}
+              data-testid="lead-client-link"
+              className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 hover:bg-emerald-100"
+            >
+              <span className="flex items-center gap-2"><UserRoundCheck className="h-4 w-4" /> {t("leadConvert.converted")}{lead.convertedAt ? ` · ${dateTimeLabel(lead.convertedAt)}` : ""}</span>
+              <span className="font-semibold underline">{t("leadConvert.openClient")}</span>
+            </Link>
+          ) : null}
 
           <section data-testid="lead-next-step" className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -301,12 +346,18 @@ export function LeadDetailModal({
             <Field label={t("leadList.industry")}>
               <LeadListSelect list="industries" value={draft.industryId ?? ""} onChange={(next) => set("industryId", next)} testId="lead-industry" />
             </Field>
+            <Field label={t("leadConvert.estimatedValue")}>
+              <input className={inputClass} dir="ltr" inputMode="decimal" value={draft.estimatedValue ?? ""} onChange={(event) => set("estimatedValue", event.target.value)} data-testid="lead-estimated-value" />
+            </Field>
             {draft.status === "LOST" ? (
-              <div className="sm:col-span-2">
+              <>
+                <Field label={t("leadList.lostReason")}>
+                  <LeadListSelect list="lostReasons" value={draft.lostReasonId ?? ""} onChange={(next) => set("lostReasonId", next)} testId="lead-lost-reason" />
+                </Field>
                 <Field label={t("crm.lostReason")}>
                   <input className={inputClass} value={draft.lostReason ?? ""} onChange={(event) => set("lostReason", event.target.value)} />
                 </Field>
-              </div>
+              </>
             ) : null}
             <div className="sm:col-span-2">
               <Field label={t("common.notes")}>
@@ -355,7 +406,7 @@ export function LeadDetailModal({
                   <p className="text-sm text-slate-800" data-testid="lead-history-item" data-type={item.type}>
                     {activityText(item, t, employeeName, lists)}
                   </p>
-                  {item.note && item.type !== "ASSIGN" ? <p className="mt-0.5 whitespace-pre-line text-sm text-slate-600">{item.note}</p> : null}
+                  {item.note && item.type !== "ASSIGN" && item.type !== "CONVERTED" ? <p className="mt-0.5 whitespace-pre-line text-sm text-slate-600">{item.note}</p> : null}
                   <p className="mt-0.5 text-xs text-slate-400">
                     {item.byName ? `${item.byName} · ` : ""}{dateTimeLabel(item.createdAt)}
                   </p>
@@ -368,6 +419,35 @@ export function LeadDetailModal({
       )}
     </Modal>
     {steps.windows}
+    {offer && lead && !converting ? (
+      <Modal title={t("leadConvert.offerTitle")} onClose={() => setOffer(false)}>
+        <div className="space-y-4" data-testid="convert-offer">
+          <p className="text-sm text-slate-700">{t("leadConvert.offerText")}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <GhostButton onClick={() => setOffer(false)}>{t("leadConvert.later")}</GhostButton>
+            <PrimaryButton testId="convert-offer-yes" onClick={() => { setOffer(false); setConverting(true); }}>
+              <UserRoundCheck className="h-4 w-4" /> {t("leadConvert.button")}
+            </PrimaryButton>
+          </div>
+        </div>
+      </Modal>
+    ) : null}
+    {converting && lead ? (
+      <LeadConvertWizard
+        businessId={businessId}
+        lead={lead}
+        employees={employees}
+        openSteps={planned.length}
+        onClose={() => setConverting(false)}
+        onDone={(result) => {
+          setConverting(false);
+          setConverted(result);
+          onChanged();
+          void load();
+        }}
+      />
+    ) : null}
+    {converted ? <ConvertDoneNotice result={converted} onClose={() => setConverted(null)} /> : null}
     </>
   );
 }
@@ -380,6 +460,7 @@ function ActivityIcon({ type }: { type: LeadActivity["type"] }) {
   if (type === "ACTION_PLANNED" || type === "ACTION_UPDATED") return <CalendarPlus className={className} />;
   if (type === "ACTION_DONE") return <CalendarCheck2 className={className} />;
   if (type === "ACTION_CANCELLED") return <CalendarX2 className={className} />;
+  if (type === "CONVERTED") return <UserRoundCheck className={className} />;
   return <CircleDot className={className} />;
 }
 
@@ -398,5 +479,6 @@ function activityText(
   if (item.type === "STATUS" && item.status) return `${t("crm.activity.status")}: ${t(leadStatusKey(item.status))}`;
   if (item.type === "ASSIGN") return `${t("crm.activity.assign")}: ${employeeName(item.note || null) || t("common.unassigned")}`;
   if (item.type === "CREATED") return t("crm.activity.created");
+  if (item.type === "CONVERTED") return `${t("crm.activity.CONVERTED")}: ${item.note}`;
   return t("crm.activity.note");
 }

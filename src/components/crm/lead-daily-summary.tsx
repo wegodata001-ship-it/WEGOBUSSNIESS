@@ -8,10 +8,12 @@ import { localDate } from "@/components/crm/lead-agenda";
 import { useI18n } from "@/components/providers/i18n-provider";
 import { DateField } from "@/components/ui/date-fields";
 import { Spinner } from "@/components/ui/spinner";
+import { LeadDayPlan, LeadWeekPlan, type PlanExport } from "@/components/crm/lead-plan-view";
 import { fetchLeadReport } from "@/lib/crm/client";
 import { toCsv, type DailySummary } from "@/lib/crm/lead-report";
 import { shiftDateOnly } from "@/lib/dates/format";
 import type { MessageKey } from "@/lib/i18n/types";
+import type { Employee } from "@/types/employee";
 import { CALL_OUTCOMES, type LeadActivity, type LeadLists } from "@/types/lead";
 
 type Translate = ReturnType<typeof useI18n>["t"];
@@ -31,6 +33,7 @@ export function entryText(t: Translate, lists: LeadLists, entry: LeadActivity) {
   }
   if (entry.type === "CREATED") return t("crm.activity.created");
   if (entry.type === "ASSIGN") return t("crm.activity.assign");
+  if (entry.type === "CONVERTED") return t("crm.activity.CONVERTED");
   return t("crm.activity.note");
 }
 
@@ -67,17 +70,35 @@ export function summaryCsv(t: Translate, lists: LeadLists, summary: DailySummary
   return toCsv(rows);
 }
 
-export function LeadDailySummary({ businessId, onOpenLead }: { businessId: string; onOpenLead: (id: string) => void }) {
+export function LeadDailySummary({
+  businessId,
+  employees = [],
+  onOpenLead,
+}: {
+  businessId: string;
+  employees?: Employee[];
+  onOpenLead: (id: string) => void;
+}) {
   const { t } = useI18n();
   const { lists } = useLeadLists();
   const today = localDate();
   const [date, setDate] = useState(today);
+  const [scope, setScope] = useState<"day" | "nextWeek">("day");
   const [summary, setSummary] = useState<DailySummary | null>(null);
+  const [planExport, setPlanExport] = useState<PlanExport>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [copied, setCopied] = useState(false);
+  /** A past day is a report (what was done); later days are a plan; today shows both. */
+  const planning = scope === "nextWeek" || date >= today;
+  const reporting = scope === "day" && date <= today;
+  const onPlanExport = useCallback((value: PlanExport) => setPlanExport(value), []);
 
   const load = useCallback(async () => {
+    if (date > today) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     const result = await fetchLeadReport(businessId, date, date);
     setLoading(false);
@@ -87,16 +108,27 @@ export function LeadDailySummary({ businessId, onOpenLead }: { businessId: strin
     }
     setError(false);
     setSummary(result.report.summary);
-  }, [businessId, date]);
+  }, [businessId, date, today]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    setPlanExport(null);
+  }, [date, scope]);
+
+  const canExport = (!planning || Boolean(planExport)) && (!reporting || Boolean(summary));
+
   async function copy() {
-    if (!summary) return;
+    const parts = [
+      reporting && summary ? summaryText(t, lists, date, summary) : "",
+      planning && planExport ? planExport.text : "",
+    ].filter(Boolean);
+    const text = parts.join("\n\n");
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(summaryText(t, lists, date, summary));
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -104,13 +136,14 @@ export function LeadDailySummary({ businessId, onOpenLead }: { businessId: strin
     }
   }
 
-  function download() {
-    if (!summary) return;
-    const blob = new Blob([summaryCsv(t, lists, summary)], { type: "text/csv;charset=utf-8" });
+  function download(kind: "report" | "plan") {
+    const csv = kind === "plan" ? planExport?.csv : summary ? summaryCsv(t, lists, summary) : null;
+    if (!csv) return;
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `leads-${date}.csv`;
+    link.download = kind === "plan" ? `leads-plan-${scope === "nextWeek" ? "week" : date}.csv` : `leads-${date}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
@@ -121,33 +154,75 @@ export function LeadDailySummary({ businessId, onOpenLead }: { businessId: strin
   return (
     <div className="space-y-4" data-testid="lead-daily">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+            {(["day", "nextWeek"] as const).map((item) => (
+              <button
+                key={item}
+                type="button"
+                data-testid={`daily-scope-${item}`}
+                onClick={() => setScope(item)}
+                className={`rounded-lg px-3 py-1.5 text-sm transition ${scope === item ? "bg-white font-semibold text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+              >
+                {t(`leadPlan.scope.${item}` as MessageKey)}
+              </button>
+            ))}
+          </div>
+          {scope === "day" ? (
+          <div className="flex items-center gap-2">
           <button type="button" onClick={() => setDate(shiftDateOnly(date, -1))} aria-label={t("leadAgenda.prev")} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50">
             <ChevronRight className="h-4 w-4 ltr:rotate-180" />
           </button>
           <div className="w-52 min-w-0">
-            <DateField value={date} max={today} onChange={(next) => next && setDate(next)} aria-label={t("leadDaily.day")} />
+            <DateField value={date} onChange={(next) => next && setDate(next)} aria-label={t("leadDaily.day")} />
           </div>
-          <button type="button" disabled={date >= today} onClick={() => setDate(shiftDateOnly(date, 1))} aria-label={t("leadAgenda.next")} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40">
+          <button type="button" onClick={() => setDate(shiftDateOnly(date, 1))} aria-label={t("leadAgenda.next")} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white hover:bg-slate-50">
             <ChevronLeft className="h-4 w-4 ltr:rotate-180" />
           </button>
+          {date !== today ? (
+            <button type="button" onClick={() => setDate(today)} className="rounded-xl px-2 py-1.5 text-sm font-medium text-[var(--brand-primary)] hover:bg-amber-50">
+              {t("leadAgenda.today")}
+            </button>
+          ) : null}
+          </div>
+          ) : null}
+          <span data-testid="daily-mode" data-mode={planning && reporting ? "both" : planning ? "plan" : "report"} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${planning ? "bg-violet-50 text-violet-700" : "bg-slate-100 text-slate-600"}`}>
+            {planning && reporting ? t("leadPlan.modeToday") : planning ? t("leadPlan.modePlan") : t("leadPlan.modeReport")}
+          </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={button} disabled={!summary} onClick={() => void copy()} data-testid="daily-copy">
+          <button type="button" className={button} disabled={!canExport} onClick={() => void copy()} data-testid="daily-copy">
             <ClipboardCopy className="h-4 w-4" />
             {copied ? t("leadDaily.copied") : t("leadDaily.copy")}
           </button>
-          <button type="button" className={button} disabled={!summary} onClick={download} data-testid="daily-csv">
-            <Download className="h-4 w-4" />
-            CSV
-          </button>
+          {reporting ? (
+            <button type="button" className={button} disabled={!summary} onClick={() => download("report")} data-testid="daily-csv">
+              <Download className="h-4 w-4" />
+              CSV
+            </button>
+          ) : null}
+          {planning ? (
+            <button type="button" className={button} disabled={!planExport} onClick={() => download("plan")} data-testid="plan-csv">
+              <Download className="h-4 w-4" />
+              {t("leadPlan.csv")}
+            </button>
+          ) : null}
         </div>
       </div>
 
-      {error ? <p className="text-sm text-red-600">{t("crm.loadFailed")}</p> : null}
-      {loading && !summary ? <Spinner label={t("common.loading")} /> : null}
+      {planning ? (
+        scope === "nextWeek" ? (
+          <LeadWeekPlan businessId={businessId} today={today} employees={employees} onExport={onPlanExport} onPickDay={(next) => { setScope("day"); setDate(next); }} />
+        ) : (
+          <LeadDayPlan businessId={businessId} date={date} employees={employees} onOpenLead={onOpenLead} onExport={onPlanExport} />
+        )
+      ) : null}
 
-      {summary ? (
+      {reporting && planning ? <h3 className="pt-2 text-base font-semibold text-slate-900">{t("leadPlan.doneSoFar")}</h3> : null}
+      {reporting && error ? <p className="text-sm text-red-600">{t("crm.loadFailed")}</p> : null}
+      {reporting && loading && !summary ? <Spinner label={t("common.loading")} /> : null}
+
+      {reporting && summary ? (
         <>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <div className={tile} data-testid="daily-new"><p className="text-xs text-slate-500">{t("leadDaily.newLeads")}</p><p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{summary.newLeads}</p></div>

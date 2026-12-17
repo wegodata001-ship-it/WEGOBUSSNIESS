@@ -51,11 +51,20 @@ function optionalDate(value: unknown): Date | null | undefined {
 }
 
 /** A category / industry id from the request: must be in the list ("" / null = none). */
-function listValue(lists: LeadLists, list: "categories" | "industries", value: unknown): string | null | undefined {
+function listValue(lists: LeadLists, list: "categories" | "industries" | "lostReasons", value: unknown): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
   if (typeof value !== "string") return undefined;
   return findListItem(lists, list, value.trim()) ? value.trim() : undefined;
+}
+
+/** "שווי משוער": a number ≥ 0, "" / null = none, anything else = unchanged. */
+export function estimatedValue(value: unknown): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  const number = typeof value === "number" ? value : typeof value === "string" ? Number(value.replace(/[,\s₪]/g, "")) : Number.NaN;
+  if (!Number.isFinite(number) || number < 0) return undefined;
+  return Math.round(Math.min(number, 1e10) * 100) / 100;
 }
 
 /** JSON-safe lead (dates as ISO strings). */
@@ -64,6 +73,7 @@ export function serializeLead(lead: Lead) {
   return {
     ...lead,
     lastCallAt: iso(lead.lastCallAt),
+    convertedAt: iso(lead.convertedAt),
     nextFollowUpAt: iso(lead.nextFollowUpAt),
     createdAt: iso(lead.createdAt),
     updatedAt: iso(lead.updatedAt),
@@ -134,6 +144,7 @@ export async function createLead(actor: ServerActor, body: Record<string, unknow
     assignedEmployeeId,
     categoryId: listValue(lists, "categories", body.categoryId) ?? null,
     industryId: listValue(lists, "industries", body.industryId) ?? null,
+    estimatedValue: estimatedValue(body.estimatedValue) ?? null,
     metaLeadId: null,
     metaPageId: null,
     metaFormId: null,
@@ -195,13 +206,17 @@ export async function updateLead(actor: ServerActor, leadId: string, body: Recor
   }
   if (LEAD_SOURCES.includes(body.source as LeadSource)) patch.source = body.source;
 
-  if (body.categoryId !== undefined || body.industryId !== undefined) {
+  if (body.categoryId !== undefined || body.industryId !== undefined || body.lostReasonId !== undefined) {
     const lists = await readLeadLists(actor.businessId, db);
     const category = listValue(lists, "categories", body.categoryId);
     const industry = listValue(lists, "industries", body.industryId);
+    const lostReason = listValue(lists, "lostReasons", body.lostReasonId);
     if (category !== undefined) patch.categoryId = category;
     if (industry !== undefined) patch.industryId = industry;
+    if (lostReason !== undefined) patch.lostReasonId = lostReason;
   }
+  const value = estimatedValue(body.estimatedValue);
+  if (value !== undefined) patch.estimatedValue = value;
 
   // The follow-up time is set through follow-up actions now; the old field is still accepted
   // for a lead that has no actions yet.

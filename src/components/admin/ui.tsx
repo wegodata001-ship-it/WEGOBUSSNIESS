@@ -37,17 +37,20 @@ export function PrimaryButton({
   onClick,
   type = "button",
   disabled,
+  testId,
 }: {
   children: ReactNode;
   onClick?: () => void;
   type?: "button" | "submit";
   disabled?: boolean;
+  testId?: string;
 }) {
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
+      data-testid={testId}
       className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary)] px-4 text-sm font-semibold text-[var(--brand-on-primary)] shadow-[0_6px_16px_rgb(var(--brand-primary-rgb)/0.25)] ring-1 ring-[var(--brand-gold)]/30 transition hover:bg-[var(--brand-primary-hover)] disabled:opacity-50"
     >
       {children}

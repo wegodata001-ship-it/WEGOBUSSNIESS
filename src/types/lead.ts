@@ -57,6 +57,13 @@ export type Lead = {
   categoryId: string | null;
   industryId: string | null;
   lostReason: string;
+  /** "סיבת אי-המרה" from the business list (null = not set). */
+  lostReasonId: string | null;
+  /** Optional estimated deal value (₪). */
+  estimatedValue: number | null;
+  /** Set when the lead was turned into a client ("הפיכה ללקוח"). */
+  clientId: string | null;
+  convertedAt: Date | null;
   createdAt: Date | null;
   updatedAt: Date | null;
 };
@@ -71,6 +78,7 @@ export const LEAD_ACTIVITY_TYPES = [
   "ACTION_DONE",
   "ACTION_CANCELLED",
   "ACTION_UPDATED",
+  "CONVERTED",
 ] as const;
 export type LeadActivityType = (typeof LEAD_ACTIVITY_TYPES)[number];
 
@@ -124,7 +132,7 @@ export type LeadAction = {
 
 // ---------------------------------------------------------------- business lists
 
-export const LEAD_LIST_NAMES = ["categories", "industries", "actionTypes"] as const;
+export const LEAD_LIST_NAMES = ["categories", "industries", "actionTypes", "lostReasons"] as const;
 export type LeadListName = (typeof LEAD_LIST_NAMES)[number];
 
 export type LeadListItem = {

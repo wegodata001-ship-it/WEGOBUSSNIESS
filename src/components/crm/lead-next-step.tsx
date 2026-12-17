@@ -47,6 +47,17 @@ export const KIND_ICONS: Record<LeadActionKind, typeof Phone> = {
   OTHER: CircleDot,
 };
 
+/** Colour of an action by its kind (agenda cells, plan rows). */
+export const KIND_TONE: Record<LeadActionKind, string> = {
+  CALL: "bg-amber-50 text-amber-700",
+  MEETING_OFFICE: "bg-sky-50 text-sky-700",
+  MEETING_SITE: "bg-emerald-50 text-emerald-700",
+  MEETING_ZOOM: "bg-violet-50 text-violet-700",
+  WHATSAPP: "bg-emerald-50 text-emerald-700",
+  QUOTE: "bg-slate-100 text-slate-700",
+  OTHER: "bg-slate-100 text-slate-700",
+};
+
 const STATE_TONE: Record<LeadActionState, string> = {
   PLANNED: "bg-violet-50 text-violet-700",
   DONE: "bg-emerald-50 text-emerald-700",
@@ -355,6 +366,7 @@ export function ActionDoneModal({
   myEmployeeId,
   onClose,
   onSaved,
+  onPositive,
 }: {
   businessId: string;
   lead: Pick<Lead, "id" | "name" | "phone" | "assignedEmployeeId">;
@@ -364,9 +376,13 @@ export function ActionDoneModal({
   myEmployeeId: string | null;
   onClose: () => void;
   onSaved: () => void;
+  /** Shown for a meeting / call: "positive result" → offer "הפיכה ללקוח" after saving. */
+  onPositive?: () => void;
 }) {
   const { t } = useI18n();
   const [note, setNote] = useState("");
+  const [positive, setPositive] = useState(false);
+  const canBePositive = Boolean(onPositive) && (isMeetingKind(action.kind) || action.kind === "CALL");
   const [draft, setDraft] = useState<NextStepDraft>(() => emptyNextStep(lead, myEmployeeId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -386,6 +402,7 @@ export function ActionDoneModal({
       return;
     }
     onSaved();
+    if (positive && canBePositive) onPositive?.();
   }
 
   return (
@@ -394,6 +411,12 @@ export function ActionDoneModal({
         <Field label={t("leadAction.whatWasDone")}>
           <textarea className={`${inputClass} h-16 py-2`} value={note} onChange={(event) => setNote(event.target.value)} />
         </Field>
+        {canBePositive ? (
+          <label className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+            <input type="checkbox" checked={positive} onChange={(event) => setPositive(event.target.checked)} data-testid="done-positive" />
+            {t("leadConvert.positive")}
+          </label>
+        ) : null}
         <section className="rounded-2xl border border-[var(--brand-gold)]/40 bg-[rgb(var(--brand-primary-rgb)/0.04)] p-3">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900">
             <CalendarPlus className="h-4 w-4 text-[var(--brand-gold-deep)]" />
@@ -490,6 +513,8 @@ export function useActionWindows(input: {
   canAssign: boolean;
   myEmployeeId: string | null;
   onChanged: () => void;
+  /** After "done" with a positive result on a meeting / call (the lead id is passed). */
+  onPositive?: (leadId: string) => void;
 }) {
   const { t } = useI18n();
   const [doneFor, setDoneFor] = useState<{ lead: Pick<Lead, "id" | "name" | "phone" | "assignedEmployeeId">; action: LeadAction } | null>(null);
@@ -520,6 +545,7 @@ export function useActionWindows(input: {
           myEmployeeId={input.myEmployeeId}
           onClose={() => setDoneFor(null)}
           onSaved={() => { setDoneFor(null); input.onChanged(); }}
+          onPositive={input.onPositive ? () => input.onPositive?.(doneFor.lead.id) : undefined}
         />
       ) : null}
       {formFor ? (

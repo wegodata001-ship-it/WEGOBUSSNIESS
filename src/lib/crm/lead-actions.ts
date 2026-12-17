@@ -51,11 +51,28 @@ export const DEFAULT_INDUSTRIES: LeadListItem[] = [
   "OTHER",
 ].map((id) => ({ id, label: "", active: true, builtin: true }));
 
+/** "סיבת אי-המרה" when a lead is closed as not relevant. */
+export const DEFAULT_LOST_REASONS: LeadListItem[] = ["PRICE", "NO_ANSWER", "NOT_FIT", "COMPETITOR", "OTHER"].map((id) => ({
+  id,
+  label: "",
+  active: true,
+  builtin: true,
+}));
+
 export const DEFAULT_LEAD_LISTS: LeadLists = {
   categories: [],
   industries: DEFAULT_INDUSTRIES,
   actionTypes: DEFAULT_ACTION_TYPES,
+  lostReasons: DEFAULT_LOST_REASONS,
 };
+
+/** Translation-key prefix of a list's built-in values. */
+export function listLabelPrefix(list: LeadListName) {
+  if (list === "actionTypes") return "leadAction.type";
+  if (list === "industries") return "leadList.industry";
+  if (list === "lostReasons") return "leadList.lostReason";
+  return "leadList.category";
+}
 
 export const DEFAULT_ACTION_TYPE_ID = "CALL";
 export const MAX_LIST_ITEMS = 100;
@@ -108,6 +125,7 @@ export function sanitizeLeadLists(raw: unknown): LeadLists {
     categories: sanitizeList("categories", data.categories),
     industries: sanitizeList("industries", data.industries),
     actionTypes: sanitizeList("actionTypes", data.actionTypes),
+    lostReasons: sanitizeList("lostReasons", data.lostReasons),
   };
 }
 

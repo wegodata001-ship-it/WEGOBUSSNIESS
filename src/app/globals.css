@@ -21,6 +21,10 @@
   --brand-secondary: #5e7a68;
   --brand-yellow: #e5a93c;
   --brand-primary-rgb: 200 90 50;
+  /* Chart series: 1 = brand, 2 = blue (validated against the light / dark surfaces). */
+  --chart-1: #c85a32;
+  --chart-2: #1d6fb8;
+  --chart-grid: #e8ddcf;
 
   --sidebar: #1e2b45;
   --sidebar-muted: #b8bfcc;
@@ -47,6 +51,9 @@ html.dark {
   --brand-primary-hover: #ea8a62;
   --brand-on-primary: #ffffff;
   --brand-primary-rgb: 224 116 74;
+  --chart-1: #e0744a;
+  --chart-2: #3b8fe0;
+  --chart-grid: #2f3b55;
 
   --sidebar: #0f1626;
   --sidebar-muted: #9aa3b5;

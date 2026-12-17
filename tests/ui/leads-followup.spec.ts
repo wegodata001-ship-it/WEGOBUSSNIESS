@@ -18,6 +18,7 @@ function baseLists() {
     categories: [{ id: "c-vip", label: "VIP", active: true, builtin: false }],
     industries: builtin(["FRAME_CONTRACTOR", "EARTHWORKS", "RENOVATIONS", "SURVEYING", "RESTAURANT", "OTHER"]),
     actionTypes: builtin(["CALL", "MEETING_OFFICE", "MEETING_SITE", "MEETING_ZOOM", "WHATSAPP", "QUOTE", "OTHER"], true),
+    lostReasons: builtin(["PRICE", "NO_ANSWER", "NOT_FIT", "COMPETITOR", "OTHER"]),
   };
 }
 
@@ -61,7 +62,17 @@ const ANALYTICS = {
   byAssignee: [{ key: "e1", leads: 7, won: 2, lost: 1, winRate: 28.6, avgFirstCallHours: 1, avgCloseHours: 96 }],
   avgFirstCallHours: 1.5, avgCloseHours: 100,
   stuck: [{ leadId: "L2", name: "ליד בלי צעד", reason: "NO_NEXT_STEP", idleDays: 2, assignedEmployeeId: "e2" }, { leadId: "L3", name: "ליד ישן", reason: "IDLE", idleDays: 12, assignedEmployeeId: null }],
+  kpis: { newLeads: 10, won: 2, conversionRate: 20, avgFirstCallHours: 1.5, avgCloseHours: 100, meetingsHeld: 3 },
+  previous: { newLeads: 8, won: 2, conversionRate: 25, avgFirstCallHours: 3, avgCloseHours: 100, meetingsHeld: 0 },
+  transitions: [{ from: "NEW", to: "IN_PROGRESS", percent: 80 }, { from: "IN_PROGRESS", to: "MEETING", percent: 50 }, { from: "MEETING", to: "WON", percent: 50 }],
+  trend: [{ bucket: "2026-11-29", leads: 3, won: 0 }, { bucket: "2026-12-06", leads: 4, won: 1 }, { bucket: "2026-12-13", leads: 3, won: 1 }],
+  trendUnit: "week",
+  byLostReason: [{ key: "PRICE", leads: 2, won: 0, lost: 2, winRate: 0, avgFirstCallHours: null, avgCloseHours: null }],
+  pipeline: [{ status: "INTERESTED", count: 2, value: 12000 }, { status: "MEETING", count: 1, value: 5000 }],
+  openValue: 17000,
 };
+
+const SIMILAR = [{ id: "C1", name: "משה כהן בע\"מ", phone: "0501234567", taxId: "", email: "", reasons: ["PHONE"] }];
 
 async function mockApi(page: Page, sent: Sent[]) {
   const lists = baseLists();
@@ -70,7 +81,10 @@ async function mockApi(page: Page, sent: Sent[]) {
     const url = new URL(request.url());
     const path = url.pathname.replace("/api/business/leads", "");
     const method = request.method();
-    const body = method === "GET" ? null : (request.postDataJSON() as Record<string, unknown>);
+    let body: Record<string, unknown> | null = null;
+    if (method !== "GET") {
+      try { body = request.postDataJSON() as Record<string, unknown>; } catch { body = { raw: request.postData() ?? "" }; }
+    }
     sent.push({ method, path, body });
 
     if (path === "/lists" && method === "GET") return route.fulfill({ json: { data: lists, canEdit: true } });
@@ -92,6 +106,10 @@ async function mockApi(page: Page, sent: Sent[]) {
     }
     if (path === "/report") {
       return route.fulfill({ json: { data: { timezone: "Asia/Jerusalem", from: iso(0), to: iso(0), truncated: false, summary: SUMMARY, analytics: ANALYTICS, actions: [] } } });
+    }
+    if (path === "/similar-clients") return route.fulfill({ json: { data: SIMILAR } });
+    if (path.endsWith("/convert") && method === "POST") {
+      return route.fulfill({ json: { ok: true, clientId: "C1", clientName: SIMILAR[0]!.name, projectId: null, taskIds: [], taskErrors: [], documentId: null, needsManagerReview: false } });
     }
     if (/^\/L\d$/.test(path) && method === "GET") {
       return route.fulfill({ json: { data: { lead: LEAD_L1, activity: ACTIVITY, actions: ACTIONS.filter((item) => item.leadId === "L1") } } });
@@ -259,15 +277,25 @@ test.describe("leads follow-up", () => {
 
     await page.getByTestId("agenda-view-week").click();
     await expect(page.getByTestId("agenda-board").getByTestId("agenda-day")).toHaveCount(7);
-    const withCalls = page.getByTestId("agenda-day").filter({ has: page.getByTestId("agenda-day-calls") }).first();
-    await withCalls.click();
+    // Each day shows its actions: "HH:MM · name", coloured by type, missed in red.
+    const cellItems = page.getByTestId("agenda-board").getByTestId("agenda-cell-item");
+    expect(await cellItems.count()).toBeGreaterThanOrEqual(1);
+    await expect(cellItems.first()).toContainText(/\d{2}:\d{2}/);
+    await expect(cellItems.first()).toContainText("משה כהן");
+    const missedItem = page.locator('[data-testid="agenda-cell-item"][data-state="MISSED"]');
+    if (await missedItem.count()) await expect(missedItem.first()).toHaveClass(/red/);
+    await page.getByTestId("agenda-day").filter({ has: page.getByTestId("agenda-cell-item") }).first().getByTestId("agenda-day-open").click();
     await expect(page.getByTestId("agenda-list").getByTestId("lead-action").first()).toBeVisible();
+    // Clicking an action opens its lead.
+    await cellItems.first().click();
+    await expect(page.getByTestId("lead-next-step")).toBeVisible();
+    await page.getByRole("button", { name: /סגירה|סגור/ }).first().click();
     await noPageOverflow(page);
 
     await page.getByTestId("agenda-view-month").click();
     expect(await page.getByTestId("agenda-day").count()).toBeGreaterThanOrEqual(28);
     await page.getByTestId("agenda-filter-type").selectOption("MEETING_SITE");
-    await expect(page.getByTestId("agenda-day-calls")).toHaveCount(0);
+    await expect(page.locator('[data-testid="agenda-cell-item"][data-kind="CALL"]')).toHaveCount(0);
     await noPageOverflow(page);
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     await page.screenshot({ path: `test-results/leads-agenda-month-${info.project.name}-dark.png`, fullPage: true });
@@ -319,6 +347,65 @@ test.describe("leads follow-up", () => {
     await noPageOverflow(page);
     await page.evaluate(() => document.documentElement.classList.add("dark"));
     await page.screenshot({ path: `test-results/leads-analytics-${info.project.name}-dark.png`, fullPage: true });
+  });
+
+  test("planning: today = plan + report, next week in short, CSV", async ({ page }, info) => {
+    const sent: Sent[] = [];
+    await open(page, sent);
+    await page.getByTestId("harness-daily").click();
+    await expect(page.getByTestId("daily-mode")).toHaveAttribute("data-mode", "both");
+    await expect(page.getByTestId("lead-plan-day")).toBeVisible();
+    await expect(page.getByTestId("daily-new")).toContainText("3");
+    await page.getByTestId("daily-scope-nextWeek").click();
+    await expect(page.getByTestId("daily-mode")).toHaveAttribute("data-mode", "plan");
+    await expect(page.getByTestId("lead-plan-week").getByTestId("plan-week-day")).toHaveCount(7);
+    const download = page.waitForEvent("download");
+    await page.getByTestId("plan-csv").click();
+    expect((await download).suggestedFilename()).toMatch(/\.csv$/);
+    expect(sent.some((item) => item.path === "/agenda")).toBe(true);
+    await noPageOverflow(page);
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await page.screenshot({ path: `test-results/leads-plan-${info.project.name}-dark.png`, fullPage: true });
+  });
+
+  test("analysis: KPIs against the previous period, reason not converted, pipeline", async ({ page }) => {
+    const sent: Sent[] = [];
+    await open(page, sent);
+    await page.getByTestId("harness-analytics").click();
+    await expect(page.getByTestId("kpi-new").getByTestId("kpi-value")).toHaveText("10");
+    await expect(page.getByTestId("kpi-new").getByTestId("kpi-change")).toHaveAttribute("data-change", "25");
+    await expect(page.getByTestId("kpi-first-call").getByTestId("kpi-change")).toHaveAttribute("data-change", "-50");
+    await expect(page.getByTestId("analytics-lost-reason")).toContainText("מחיר");
+    await expect(page.getByTestId("analytics-trend")).toBeVisible();
+    await expect(page.getByTestId("analytics-pipeline")).toContainText("17,000");
+    await page.getByTestId("analytics-employee").selectOption("e1");
+    await expect.poll(() => sent.some((item) => item.path === "/report" && item.method === "GET")).toBe(true);
+    await noPageOverflow(page);
+  });
+
+  test("convert to client: duplicate found → link to the existing client", async ({ page }, info) => {
+    const sent: Sent[] = [];
+    await open(page, sent);
+    await page.getByText("משה כהן – קבלן שלד בצפון").click();
+    await page.getByTestId("lead-convert").click();
+    const wizard = page.getByTestId("convert-wizard");
+    await expect(wizard).toBeVisible();
+    await expect(page.getByTestId("convert-name")).toHaveValue("משה כהן – קבלן שלד בצפון");
+    await expect(page.getByTestId("convert-phone")).toHaveValue("0501234567");
+    await expect(page.getByTestId("convert-similar")).toContainText("משה כהן בע\"מ");
+    await page.getByTestId("convert-link-existing").first().click();
+    await expect(page.getByTestId("convert-linked")).toBeVisible();
+    await noPageOverflow(page);
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
+    await page.screenshot({ path: `test-results/leads-convert-${info.project.name}-dark.png`, fullPage: true });
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    for (let guard = 0; guard < 6 && !(await page.getByTestId("convert-finish").isVisible()); guard += 1) {
+      await page.getByTestId("convert-next").click();
+    }
+    await page.getByTestId("convert-finish").click();
+    await expect(page.getByTestId("convert-done")).toBeVisible();
+    const convert = lastSent(sent, "POST", (path) => path === "/L1/convert");
+    expect(String(convert?.body?.raw ?? "")).toContain('"existingId":"C1"');
   });
 
   test("settings lists: add, in-use cannot be deleted", async ({ page }) => {
